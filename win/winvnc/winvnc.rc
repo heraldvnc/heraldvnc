@@ -109,6 +109,7 @@ IDI_ICON                ICON    DISCARDABLE     "winvnc.ico"
 IDI_CONNECTED           ICON    DISCARDABLE     "connected.ico"
 IDI_ICON_DISABLE        ICON    DISCARDABLE     "icon_dis.ico"
 IDI_CONNECTED_DISABLE   ICON    DISCARDABLE     "connecte.ico"
+IDI_CONNECTED_BLINK     ICON    DISCARDABLE     "connected_blink.ico"
 
 /////////////////////////////////////////////////////////////////////////////
 //

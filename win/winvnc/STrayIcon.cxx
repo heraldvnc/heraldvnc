@@ -70,6 +70,12 @@ const WORD rfb::win32::AboutDialog::Description = IDC_DESCRIPTION;
 
 const UINT WM_SET_TOOLTIP = WM_USER + 1;
 
+// Tray timers: poll the server state, and blink the icon while connected.
+// 750 ms per frame stays well below three flashes a second.
+const UINT_PTR TIMER_STATUS = 1;
+const UINT_PTR TIMER_BLINK = 2;
+const UINT BLINK_INTERVAL = 750;
+
 namespace winvnc {
 
 class STrayIcon : public TrayIcon {
@@ -82,8 +88,9 @@ public:
     SetWindowText(getHandle(), "winvnc::IPC_Interface");
     // ***
 
-    SetTimer(getHandle(), 1, 3000, nullptr);
-    PostMessage(getHandle(), WM_TIMER, 1, 0);
+    SetTimer(getHandle(), TIMER_STATUS, 3000, nullptr);
+    SetTimer(getHandle(), TIMER_BLINK, BLINK_INTERVAL, nullptr);
+    PostMessage(getHandle(), WM_TIMER, TIMER_STATUS, 0);
     PostMessage(getHandle(), WM_SET_TOOLTIP, 0, 0);
     CPanel = new ControlPanel(getHandle());
   }
@@ -203,6 +210,15 @@ public:
       break;
 
     case WM_TIMER:
+      if (wParam == TIMER_BLINK) {
+        // While anyone is connected, alternate with the dim frame
+        if (inUse) {
+          blinkOn = !blinkOn;
+          setIcon(currentIcon());
+        }
+        return 0;
+      }
+
       if (rfb::win32::desktopChangeRequired()) {
         SendMessage(getHandle(), WM_CLOSE, 0, 0);
         return 0;
@@ -211,9 +227,10 @@ public:
       thread.server.getClientsInfo(&LCInfo);
       CPanel->UpdateListView(&LCInfo);
 
-      setIcon(thread.server.isServerInUse() ?
-              (!LCInfo.getDisable() ? thread.activeIcon : thread.dis_activeIcon) : 
-              (!LCInfo.getDisable() ? thread.inactiveIcon : thread.dis_inactiveIcon));
+      inUse = thread.server.isServerInUse();
+      if (!inUse)
+        blinkOn = false;
+      setIcon(currentIcon());
 
       return 0;
 
@@ -231,20 +248,31 @@ public:
   }
 
 protected:
+  UINT currentIcon() {
+    if (inUse && blinkOn)
+      return thread.blinkIcon;
+    if (inUse)
+      return !LCInfo.getDisable() ? thread.activeIcon : thread.dis_activeIcon;
+    return !LCInfo.getDisable() ? thread.inactiveIcon : thread.dis_inactiveIcon;
+  }
+
   LaunchProcess vncConfig;
   LaunchProcess vncConnect;
   STrayIconThread& thread;
   ControlPanel * CPanel;
   ListConnInfo LCInfo;
+  bool inUse = false;
+  bool blinkOn = false;
 };
 
 
 STrayIconThread::STrayIconThread(VNCServerWin32& sm, UINT inactiveIcon_, UINT activeIcon_, 
-                                 UINT dis_inactiveIcon_, UINT dis_activeIcon_, UINT menu_)
+                                 UINT dis_inactiveIcon_, UINT dis_activeIcon_,
+                                 UINT blinkIcon_, UINT menu_)
 : thread_id(-1), windowHandle(nullptr), server(sm),
   inactiveIcon(inactiveIcon_), activeIcon(activeIcon_),
   dis_inactiveIcon(dis_inactiveIcon_), dis_activeIcon(dis_activeIcon_),
-  menu(menu_), runTrayIcon(true),
+  blinkIcon(blinkIcon_), menu(menu_), runTrayIcon(true),
   thread(&STrayIconThread::worker, this) {
   while (thread_id == (DWORD)-1)
     Sleep(0);

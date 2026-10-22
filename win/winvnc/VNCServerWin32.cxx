@@ -157,7 +157,7 @@ int VNCServerWin32::run() {
   if (showTrayIcon)
 	  trayIcon = new STrayIconThread(*this, IDI_ICON, IDI_CONNECTED,
                                  IDI_ICON_DISABLE, IDI_CONNECTED_DISABLE,
-                                 IDR_TRAY);
+                                 IDI_CONNECTED_BLINK, IDR_TRAY);
 
   // - Register for notification of configuration changes
   config.setCallback(this);
