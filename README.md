@@ -39,10 +39,10 @@ server, and the shared cross-platform code all live here together.
 
 ## Relationship to TigerVNC
 
-HeraldVNC is a friendly fork, not a replacement. Bug fixes and improvements that
-make sense for everyone are offered back to the upstream TigerVNC project as
-pull requests; HeraldVNC carries them (and its own additions) on a faster
-release cadence than upstream can always provide.
+HeraldVNC is an independent fork, developed separately from TigerVNC. It keeps
+up with the upstream TigerVNC project by merging its changes regularly, so the
+shared protocol code, the Linux servers and the clients stay current, while
+HeraldVNC carries its own fixes and additions on its own release cadence.
 
 This is **not** an official TigerVNC product, and it is not affiliated with or
 endorsed by the TigerVNC project, the Apache Software Foundation, or RealVNC Ltd.
