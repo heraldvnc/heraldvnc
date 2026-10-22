@@ -31,7 +31,8 @@ namespace winvnc {
   class STrayIconThread {
   public:
     STrayIconThread(VNCServerWin32& sm, UINT inactiveIcon,
-      UINT activeIcon, UINT dis_inactiveIcon, UINT dis_activeIcon, UINT menu);
+      UINT activeIcon, UINT dis_inactiveIcon, UINT dis_activeIcon,
+      UINT blinkIcon, UINT menu);
     virtual ~STrayIconThread();
 
     void setToolTip(const char* text);
@@ -52,6 +53,7 @@ namespace winvnc {
     UINT activeIcon;
     UINT dis_inactiveIcon;
     UINT dis_activeIcon;
+    UINT blinkIcon;
     UINT menu;
     bool runTrayIcon;
 
