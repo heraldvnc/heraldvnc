@@ -49,14 +49,24 @@ namespace rfb {
       }
       virtual ~TrayIcon() {
         remove();
+        if (nid.hIcon)
+          DestroyIcon(nid.hIcon);
       }
       bool setIcon(UINT icon) {
         if (icon == 0) {
           return remove();
         } else {
+          // Load the small-icon size (16 px at 100%, 20 at 125%, ...) so the
+          // hand-tuned small images are used instead of a shrunk 32 px one.
+          // Not LR_SHARED: the size can change with the DPI.
+          HICON old = nid.hIcon;
           nid.hIcon = (HICON)LoadImage(GetModuleHandle(nullptr), MAKEINTRESOURCE(icon),
-            IMAGE_ICON, 0, 0, LR_DEFAULTSIZE | LR_SHARED);
-          return refresh();
+            IMAGE_ICON, GetSystemMetrics(SM_CXSMICON),
+            GetSystemMetrics(SM_CYSMICON), 0);
+          bool ok = refresh();
+          if (old)
+            DestroyIcon(old);
+          return ok;
         }
       }
       bool setToolTip(const char* text) {
