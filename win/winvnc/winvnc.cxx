@@ -46,7 +46,7 @@ using namespace win32;
 
 static LogWriter vlog("main");
 
-const char* rfb::win32::AppName = "TigerVNC Server";
+const char* rfb::win32::AppName = "HeraldVNC Server";
 
 
 extern bool runAsService;
@@ -122,7 +122,7 @@ static void processParams(int argc, char** argv) {
             host = ancd.getHostName();
         }
         if (host != nullptr) {
-          HWND hwnd = FindWindow(nullptr, "winvnc::IPC_Interface");
+          HWND hwnd = FindWindow(nullptr, "HeraldVNC::IPC_Interface");
           if (!hwnd)
             throw std::runtime_error(_("Unable to locate existing VNC Server"));
           COPYDATASTRUCT copyData;
@@ -135,7 +135,7 @@ static void processParams(int argc, char** argv) {
         }
       } else if (strcasecmp(argv[i], "-disconnect") == 0) {
         runServer = false;
-        HWND hwnd = FindWindow(nullptr, "winvnc::IPC_Interface");
+        HWND hwnd = FindWindow(nullptr, "HeraldVNC::IPC_Interface");
         if (!hwnd)
           throw std::runtime_error(_("Unable to locate existing VNC Server"));
         COPYDATASTRUCT copyData;
@@ -179,20 +179,8 @@ static void processParams(int argc, char** argv) {
         int j = i;
         i = argc;
 
-        // Try to clean up earlier services we've had
-        try {
-          rfb::win32::unregisterService("WinVNC4");
-        } catch (core::win32_error&) {
-          // Do nothing as we might fail simply because there was no
-          // service to remove
-        }
-        try {
-          rfb::win32::unregisterService("TigerVNC Server");
-        } catch (core::win32_error&) {
-        }
-
         if (rfb::win32::registerService(VNCServerService::Name,
-                                        "TigerVNC Server",
+                                        "HeraldVNC Server",
                                         "Provides remote access to this machine via the VNC/RFB protocol.",
                                         argc-(j+1), &argv[j+1]))
           MsgBoxOrLog(_("Registered service successfully"));
@@ -255,10 +243,10 @@ int WINAPI WinMain(HINSTANCE /*inst*/, HINSTANCE /*prevInst*/, char* /*cmdLine*/
 	freopen("CONOUT$", "wb", stderr);
     setbuf(stderr, nullptr);
 	initStdIOLoggers();
-	initFileLogger("C:\\temp\\WinVNC4.log");
+	initFileLogger("C:\\temp\\HeraldVNC.log");
 	logParams.setParam("*:stderr:100");
 #else
-    initFileLogger("C:\\temp\\WinVNC4.log");
+    initFileLogger("C:\\temp\\HeraldVNC.log");
 	logParams.setParam("*:stderr:0");
 #endif
     rfb::win32::initEventLogLogger(VNCServerService::Name);

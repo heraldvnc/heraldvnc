@@ -11,6 +11,7 @@ add_executable(vncconfig WIN32
 target_include_directories(vncconfig PUBLIC ${CMAKE_BINARY_DIR}/win)
 target_link_libraries(vncconfig PRIVATE rfb_win32 rfbserver rfb network rdr)
 target_link_libraries(vncconfig PRIVATE ws2_32)
+set_target_properties(vncconfig PROPERTIES OUTPUT_NAME heraldvnc-config)
 
 install(TARGETS vncconfig
   RUNTIME DESTINATION ${CMAKE_INSTALL_FULL_BINDIR}

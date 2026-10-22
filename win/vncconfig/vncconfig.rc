@@ -221,7 +221,7 @@ END
 IDD_ABOUT DIALOG DISCARDABLE  0, 0, 300, 92
 STYLE DS_MODALFRAME | DS_SETFOREGROUND | DS_CENTER | WS_POPUP | WS_CAPTION | 
     WS_SYSMENU
-CAPTION "About TigerVNC config for Windows"
+CAPTION "About HeraldVNC Configuration"
 FONT 8, "MS Sans Serif"
 BEGIN
     DEFPUSHBUTTON   "OK",IDOK,245,70,47,15
@@ -230,7 +230,7 @@ BEGIN
     LTEXT           ">version<",IDC_VERSION,165,7,77,18
     LTEXT           ">buildtime<",IDC_BUILDTIME,40,25,202,15
     LTEXT           ">copyright<",IDC_COPYRIGHT,40,40,256,15
-    LTEXT           "See https://www.tigervnc.org for more information on TigerVNC.",
+    LTEXT           "Based on TigerVNC. See https://heraldvnc.com for more.",
                     IDC_STATIC,40,55,202,15
 END
 
@@ -459,19 +459,14 @@ BEGIN
         BLOCK "080904b0"
         BEGIN
             VALUE "Comments", "\0"
-            VALUE "CompanyName", "TigerVNC team\0"
-            #ifdef WIN64
-            VALUE "FileDescription", "TigerVNC server configuration applet for Win64\0"
-            VALUE "ProductName", "TigerVNC server configuration applet for Win64\0"
-            #else
-            VALUE "FileDescription", "TigerVNC server configuration applet for Win32\0"
-            VALUE "ProductName", "TigerVNC server configuration applet for Win32\0"
-            #endif
+            VALUE "CompanyName", "HeraldVNC\0"
+            VALUE "FileDescription", "HeraldVNC Server configuration\0"
+            VALUE "ProductName", "HeraldVNC\0"
             VALUE "FileVersion", __RCVERSIONSTR
-            VALUE "InternalName", "vncconfig\0"
-            VALUE "LegalCopyright", "Copyright (C) 1999-2026 TigerVNC team and many others (see README.rst)\0"
-            VALUE "LegalTrademarks", "TigerVNC\0"
-            VALUE "OriginalFilename", "vncconfig.exe\0"
+            VALUE "InternalName", "heraldvnc-config\0"
+            VALUE "LegalCopyright", "Copyright (C) 1999-2026 TigerVNC team, HeraldVNC contributors and many others (see README.rst)\0"
+            VALUE "LegalTrademarks", "\0"
+            VALUE "OriginalFilename", "heraldvnc-config.exe\0"
             VALUE "PrivateBuild", "\0"
             VALUE "ProductVersion", __VERSIONSTR
             VALUE "SpecialBuild", "\0"

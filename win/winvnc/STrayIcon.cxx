@@ -81,11 +81,11 @@ namespace winvnc {
 class STrayIcon : public TrayIcon {
 public:
   STrayIcon(STrayIconThread& t) :
-    vncConfig("vncconfig.exe", isServiceProcess() ? "-noconsole -service" : "-noconsole"),
-    vncConnect("winvnc4.exe", "-noconsole -connect"), thread(t) {
+    vncConfig("heraldvnc-config.exe", isServiceProcess() ? "-noconsole -service" : "-noconsole"),
+    vncConnect("heraldvnc-server.exe", "-noconsole -connect"), thread(t) {
 
     // ***
-    SetWindowText(getHandle(), "winvnc::IPC_Interface");
+    SetWindowText(getHandle(), "HeraldVNC::IPC_Interface");
     // ***
 
     SetTimer(getHandle(), TIMER_STATUS, 3000, nullptr);

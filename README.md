@@ -37,6 +37,13 @@ server, and the shared cross-platform code all live here together.
   Guacamole-oriented optimizations to Linux.
 - **Clients** are inherited from TigerVNC and tracked upstream.
 
+On Windows the server is `heraldvnc-server.exe` (service name `HeraldVNC`) and the
+settings tool is `heraldvnc-config.exe`. Settings live under
+`HKLM\SOFTWARE\HeraldVNC\Server` (service mode) or
+`HKCU\Software\HeraldVNC\Server` (user mode). HeraldVNC starts with its own
+defaults: it doesn't read or change TigerVNC's settings, and it can be installed
+next to TigerVNC (only one can listen on a given port).
+
 ## Relationship to TigerVNC
 
 HeraldVNC is an independent fork, developed separately from TigerVNC. It keeps

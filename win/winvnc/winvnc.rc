@@ -76,14 +76,14 @@ BEGIN
         BLOCK "080904b0"
         BEGIN
             VALUE "Comments", "\0"
-            VALUE "CompanyName", "TigerVNC team\0"
-            VALUE "FileDescription", "TigerVNC server\0"
-            VALUE "ProductName", "TigerVNC server\0"
+            VALUE "CompanyName", "HeraldVNC\0"
+            VALUE "FileDescription", "HeraldVNC Server\0"
+            VALUE "ProductName", "HeraldVNC\0"
             VALUE "FileVersion", __RCVERSIONSTR
-            VALUE "InternalName", "winvnc\0"
-            VALUE "LegalCopyright", "Copyright (C) 1999-2026 TigerVNC team and many others (see README.rst)\0"
-            VALUE "LegalTrademarks", "TigerVNC\0"
-            VALUE "OriginalFilename", "winvnc4.exe\0"
+            VALUE "InternalName", "heraldvnc-server\0"
+            VALUE "LegalCopyright", "Copyright (C) 1999-2026 TigerVNC team, HeraldVNC contributors and many others (see README.rst)\0"
+            VALUE "LegalTrademarks", "\0"
+            VALUE "OriginalFilename", "heraldvnc-server.exe\0"
             VALUE "PrivateBuild", "\0"
             VALUE "ProductVersion", __VERSIONSTR
             VALUE "SpecialBuild", "\0"
@@ -141,7 +141,7 @@ END
 IDD_ABOUT DIALOG DISCARDABLE  0, 0, 300, 92
 STYLE DS_MODALFRAME | DS_SETFOREGROUND | DS_CENTER | WS_POPUP | WS_CAPTION | 
     WS_SYSMENU
-CAPTION "About TigerVNC server for Windows"
+CAPTION "About HeraldVNC Server"
 FONT 8, "MS Sans Serif"
 BEGIN
     DEFPUSHBUTTON   "OK",IDOK,245,70,47,15
@@ -150,14 +150,14 @@ BEGIN
     LTEXT           ">version<",IDC_VERSION,170,10,72,15
     LTEXT           ">buildtime<",IDC_BUILDTIME,45,25,202,15
     LTEXT           ">copyright<",IDC_COPYRIGHT,45,40,256,15
-    LTEXT           "See https://www.tigervnc.org for more information on VNC.",
+    LTEXT           "Based on TigerVNC. See https://heraldvnc.com for more.",
                     IDC_STATIC,45,55,202,15
 END
 
 IDD_QUERY_CONNECT DIALOG DISCARDABLE  0, 0, 164, 93
 STYLE DS_MODALFRAME | DS_SETFOREGROUND | DS_CENTER | WS_POPUP | WS_CAPTION | 
     WS_SYSMENU
-CAPTION "VNC server : Accept connection?"
+CAPTION "HeraldVNC: Accept connection?"
 FONT 8, "MS Sans Serif"
 BEGIN
     DEFPUSHBUTTON   "&Reject",IDCANCEL,105,72,52,14

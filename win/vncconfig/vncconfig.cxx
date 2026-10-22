@@ -51,7 +51,7 @@ static LogWriter vlog("main");
 #include "Desktop.h"
 
 
-const char* rfb::win32::AppName = "TigerVNC Configuration";
+const char* rfb::win32::AppName = "HeraldVNC Configuration";
 
 
 #ifdef _DEBUG
@@ -111,7 +111,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE /*prev*/, char* /*cmdLine*/, int /*
 
       // Create the required configuration registry key
       RegKey rootKey;
-      rootKey.createKey(configKey, "Software\\TigerVNC\\WinVNC4");
+      rootKey.createKey(configKey, "Software\\HeraldVNC\\Server");
   
       // Override whatever security it already had (NT only)
       bool warnOnChangePassword = false;
@@ -147,7 +147,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE /*prev*/, char* /*cmdLine*/, int /*
 
       // Start a RegConfig thread, to load in existing settings
       RegConfigThread config;
-      config.start(configKey, "Software\\TigerVNC\\WinVNC4");
+      config.start(configKey, "Software\\HeraldVNC\\Server");
 
       // Build the dialog
       std::list<PropSheetPage*> pages;
@@ -164,9 +164,9 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE /*prev*/, char* /*cmdLine*/, int /*
       HICON icon = (HICON)LoadImage(inst, MAKEINTRESOURCE(IDI_ICON), IMAGE_ICON, 0, 0, LR_SHARED);
 
       // Create the PropertySheet handler
-      const char* propSheetTitle = _("VNC server properties (service-mode)");
+      const char* propSheetTitle = _("HeraldVNC Server properties (service-mode)");
       if (configKey == HKEY_CURRENT_USER)
-        propSheetTitle = _("VNC server properties (user-mode)");
+        propSheetTitle = _("HeraldVNC Server properties (user-mode)");
       PropSheet sheet(inst, propSheetTitle, pages, icon);
 
 #ifdef _DEBUG

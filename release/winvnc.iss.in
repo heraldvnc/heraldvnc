@@ -2,14 +2,17 @@
 #ifdef WIN64
 ArchitecturesInstallIn64BitMode=x64
 #endif
-AppName=TigerVNC server
-AppVerName=TigerVNC server v@VERSION@ (@BUILD@)
+AppId={{7C79E52D-6D32-45BB-AFB0-026C45F8A60F}
+AppName=HeraldVNC Server
+AppVerName=HeraldVNC Server v@VERSION@ (@BUILD@)
 AppVersion=@VERSION@
-AppPublisher=TigerVNC team
-AppPublisherURL=https://tigervnc.org
-DefaultDirName={pf}\TigerVNC server
-DefaultGroupName=TigerVNC server
+AppPublisher=HeraldVNC
+AppPublisherURL=https://heraldvnc.com
+DefaultDirName={pf}\HeraldVNC Server
+DefaultGroupName=HeraldVNC Server
 LicenseFile=@CMAKE_SOURCE_DIR@\LICENCE.TXT
+WizardImageFile=@CMAKE_SOURCE_DIR@\release\heraldvnc-wizard.bmp,@CMAKE_SOURCE_DIR@\release\heraldvnc-wizard-2x.bmp
+WizardSmallImageFile=@CMAKE_SOURCE_DIR@\release\heraldvnc-wizard-small.bmp,@CMAKE_SOURCE_DIR@\release\heraldvnc-wizard-small-2x.bmp
 
 [Dirs]
 ; This directory is necessary to prevent the X509 file chooser from causing
@@ -17,9 +20,9 @@ LicenseFile=@CMAKE_SOURCE_DIR@\LICENCE.TXT
 Name: "{sys}\config\systemprofile\Desktop"
 
 [Files]
-Source: "@CMAKE_BINARY_DIR@\win\winvnc\winvnc4.exe"; DestDir: "{app}"; Flags: ignoreversion restartreplace; 
+Source: "@CMAKE_BINARY_DIR@\win\winvnc\heraldvnc-server.exe"; DestDir: "{app}"; Flags: ignoreversion restartreplace; 
 Source: "@CMAKE_BINARY_DIR@\win\wm_hooks\wm_hooks.dll"; DestDir: "{app}"; Flags: ignoreversion restartreplace; 
-Source: "@CMAKE_BINARY_DIR@\win\vncconfig\vncconfig.exe"; DestDir: "{app}"; Flags: ignoreversion restartreplace; 
+Source: "@CMAKE_BINARY_DIR@\win\vncconfig\heraldvnc-config.exe"; DestDir: "{app}"; Flags: ignoreversion restartreplace; 
 Source: "@CMAKE_SOURCE_DIR@\README.rst"; DestDir: "{app}"; Flags: ignoreversion
 Source: "@CMAKE_SOURCE_DIR@\LICENCE.TXT"; DestDir: "{app}"; Flags: ignoreversion
 
@@ -32,25 +35,25 @@ Source: "@CMAKE_SOURCE_DIR@\LICENCE.TXT"; DestDir: "{app}"; Flags: ignoreversion
 #for {LINGUAS = FileOpen("@CMAKE_SOURCE_DIR@\po\LINGUAS"); !FileEof(LINGUAS); ""} AddLanguage
 
 [Icons]
-Name: "{group}\VNC server (User-Mode)\Run VNC server"; FileName: "{app}\winvnc4.exe"; Parameters: "-noconsole";
-Name: "{group}\VNC server (User-Mode)\Configure VNC server"; FileName: "{app}\vncconfig.exe"; Parameters: "-user";
+Name: "{group}\VNC server (User-Mode)\Run VNC server"; FileName: "{app}\heraldvnc-server.exe"; Parameters: "-noconsole";
+Name: "{group}\VNC server (User-Mode)\Configure VNC server"; FileName: "{app}\heraldvnc-config.exe"; Parameters: "-user";
 
-Name: "{group}\VNC server (Service-Mode)\Configure VNC service"; FileName: "{app}\vncconfig.exe"; Parameters: "-noconsole -service";
-Name: "{group}\VNC server (Service-Mode)\Register VNC service"; FileName: "{app}\winvnc4.exe"; Parameters: "-register";
-Name: "{group}\VNC server (Service-Mode)\Unregister VNC service"; FileName: "{app}\winvnc4.exe"; Parameters: "-unregister";
-Name: "{group}\VNC server (Service-Mode)\Start VNC service"; FileName: "{app}\winvnc4.exe"; Parameters: "-noconsole -start";
-Name: "{group}\VNC server (Service-Mode)\Stop VNC service"; FileName: "{app}\winvnc4.exe"; Parameters: "-noconsole -stop";
+Name: "{group}\VNC server (Service-Mode)\Configure VNC service"; FileName: "{app}\heraldvnc-config.exe"; Parameters: "-noconsole -service";
+Name: "{group}\VNC server (Service-Mode)\Register VNC service"; FileName: "{app}\heraldvnc-server.exe"; Parameters: "-register";
+Name: "{group}\VNC server (Service-Mode)\Unregister VNC service"; FileName: "{app}\heraldvnc-server.exe"; Parameters: "-unregister";
+Name: "{group}\VNC server (Service-Mode)\Start VNC service"; FileName: "{app}\heraldvnc-server.exe"; Parameters: "-noconsole -start";
+Name: "{group}\VNC server (Service-Mode)\Stop VNC service"; FileName: "{app}\heraldvnc-server.exe"; Parameters: "-noconsole -stop";
 Name: "{group}\License"; FileName: "write.exe"; Parameters: "LICENCE.TXT"; WorkingDir: "{app}"; Flags: "useapppaths"
 Name: "{group}\Read me"; FileName: "write.exe"; Parameters: "README.rst"; WorkingDir: "{app}"; Flags: "useapppaths"
-Name: "{group}\Uninstall TigerVNC server"; FileName: "{uninstallexe}"; WorkingDir: "{app}";
+Name: "{group}\Uninstall HeraldVNC Server"; FileName: "{uninstallexe}"; WorkingDir: "{app}";
 
 [Tasks]
-Name: installservice; Description: "&Register new TigerVNC server as a system service"; GroupDescription: "Server configuration:"; 
-Name: startservice; Description: "&Start or restart TigerVNC service"; GroupDescription: "Server configuration:";
+Name: installservice; Description: "&Register HeraldVNC Server as a system service"; GroupDescription: "Server configuration:"; 
+Name: startservice; Description: "&Start or restart the HeraldVNC service"; GroupDescription: "Server configuration:";
 
 [Run]
-Filename: "{app}\winvnc4.exe"; Parameters: "-register"; Tasks: installservice
-Filename: "net"; Parameters: "start winvnc4"; Tasks: startservice
+Filename: "{app}\heraldvnc-server.exe"; Parameters: "-register"; Tasks: installservice
+Filename: "net"; Parameters: "start HeraldVNC"; Tasks: startservice
 
 [Code]
 
@@ -113,7 +116,6 @@ var
 function InitializeSetup: Boolean;
 begin
   GetWindowsVersionEx(OSVersion);
-  SuppressibleMsgBox('TigerVNC Windows server is currently unmaintained and may not function correctly.', mbError, MB_OK, IDOK);
   Result := True;
 end;
 

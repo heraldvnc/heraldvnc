@@ -47,7 +47,7 @@ using namespace network;
 static LogWriter vlog("VNCServerWin32");
 
 
-const char* winvnc::VNCServerWin32::RegConfigPath = "Software\\TigerVNC\\WinVNC4";
+const char* winvnc::VNCServerWin32::RegConfigPath = "Software\\HeraldVNC\\Server";
 
 
 static IntParameter port_number("PortNumber",
@@ -70,7 +70,7 @@ VNCServerWin32::VNCServerWin32()
   : command(NoCommand),
     commandEvent(CreateEvent(nullptr, TRUE, FALSE, nullptr)),
     sessionEvent(isServiceProcess() ?
-      CreateEvent(nullptr, FALSE, FALSE, "Global\\SessionEventTigerVNC") : nullptr),
+      CreateEvent(nullptr, FALSE, FALSE, "Global\\SessionEventHeraldVNC") : nullptr),
     vncServer(ComputerName().buf, &desktop),
     thread_id(-1), runServer(false), isDesktopStarted(false),
     config(&sockMgr), rfbSock(&sockMgr), trayIcon(nullptr),
@@ -107,9 +107,9 @@ void VNCServerWin32::processAddressChange() {
     return;
 
   // Tool-tip prefix depends on server mode
-  const char* prefix = _("VNC server (user):");
+  const char* prefix = _("HeraldVNC Server (user):");
   if (isServiceProcess())
-    prefix = _("VNC server (service):");
+    prefix = _("HeraldVNC Server (service):");
 
   // Fetch the list of addresses
   std::list<std::string> addrs;
