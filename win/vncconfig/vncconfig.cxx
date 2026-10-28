@@ -34,6 +34,7 @@
 #include <rfb_win32/Dialog.h>
 #include <rfb_win32/RegConfig.h>
 #include <rfb_win32/CurrentUser.h>
+#include <rfb_win32/Win32Util.h>
 
 using namespace core;
 using namespace rfb;
@@ -59,6 +60,7 @@ BoolParameter captureDialogs("CaptureDialogs", "", false);
 #endif
 
 HKEY configKey = HKEY_CURRENT_USER;
+bool elevatedRelaunch = false;
 
 
 void
@@ -68,6 +70,8 @@ processParams(int argc, char* argv[]) {
       configKey = HKEY_LOCAL_MACHINE;
     } else if (strcasecmp(argv[i], "-user") == 0) {
       configKey = HKEY_CURRENT_USER;
+    } else if (strcasecmp(argv[i], "-elevated") == 0) {
+      elevatedRelaunch = true;
     } else {
       int ret;
 
@@ -101,6 +105,14 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE /*prev*/, char* /*cmdLine*/, int /*
       int argc = __argc;
       char** argv = __argv;
       processParams(argc, argv);
+
+      // The service settings live in HKLM and need administrator
+      // rights. We run as the logged on user, so ask for them through
+      // UAC rather than relying on having been started as SYSTEM.
+      if (configKey == HKEY_LOCAL_MACHINE && !isElevated() &&
+          !elevatedRelaunch) {
+        return relaunchElevated("-noconsole -elevated -service");
+      }
 
       /* *** Required if we wish to use IP address control
       INITCOMMONCONTROLSEX icce;

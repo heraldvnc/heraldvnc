@@ -34,6 +34,8 @@
 
 #include <stdio.h>
 
+#include <shellapi.h>
+
 using namespace core;
 
 namespace rfb {
@@ -122,3 +124,55 @@ void resizeWindow(HWND handle, int width, int height) {
 
 };
 };
+
+
+bool rfb::win32::isElevated()
+{
+  HANDLE token;
+  TOKEN_ELEVATION elevation;
+  DWORD size;
+  bool result;
+
+  if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token))
+    return false;
+
+  result = GetTokenInformation(token, TokenElevation, &elevation,
+                               sizeof(elevation), &size) &&
+           elevation.TokenIsElevated;
+  CloseHandle(token);
+
+  return result;
+}
+
+DWORD rfb::win32::relaunchElevated(const char* args)
+{
+  char path[MAX_PATH];
+  SHELLEXECUTEINFO sei;
+  DWORD code;
+
+  if (!GetModuleFileName(nullptr, path, sizeof(path)))
+    throw core::win32_error("Unable to find own executable", GetLastError());
+
+  memset(&sei, 0, sizeof(sei));
+  sei.cbSize = sizeof(sei);
+  sei.fMask = SEE_MASK_NOCLOSEPROCESS;
+  sei.lpVerb = "runas";
+  sei.lpFile = path;
+  sei.lpParameters = args;
+  sei.nShow = SW_SHOWNORMAL;
+
+  if (!ShellExecuteEx(&sei)) {
+    DWORD err = GetLastError();
+    // Declining the prompt isn't an error worth reporting
+    if (err == ERROR_CANCELLED)
+      return err;
+    throw core::win32_error("Unable to elevate", err);
+  }
+
+  WaitForSingleObject(sei.hProcess, INFINITE);
+  if (!GetExitCodeProcess(sei.hProcess, &code))
+    code = 1;
+  CloseHandle(sei.hProcess);
+
+  return code;
+}

@@ -30,6 +30,8 @@
 
 #include <stdio.h>
 
+#include <userenv.h>
+
 using namespace rfb;
 using namespace win32;
 
@@ -85,17 +87,25 @@ void LaunchProcess::start(HANDLE userToken, bool createConsole) {
   cmdLine = (std::string)"\"" + exeName + "\" " + params;
   DWORD flags = createConsole ? CREATE_NEW_CONSOLE : CREATE_NO_WINDOW;
   BOOL success;
-  if (userToken != INVALID_HANDLE_VALUE)
+  if (userToken != INVALID_HANDLE_VALUE) {
+    // The child must get the user's environment, not ours
+    void* env = nullptr;
+    if (!CreateEnvironmentBlock(&env, userToken, FALSE))
+      throw core::win32_error("Unable to create environment", GetLastError());
     success = CreateProcessAsUser(userToken, exePath.c_str(),
                                   (char*)cmdLine.c_str(),
                                   nullptr, nullptr, FALSE,
-                                  flags, nullptr, nullptr,
-                                  &sinfo, &procInfo);
-  else
+                                  flags | CREATE_UNICODE_ENVIRONMENT,
+                                  env, nullptr, &sinfo, &procInfo);
+    DWORD err = GetLastError();
+    DestroyEnvironmentBlock(env);
+    SetLastError(err);
+  } else {
     success = CreateProcess(exePath.c_str(), (char*)cmdLine.c_str(),
                             nullptr, nullptr, FALSE,
                             flags, nullptr, nullptr,
                             &sinfo, &procInfo);
+  }
   if (!success)
     throw core::win32_error("Unable to launch process", GetLastError());
 
