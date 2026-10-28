@@ -52,6 +52,7 @@ const char* rfb::win32::AppName = "HeraldVNC Server";
 extern bool runAsService;
 static bool runServer = true;
 static bool close_console = false;
+static bool elevatedRelaunch = false;
 
 
 //
@@ -153,8 +154,17 @@ static void processParams(int argc, char** argv) {
       } else if (strcasecmp(argv[i], "-stop") == 0) {
         printf(_("Attempting to stop service...\n"));
         runServer = false;
+        if (!rfb::win32::isElevated() && !elevatedRelaunch) {
+          // Stopping the service needs administrator rights
+          DWORD ret = rfb::win32::relaunchElevated("-noconsole -elevated -stop", SW_HIDE);
+          if (ret != 0 && ret != ERROR_CANCELLED)
+            MsgBoxOrLog(_("Failed to stop service"), true);
+          continue;
+        }
         if (rfb::win32::stopService(VNCServerService::Name))
           MsgBoxOrLog(_("Stopped service successfully"));
+      } else if (strcasecmp(argv[i], "-elevated") == 0) {
+        elevatedRelaunch = true;
       } else if (strcasecmp(argv[i], "-status") == 0) {
         printf(_("Querying service status...\n"));
         runServer = false;

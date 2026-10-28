@@ -37,6 +37,8 @@
 #include <rfb_win32/Service.h>
 #include <rfb_win32/CurrentUser.h>
 
+#include <wtsapi32.h>
+
 #include "ControlPanel.h"
 
 using namespace core;
@@ -78,11 +80,44 @@ const UINT BLINK_INTERVAL = 750;
 
 namespace winvnc {
 
+// Starts the process as the user logged on in this session. In service
+// mode we are SYSTEM, so we must never hand the child our own token:
+// it runs with the user's, and anything needing more must ask through
+// UAC. If we can't get the user's token we do nothing.
+static void launchAsUser(LaunchProcess& proc) {
+  try {
+    if (!isServiceProcess()) {
+      proc.start(INVALID_HANDLE_VALUE);
+      return;
+    }
+
+    DWORD session;
+    HANDLE token = nullptr;
+
+    if (!ProcessIdToSessionId(GetCurrentProcessId(), &session) ||
+        !WTSQueryUserToken(session, &token) ||
+        token == nullptr || token == INVALID_HANDLE_VALUE)
+      throw core::win32_error(_("Unable to find the logged on user"),
+                              GetLastError());
+
+    try {
+      proc.start(token);
+    } catch (...) {
+      CloseHandle(token);
+      throw;
+    }
+    CloseHandle(token);
+  } catch (std::exception& e) {
+    MsgBox(nullptr, e.what(), MB_ICONERROR | MB_OK);
+  }
+}
+
 class STrayIcon : public TrayIcon {
 public:
   STrayIcon(STrayIconThread& t) :
     vncConfig("heraldvnc-config.exe", isServiceProcess() ? "-noconsole -service" : "-noconsole"),
-    vncConnect("heraldvnc-server.exe", "-noconsole -connect"), thread(t) {
+    vncConnect("heraldvnc-server.exe", "-noconsole -connect"),
+    vncStop("heraldvnc-server.exe", "-noconsole -stop"), thread(t) {
 
     // ***
     SetWindowText(getHandle(), "HeraldVNC::IPC_Interface");
@@ -154,10 +189,10 @@ public:
         }
         break;
       case ID_OPTIONS:
-        vncConfig.start(INVALID_HANDLE_VALUE);
+        launchAsUser(vncConfig);
         break;
       case ID_CONNECT:
-        vncConnect.start(INVALID_HANDLE_VALUE);
+        launchAsUser(vncConnect);
         break;
       case ID_DISCONNECT:
         thread.server.disconnectClients("tray menu disconnect");
@@ -166,11 +201,12 @@ public:
         if (MsgBox(nullptr, _("Are you sure you want to close the server?"),
                    MB_ICONQUESTION | MB_YESNO | MB_DEFBUTTON2) == IDYES) {
           if (isServiceProcess()) {
-            try {
-              rfb::win32::stopService(VNCServerService::Name);
-            } catch (std::exception& e) {
-              MsgBox(nullptr, e.what(), MB_ICONERROR | MB_OK);
-            }
+            // Stopping the service needs administrator rights, which
+            // the stop process asks for through UAC
+            launchAsUser(vncStop);
+            // Don't wait for it when we're torn down: the service
+            // stopping is exactly what ends us
+            vncStop.detach();
           } else {
             thread.server.stop();
           }
@@ -258,6 +294,7 @@ protected:
 
   LaunchProcess vncConfig;
   LaunchProcess vncConnect;
+  LaunchProcess vncStop;
   STrayIconThread& thread;
   ControlPanel * CPanel;
   ListConnInfo LCInfo;

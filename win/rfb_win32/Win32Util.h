@@ -47,6 +47,17 @@ namespace rfb {
     // resizeWindow resizes a window about its center
     void resizeWindow(HWND handle, int width, int height);
 
+    // isElevated() returns true if this process has an elevated
+    // (full administrator) token.
+    bool isElevated();
+
+    // relaunchElevated() starts this executable again with the given
+    // command line through the "runas" verb, which brings up the UAC
+    // consent or credential prompt, and waits for it to finish.
+    // Returns the exit code of the new process, or ERROR_CANCELLED if
+    // the user declined the prompt. Throws if the launch fails.
+    DWORD relaunchElevated(const char* args, int show=SW_SHOWNORMAL);
+
   };
 
 };
