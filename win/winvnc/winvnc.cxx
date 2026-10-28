@@ -156,7 +156,7 @@ static void processParams(int argc, char** argv) {
         runServer = false;
         if (!rfb::win32::isElevated() && !elevatedRelaunch) {
           // Stopping the service needs administrator rights
-          DWORD ret = rfb::win32::relaunchElevated("-noconsole -elevated -stop");
+          DWORD ret = rfb::win32::relaunchElevated("-noconsole -elevated -stop", SW_HIDE);
           if (ret != 0 && ret != ERROR_CANCELLED)
             MsgBoxOrLog(_("Failed to stop service"), true);
           continue;

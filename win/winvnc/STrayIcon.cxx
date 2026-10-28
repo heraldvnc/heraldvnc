@@ -204,6 +204,9 @@ public:
             // Stopping the service needs administrator rights, which
             // the stop process asks for through UAC
             launchAsUser(vncStop);
+            // Don't wait for it when we're torn down: the service
+            // stopping is exactly what ends us
+            vncStop.detach();
           } else {
             thread.server.stop();
           }

@@ -144,7 +144,7 @@ bool rfb::win32::isElevated()
   return result;
 }
 
-DWORD rfb::win32::relaunchElevated(const char* args)
+DWORD rfb::win32::relaunchElevated(const char* args, int show)
 {
   char path[MAX_PATH];
   SHELLEXECUTEINFO sei;
@@ -159,7 +159,7 @@ DWORD rfb::win32::relaunchElevated(const char* args)
   sei.lpVerb = "runas";
   sei.lpFile = path;
   sei.lpParameters = args;
-  sei.nShow = SW_SHOWNORMAL;
+  sei.nShow = show;
 
   if (!ShellExecuteEx(&sei)) {
     DWORD err = GetLastError();

@@ -56,7 +56,7 @@ namespace rfb {
     // consent or credential prompt, and waits for it to finish.
     // Returns the exit code of the new process, or ERROR_CANCELLED if
     // the user declined the prompt. Throws if the launch fails.
-    DWORD relaunchElevated(const char* args);
+    DWORD relaunchElevated(const char* args, int show=SW_SHOWNORMAL);
 
   };
 
