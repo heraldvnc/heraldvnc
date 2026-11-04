@@ -477,23 +477,30 @@ SDisplay::processEvent(HANDLE event) {
 
 // -=- Protected methods
 
-void
-SDisplay::recreatePixelBuffer(bool force) {
+DeviceContext*
+SDisplay::createDevice() {
   // Open the specified display device
   //   If no device is specified, open entire screen using GetDC().
   //   Opening the whole display with CreateDC doesn't work on multi-monitor
   //   systems for some reason.
-  //   Nothing is replaced until the new buffer is complete, so if
-  //   anything throws, the old pixel buffer and device stay valid.
-  std::unique_ptr<DeviceContext> new_device;
   if (strlen(displayDevice) > 0) {
     vlog.info(_("Attaching to device %s"), (const char*)displayDevice);
-    new_device.reset(new DeviceDC(displayDevice));
+    return new DeviceDC(displayDevice);
   }
-  if (!new_device) {
-    vlog.info(_("Attaching to virtual desktop"));
-    new_device.reset(new WindowDC(nullptr));
-  }
+  vlog.info(_("Attaching to virtual desktop"));
+  return new WindowDC(nullptr);
+}
+
+DeviceFrameBuffer*
+SDisplay::createPixelBuffer(DeviceContext& dc) {
+  return new DeviceFrameBuffer(dc);
+}
+
+void
+SDisplay::recreatePixelBuffer(bool force) {
+  // Nothing is replaced until the new buffer is complete, so if
+  // anything throws, the old pixel buffer and device stay valid.
+  std::unique_ptr<DeviceContext> new_device(createDevice());
 
   // Get the coordinates of the specified dispay device
   Rect newScreenRect;
@@ -517,7 +524,7 @@ SDisplay::recreatePixelBuffer(bool force) {
   // Create a DeviceFrameBuffer attached to the new device
   vlog.debug("Creating pixel buffer");
   std::unique_ptr<DeviceFrameBuffer> new_buffer(
-    new DeviceFrameBuffer(*new_device));
+    createPixelBuffer(*new_device));
 
   // Initialise the pixels
   new_buffer->grabRegion(new_buffer->getRect());
