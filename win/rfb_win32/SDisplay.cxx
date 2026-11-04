@@ -27,6 +27,8 @@
 
 #include <assert.h>
 
+#include <memory>
+
 #include <core/LogWriter.h>
 #include <core/i18n.h>
 #include <core/string.h>
@@ -80,7 +82,8 @@ BoolParameter rfb::win32::SDisplay::disableEffects("DisableEffects",
 SDisplay::SDisplay()
   : server(nullptr), pb(nullptr), device(nullptr),
     core(nullptr), ptr(nullptr), kbd(nullptr), clipboard(nullptr),
-    inputs(nullptr), monitor(nullptr), cleanDesktop(nullptr), cursor(nullptr),
+    inputs(nullptr), monitor(nullptr), pixelBufferFailed(false),
+    cleanDesktop(nullptr), cursor(nullptr),
     statusLocation(nullptr), queryConnectionHandler(nullptr), ledState(0)
 {
   updateEvent.h = CreateEvent(nullptr, TRUE, FALSE, nullptr);
@@ -99,6 +102,8 @@ SDisplay::~SDisplay()
   // call setPixelBuffer(0) on the server.
   server = nullptr;
   if (core) stop();
+  delete pb;
+  delete device;
 }
 
 
@@ -147,8 +152,13 @@ void SDisplay::stop()
   }
 
   // Stop the SDisplayCore
-  server->setPixelBuffer(nullptr);
+  if (server)
+    server->setPixelBuffer(nullptr);
   stopCore();
+
+  // The server no longer refers to the pixel buffer, so it can go
+  delete pb; pb = nullptr;
+  delete device; device = nullptr;
 
   vlog.debug("Stopped");
 
@@ -238,12 +248,12 @@ void SDisplay::startCore() {
     server->setLEDState(ledState);
 }
 
+// NB: The pixel buffer is kept, as the server may still be using it.
+//     It is replaced by recreatePixelBuffer(), or freed by stop().
 void SDisplay::stopCore() {
   if (core)
     vlog.debug("Stopping %s", core->methodName());
   delete core; core = nullptr;
-  delete pb; pb = nullptr;
-  delete device; device = nullptr;
   delete monitor; monitor = nullptr;
   delete clipboard; clipboard = nullptr;
   delete inputs; inputs = nullptr;
@@ -262,6 +272,10 @@ bool SDisplay::isRestartRequired() {
 
   // - Check that our session is the Console
   if (!inConsoleSession())
+    return true;
+
+  // - Check that the last display change was handled
+  if (pixelBufferFailed)
     return true;
 
   // - Check that we are in the input desktop
@@ -320,7 +334,7 @@ void SDisplay::handleClipboardData(const char* data) {
 
 
 void SDisplay::pointerEvent(const Point& pos, uint16_t buttonmask) {
-  if (pb->getRect().contains(pos)) {
+  if (pb && pb->getRect().contains(pos)) {
     Point screenPos = pos.translate(screenRect.tl);
     // - Check that the SDesktop doesn't need restarting
     if (isRestartRequired())
@@ -367,17 +381,26 @@ SDisplay::notifyClipboardChanged(bool available) {
 
 void
 SDisplay::notifyDisplayEvent(WMMonitor::Notifier::DisplayEventType evt) {
-  switch (evt) {
-  case WMMonitor::Notifier::DisplaySizeChanged:
-    vlog.debug("Desktop size changed");
-    recreatePixelBuffer();
-    break;
-  case WMMonitor::Notifier::DisplayPixelFormatChanged:
-    vlog.debug("Desktop format changed");
-    recreatePixelBuffer();
-    break;
-  default:
-    vlog.error(_("Unknown display event received"));
+  // NB: This is called from the WMMonitor's window procedure, so we
+  //     can't restart the core (and delete the monitor) from here.
+  //     On failure, leave it to the next update to restart.
+  try {
+    switch (evt) {
+    case WMMonitor::Notifier::DisplaySizeChanged:
+      vlog.debug("Desktop size changed");
+      recreatePixelBuffer();
+      break;
+    case WMMonitor::Notifier::DisplayPixelFormatChanged:
+      vlog.debug("Desktop format changed");
+      recreatePixelBuffer();
+      break;
+    default:
+      vlog.error(_("Unknown display event received"));
+    }
+  } catch (std::exception& e) {
+    vlog.error("%s", e.what());
+    pixelBufferFailed = true;
+    SetEvent(updateEvent);
   }
 }
 
@@ -460,14 +483,16 @@ SDisplay::recreatePixelBuffer(bool force) {
   //   If no device is specified, open entire screen using GetDC().
   //   Opening the whole display with CreateDC doesn't work on multi-monitor
   //   systems for some reason.
-  DeviceContext* new_device = nullptr;
+  //   Nothing is replaced until the new buffer is complete, so if
+  //   anything throws, the old pixel buffer and device stay valid.
+  std::unique_ptr<DeviceContext> new_device;
   if (strlen(displayDevice) > 0) {
     vlog.info(_("Attaching to device %s"), (const char*)displayDevice);
-    new_device = new DeviceDC(displayDevice);
+    new_device.reset(new DeviceDC(displayDevice));
   }
   if (!new_device) {
     vlog.info(_("Attaching to virtual desktop"));
-    new_device = new WindowDC(nullptr);
+    new_device.reset(new WindowDC(nullptr));
   }
 
   // Get the coordinates of the specified dispay device
@@ -485,34 +510,31 @@ SDisplay::recreatePixelBuffer(bool force) {
   if (pb && !force &&
     newScreenRect == screenRect &&
     new_device->getPF() == pb->getPF()) {
-    delete new_device;
+    pixelBufferFailed = false;
     return;
   }
+
+  // Create a DeviceFrameBuffer attached to the new device
+  vlog.debug("Creating pixel buffer");
+  std::unique_ptr<DeviceFrameBuffer> new_buffer(
+    new DeviceFrameBuffer(*new_device));
+
+  // Initialise the pixels
+  new_buffer->grabRegion(new_buffer->getRect());
+
+  // Prevent future grabRect operations from throwing exceptions
+  new_buffer->setIgnoreGrabErrors(true);
 
   // Flush any existing changes to the server
   flushChangeTracker();
 
-  // Delete the old pixelbuffer and device context
-  vlog.debug("Deleting old pixel buffer & device");
-  if (pb)
-    delete pb;
-  if (device)
-    delete device;
-
-  // Create a DeviceFrameBuffer attached to the new device
-  vlog.debug("Creating pixel buffer");
-  DeviceFrameBuffer* new_buffer = new DeviceFrameBuffer(*new_device);
-
   // Replace the old PixelBuffer
+  DeviceFrameBuffer* old_pb = pb;
+  DeviceContext* old_device = device;
   screenRect = newScreenRect;
-  pb = new_buffer;
-  device = new_device;
-
-  // Initialise the pixels
-  pb->grabRegion(pb->getRect());
-
-  // Prevent future grabRect operations from throwing exceptions
-  pb->setIgnoreGrabErrors(true);
+  pb = new_buffer.release();
+  device = new_device.release();
+  pixelBufferFailed = false;
 
   // Update the clipping update tracker
   clipper.setClipRect(pb->getRect());
@@ -524,6 +546,11 @@ SDisplay::recreatePixelBuffer(bool force) {
   // Inform the server of the changes
   if (server)
     server->setPixelBuffer(pb);
+
+  // Only now that the server has the new buffer can the old one go
+  vlog.debug("Deleting old pixel buffer & device");
+  delete old_pb;
+  delete old_device;
 }
 
 bool SDisplay::flushChangeTracker() {

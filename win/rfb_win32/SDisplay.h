@@ -154,6 +154,7 @@ namespace rfb {
 
       // Desktop state
       WMMonitor* monitor;
+      bool pixelBufferFailed;
 
       // Desktop optimisation
       CleanDesktop* cleanDesktop;
