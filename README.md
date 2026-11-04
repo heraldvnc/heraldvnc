@@ -44,6 +44,15 @@ settings tool is `heraldvnc-config.exe`. Settings live under
 defaults: it doesn't read or change TigerVNC's settings, and it can be installed
 next to TigerVNC (only one can listen on a given port).
 
+Logs and crash dumps go to `%ProgramData%\HeraldVNC` for the service (only
+SYSTEM and Administrators can change that folder) and to
+`%LOCALAPPDATA%\HeraldVNC` in user mode. Turn on the log file with the `Log`
+setting, e.g. `*:file:100`. Each target in `Log` replaces the one before it for
+the same log names, so `*:file:100,*:EventLog:0` sends everything to the Event
+Log only. If the server crashes, a minidump lands in `Dumps\` (the newest five
+are kept) and the service records the exit code in the Application event log
+before it starts the server again.
+
 ## Relationship to TigerVNC
 
 HeraldVNC is an independent fork, developed separately from TigerVNC. It keeps
