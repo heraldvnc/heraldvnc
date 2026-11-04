@@ -124,6 +124,9 @@ namespace rfb {
       void stopCore();
       void restartCore();
       void recreatePixelBuffer(bool force=false);
+      // Overridable so that the unit tests can use fake devices
+      virtual DeviceContext* createDevice();
+      virtual DeviceFrameBuffer* createPixelBuffer(DeviceContext& dc);
       bool flushChangeTracker();  // true if flushed, false if empty
       bool checkLedState();
 
