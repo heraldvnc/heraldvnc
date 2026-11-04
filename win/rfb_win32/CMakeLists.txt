@@ -5,7 +5,9 @@ endif()
 add_library(rfb_win32 STATIC
   AboutDialog.cxx
   Clipboard.cxx
+  CrashDump.cxx
   CurrentUser.cxx
+  DataDir.cxx
   DeviceContext.cxx
   DeviceFrameBuffer.cxx
   Dialog.cxx

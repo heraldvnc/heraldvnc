@@ -25,6 +25,7 @@
 #include "VNCServerService.h"
 
 #include <core/LogWriter.h>
+#include <core/i18n.h>
 #include <core/string.h>
 
 #include <rfb_win32/TsSessions.h>
@@ -38,6 +39,8 @@ using namespace winvnc;
 using namespace core;
 using namespace rfb;
 using namespace win32;
+
+static LogWriter vlog("VNCServerService");
 
 const char* winvnc::VNCServerService::Name = "HeraldVNC";
 
@@ -137,6 +140,7 @@ DWORD VNCServerService::serviceMain(int /*argc*/, char* /*argv*/ [])
     ConsoleSessionId OlddwSessionId;
 
     HANDLE hProcess = nullptr;
+    bool launchFailed = false;
     //We use this event to notify the program that the session has changed
     //The program need to end so the service can restart the program in the correct session
     //wait_for_existing_process();
@@ -167,12 +171,25 @@ DWORD VNCServerService::serviceMain(int /*argc*/, char* /*argv*/ [])
                     SetEvent(sessionEvent);
                 }
                 DWORD dwExitCode = 0;
-                if (hProcess == nullptr ||
-                    (GetExitCodeProcess(hProcess, &dwExitCode) &&
-                    dwExitCode != STILL_ACTIVE &&
-                    CloseHandle(hProcess)))
+                if (hProcess != nullptr &&
+                    GetExitCodeProcess(hProcess, &dwExitCode) &&
+                    dwExitCode != STILL_ACTIVE)
+                {
+                    // A crash leaves the exception code as the exit code
+                    if (dwExitCode != 0)
+                        vlog.error(_("Server process exited with code 0x%lx, restarting it"),
+                                   dwExitCode);
+                    CloseHandle(hProcess);
+                    hProcess = nullptr;
+                }
+                if (hProcess == nullptr)
                 {
                     hProcess = LaunchProcessWin(dwSessionId.id);
+                    // Report a failure once, not every second
+                    if (hProcess == nullptr && !launchFailed)
+                        vlog.error(_("Unable to start the server process: %lu"),
+                                   GetLastError());
+                    launchFailed = (hProcess == nullptr);
                 }
             }
             break;

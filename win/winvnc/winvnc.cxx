@@ -35,6 +35,8 @@
 #include <core/string.h>
 
 #include <rfb_win32/AboutDialog.h>
+#include <rfb_win32/CrashDump.h>
+#include <rfb_win32/DataDir.h>
 #include <rfb_win32/MsgBox.h>
 
 #include <network/TcpSocket.h>
@@ -244,6 +246,17 @@ int WINAPI WinMain(HINSTANCE /*inst*/, HINSTANCE /*prevInst*/, char* /*cmdLine*/
   int result = 0;
 
   try {
+    // - Find the folder for the log file and crash dumps
+    //   (%ProgramData% when running as SYSTEM, else %LOCALAPPDATA%)
+    std::string dataDir = rfb::win32::getDataDir("HeraldVNC");
+    std::string logFile;
+    if (!dataDir.empty()) {
+      logFile = dataDir + "\\HeraldVNC.log";
+      rfb::win32::installCrashHandler(
+        rfb::win32::getDataSubDir(dataDir, "Dumps").c_str(),
+        "heraldvnc-server", 5);
+    }
+
     // - Initialise the available loggers
     //freopen("\\\\drupe\\tjr\\WinVNC4.log","ab",stderr);
 #ifdef _DEBUG
@@ -253,10 +266,10 @@ int WINAPI WinMain(HINSTANCE /*inst*/, HINSTANCE /*prevInst*/, char* /*cmdLine*/
 	freopen("CONOUT$", "wb", stderr);
     setbuf(stderr, nullptr);
 	initStdIOLoggers();
-	initFileLogger("C:\\temp\\HeraldVNC.log");
+	initFileLogger(logFile.c_str());
 	logParams.setParam("*:stderr:100");
 #else
-    initFileLogger("C:\\temp\\HeraldVNC.log");
+    initFileLogger(logFile.c_str());
 	logParams.setParam("*:stderr:0");
 #endif
     rfb::win32::initEventLogLogger(VNCServerService::Name);
@@ -270,6 +283,10 @@ int WINAPI WinMain(HINSTANCE /*inst*/, HINSTANCE /*prevInst*/, char* /*cmdLine*/
 	int argc = __argc;
 	char **argv = __argv;
     processParams(argc, argv);
+
+    if (dataDir.empty())
+      vlog.error(_("Unable to use the data folder, so there is no log file "
+                   "and no crash dumps"));
 
     // - Run the server if required
     if (runServer) {
