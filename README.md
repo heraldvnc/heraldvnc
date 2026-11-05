@@ -62,6 +62,40 @@ Disconnect. They're HeraldVNC's own windows, not Windows notifications, so
 Windows' notification settings and "Do not disturb" don't hide them. The tray
 icon blinks red while anyone is connected.
 
+Who decides whether a remote user gets control is the access mode
+(`AccessMode`), from the least strict:
+
+- `Unattended`: no prompts, no notification popup (the banner and tray still
+  show it), for machines nobody watches.
+- `NotifyOnly`: everyone gets control; the notifications say so.
+- `AllowUnlessRefused` (the default): the remote user can watch at once, and gets
+  control when the local user clicks Approve or after `AllowSeconds` (10, 3 to
+  60); Refuse disconnects them.
+- `RequireViewOnly` / `RequireReject`: the local user must approve, within
+  `PromptSeconds` (30, 10 to 120); until then the remote user can only watch, or
+  isn't let in at all. An approval lasts `ApprovalMinutes` (60) unless the local
+  user picks another period (15 minutes to 4 hours, or up to 24 hours), and the
+  local user is asked again two minutes before it ends.
+
+The prompt lists everyone waiting and never takes the keyboard focus, so it
+can't be answered by someone typing. With the service it appears on the user's
+desktop from the agent, and on the lock and logon screens from the server
+itself; with nobody to ask there, `Require` modes don't let anyone in (or only
+watch). Its countdown stops while a UAC prompt covers it. While watching only,
+a remote user gets no keyboard, mouse or clipboard. After a refusal, the same
+user is refused for `CooldownSeconds` (10; at most 60 for connections without a
+user name, which through Guacamole without the HeraldVNC extension all share
+guacd's address). The same user's connections share one answer, and one who
+reconnects within a minute keeps control. `RequireNamedUsers` refuses logins
+without a user name; `RemoteSecureDesktop` (on) lets remote users use UAC
+prompts and the lock screen. The local user can make remote access stricter for their
+own session from the tray menu ("Remote access for this session", until they
+sign out; `AllowRaiseMode`, on), and give control to a remote user who wasn't
+approved in time. The settings are on the Access page of `heraldvnc-config`;
+each can also be set by policy under `HKLM\SOFTWARE\Policies\HeraldVNC\Server`,
+which wins and shows the setting greyed out. Every decision is written to the
+Application event log.
+
 Only the organisation can turn this off, with the policy value `DisableIndicator`
 (DWORD 1) under `HKLM\SOFTWARE\Policies\HeraldVNC\Server`, e.g. for kiosks and
 signage. Then there's no notification, banner or blinking, but the tray still

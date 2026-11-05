@@ -20,6 +20,7 @@
 #define __VNCSERVER_WIN32_H__
 
 #include <condition_variable>
+#include <map>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -37,7 +38,8 @@
 
 #include "AgentPipe.h"
 #include "Notifier.h"
-#include "QueryConnectDialog.h"
+#include "AccessController.h"
+#include "PromptWindow.h"
 #include "ManagedListener.h"
 #include "TrayServer.h"
 
@@ -56,7 +58,8 @@ namespace winvnc {
                          rfb::win32::RegConfig::Callback,
                          rfb::win32::EventHandler,
                          AgentServer::Handler,
-                         Notifier::Handler {
+                         Notifier::Handler,
+                         PromptWindow::Handler {
   public:
     VNCServerWin32();
     virtual ~VNCServerWin32();
@@ -80,10 +83,6 @@ namespace winvnc {
     // THREAD-SAFE
     bool disconnectClients(const char* reason=nullptr) override;
 
-    // Call used to notify VNCServerST of user accept/reject query completion
-    // CALLED FROM AcceptConnectDialog THREAD
-    void queryConnectionComplete();
-
     // Where to read the configuration settings from
     static const char* RegConfigPath;
 
@@ -98,12 +97,17 @@ namespace winvnc {
     bool closeDisabled() const override;
     bool followInputDesktop() const override { return true; }
     bool indicatorDisabled() const override;
+    agent::AccessState accessState() const override;
+    void raiseMode(access::Mode mode) override;
+    void giveControl(uint64_t id) override;
 
   protected:
-    // QueryConnectionHandler interface
-    // Callback used to prompt user to accept or reject a connection.
+    // QueryConnectionHandler interface: every authenticated connection
+    // goes through the access mode (AccessController)
     // CALLBACK IN VNCServerST "HOST" THREAD
     void queryConnection(rfb::SConnection* conn) override;
+    bool decidesAccess() const override { return true; }
+    void connectionClosed(rfb::SConnection* conn) override;
 
     // SocketManager::AddressChangeNotifier interface
     // Used to keep tray icon up to date
@@ -141,9 +145,21 @@ namespace winvnc {
     void disconnectSession(uint64_t id) override;
     void disconnectAllSessions() override;
 
+    // The access mode
+    access::Config accessConfig();
+    access::Local detectLocal();
+    void applyAccess(const std::vector<access::Action>& actions);
+    void checkAccess();
+    void sendPrompts(int client);
+    void sendAccess(int client);
+    agent::AccessState currentAccess();
+    void doRaiseMode(access::Mode mode);
+    // PromptWindow::Handler interface (on the prompt's thread)
+    void answerPrompt(uint64_t id, bool approve, int minutes) override;
+
   protected:
     // Perform a particular internal function in the server thread
-    typedef enum {NoCommand, DisconnectClients, AddClient, QueryConnectionComplete, SetClientsStatus, GetClientsInfo} Command;
+    typedef enum {NoCommand, DisconnectClients, AddClient, SetClientsStatus, GetClientsInfo} Command;
     bool queueCommand(Command cmd, const void* data, int len, bool wait=true);
     Command command;
     const void* commandData;
@@ -184,7 +200,28 @@ namespace winvnc {
     std::vector<network::Socket*> reverseSockets;
     rfb::win32::Handle reverseEvent;
 
-    QueryConnectDialog* queryConnectDialog;
+    access::Controller accessControl;
+    access::Config accessCfg;
+    access::Local localState;
+    // What each connection's security type allows, for when it gets
+    // control (view-only takes some of it away)
+    std::map<uint64_t, rfb::AccessRights> fullRights;
+    std::vector<access::Prompt> prompts;
+    // The prompt in this process: without the service on the user's
+    // desktop, with it on the lock and logon screens
+    PromptWindow* promptUi;
+    // Answers from a PromptWindow, and the tray's requests, handed to
+    // the server's thread
+    struct Answer {
+      enum { Prompt, Raise, Give } kind;
+      uint64_t id; bool approve; int minutes; access::Mode mode;
+    };
+    std::mutex answersLock;
+    std::vector<Answer> answers;
+    rfb::win32::Handle answerEvent;
+    // For the tray of a server without the service
+    mutable std::mutex accessLock;
+    agent::AccessState accessShown;
   };
 
 };

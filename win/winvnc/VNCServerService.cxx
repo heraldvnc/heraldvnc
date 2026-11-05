@@ -32,7 +32,7 @@
 #include <rfb_win32/TsSessions.h>
 #include <rfb_win32/ModuleFileName.h>
 
-#include <logmessages/messages.h>
+#include <rfb_win32/Service.h>
 
 #include <windows.h>
 #include <wtsapi32.h>
@@ -151,19 +151,12 @@ DWORD VNCServerService::serviceMain(int /*argc*/, char* /*argv*/ [])
 
     // Whatever the Log setting says, an administrator must be able to see
     // that remote users won't be announced on this machine (D20)
-    if (indicatorDisabledByPolicy()) {
-      HANDLE eventlog = RegisterEventSource(nullptr, Name);
-      if (eventlog) {
-        const char* strings[] = {"Policy",
-          _("The connection indicator is turned off by policy "
-            "(DisableIndicator under HKLM\\SOFTWARE\\Policies\\HeraldVNC\\Server): "
-            "no notification or banner is shown when someone connects; "
-            "connections are still logged")};
-        ReportEvent(eventlog, EVENTLOG_WARNING_TYPE, 0, VNC4LogMessage,
-                    nullptr, 2, 0, strings, nullptr);
-        DeregisterEventSource(eventlog);
-      }
-    }
+    if (indicatorDisabledByPolicy())
+      rfb::win32::reportEvent(Name, EVENTLOG_WARNING_TYPE, "Policy",
+        _("The connection indicator is turned off by policy "
+          "(DisableIndicator under HKLM\\SOFTWARE\\Policies\\HeraldVNC\\Server): "
+          "no notification or banner is shown when someone connects; "
+          "connections are still logged"));
 
     setStatus(SERVICE_RUNNING);
     while (status.dwCurrentState == SERVICE_RUNNING)

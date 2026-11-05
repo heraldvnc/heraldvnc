@@ -24,7 +24,13 @@
 #ifndef __WINVNC_POLICY_H__
 #define __WINVNC_POLICY_H__
 
+#include <string>
+
 namespace winvnc {
+
+  // A policy value, if the organisation set one
+  bool policyString(const char* name, std::string* value);
+  bool policyDword(const char* name, unsigned long* value);
 
   // DisableIndicator (DWORD, non-zero): no toast, no banner, no blinking
   // tray icon while someone is connected. The tray and the logs still

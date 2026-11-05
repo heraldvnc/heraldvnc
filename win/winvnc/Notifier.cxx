@@ -25,11 +25,13 @@
 #include <core/LogWriter.h>
 
 #include <winvnc/Notifier.h>
+#include <winvnc/UiHelpers.h>
 
 #include <shellapi.h>
 
 using namespace core;
 using namespace winvnc;
+using namespace winvnc::ui;
 
 static LogWriter vlog("Notifier");
 
@@ -41,12 +43,6 @@ static const int ID_DISCONNECT = 100;
 static const int ID_MENU_ALL = 999;
 static const int ID_MENU_FIRST = 1000;
 
-// The colours of the HeraldVNC identity (D27); red means "connected"
-static const COLORREF Navy = RGB(0x14, 0x21, 0x3d);
-static const COLORREF Red = RGB(0xd6, 0x28, 0x39);
-static const COLORREF RedOnNavy = RGB(0xff, 0x6b, 0x78);
-static const COLORREF Ink = RGB(0x1b, 0x1b, 0x1b);
-static const COLORREF Border = RGB(0xc8, 0xc8, 0xc8);
 
 // Sizes in DIPs
 static const int ToastWidth = 360;
@@ -81,149 +77,6 @@ struct Notifier::Impl {
   std::vector<Banner> banners;
 };
 
-
-//
-// -=- Helpers
-//
-
-static std::wstring widen(const std::string& s)
-{
-  int n = MultiByteToWideChar(CP_UTF8, 0, s.c_str(), s.size(), nullptr, 0);
-  std::wstring w(n, L'\0');
-  MultiByteToWideChar(CP_UTF8, 0, s.c_str(), s.size(), &w[0], n);
-  return w;
-}
-
-static UINT windowDpi(HWND hwnd)
-{
-  typedef UINT (WINAPI *Fn)(HWND);
-  static Fn fn = (Fn)(void*)GetProcAddress(GetModuleHandleA("user32.dll"),
-                                           "GetDpiForWindow");
-  if (fn && hwnd) {
-    UINT dpi = fn(hwnd);
-    if (dpi)
-      return dpi;
-  }
-  HDC dc = GetDC(nullptr);
-  UINT dpi = GetDeviceCaps(dc, LOGPIXELSX);
-  ReleaseDC(nullptr, dc);
-  return dpi;
-}
-
-static UINT monitorDpi(HMONITOR monitor)
-{
-  typedef HRESULT (WINAPI *Fn)(HMONITOR, int, UINT*, UINT*);
-  static HMODULE shcore = LoadLibraryA("shcore.dll");
-  static Fn fn = shcore ? (Fn)(void*)GetProcAddress(shcore,
-                                                    "GetDpiForMonitor")
-                        : nullptr;
-  UINT x, y;
-  // MDT_EFFECTIVE_DPI
-  if (fn && SUCCEEDED(fn(monitor, 0, &x, &y)))
-    return x;
-  return windowDpi(nullptr);
-}
-
-static int scale(int v, UINT dpi)
-{
-  return MulDiv(v, dpi, 96);
-}
-
-static HFONT makeFont(UINT dpi, int points, bool bold)
-{
-  return CreateFontW(-MulDiv(points, dpi, 72), 0, 0, 0,
-                     bold ? FW_SEMIBOLD : FW_NORMAL, FALSE, FALSE, FALSE,
-                     DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-                     CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
-}
-
-struct Piece {
-  std::wstring text;
-  bool alert;
-  int x, y;
-};
-
-// Lays the runs out word by word, wrapping at width if asked; without
-// wrapping, cuts the end off with an ellipsis. Returns the lines used.
-static int layout(HDC dc, const std::vector<TextRun>& runs, int width,
-                  bool wrap, int lineHeight, std::vector<Piece>* pieces,
-                  int* usedWidth)
-{
-  int x = 0, y = 0, lines = 1;
-  SIZE sz;
-
-  pieces->clear();
-  *usedWidth = 0;
-  for (const TextRun& r : runs) {
-    std::wstring text = widen(r.text);
-    size_t pos = 0;
-    while (pos < text.size()) {
-      // A word and the spaces after it
-      size_t end = text.find(L' ', pos);
-      end = (end == std::wstring::npos) ? text.size() :
-            text.find_first_not_of(L' ', end);
-      if (end == std::wstring::npos)
-        end = text.size();
-      std::wstring word = text.substr(pos, end - pos);
-      pos = end;
-
-      GetTextExtentPoint32W(dc, word.c_str(), word.size(), &sz);
-      if (wrap && (x > 0) && (x + sz.cx > width)) {
-        x = 0;
-        y += lineHeight;
-        lines++;
-      }
-      pieces->push_back({word, r.alert, x, y});
-      x += sz.cx;
-      if (x > *usedWidth)
-        *usedWidth = x;
-    }
-  }
-
-  if (!wrap && (*usedWidth > width)) {
-    const wchar_t* ellipsis = L"\x2026";
-    SIZE e;
-    GetTextExtentPoint32W(dc, ellipsis, 1, &e);
-    while (!pieces->empty()) {
-      Piece& p = pieces->back();
-      GetTextExtentPoint32W(dc, p.text.c_str(), p.text.size(), &sz);
-      if (p.x + sz.cx + e.cx <= width)
-        break;
-      pieces->pop_back();
-    }
-    int ex = 0;
-    if (!pieces->empty()) {
-      Piece& p = pieces->back();
-      GetTextExtentPoint32W(dc, p.text.c_str(), p.text.size(), &sz);
-      ex = p.x + sz.cx;
-    }
-    pieces->push_back({ellipsis, false, ex, 0});
-    *usedWidth = ex + e.cx;
-  }
-
-  return lines;
-}
-
-static void drawPieces(HDC dc, const std::vector<Piece>& pieces, int left,
-                       int top, COLORREF normal, COLORREF alert)
-{
-  SetBkMode(dc, TRANSPARENT);
-  for (const Piece& p : pieces) {
-    SetTextColor(dc, p.alert ? alert : normal);
-    TextOutW(dc, left + p.x, top + p.y, p.text.c_str(), p.text.size());
-  }
-}
-
-static void drawDot(HDC dc, int cx, int cy, int r)
-{
-  HBRUSH brush = CreateSolidBrush(Red);
-  HGDIOBJ oldBrush = SelectObject(dc, brush);
-  HGDIOBJ oldPen = SelectObject(dc, GetStockObject(NULL_PEN));
-  Ellipse(dc, cx - r, cy - r, cx + r + 1, cy + r + 1);
-  SelectObject(dc, oldPen);
-  SelectObject(dc, oldBrush);
-  DeleteObject(brush);
-}
 
 // Disconnect, from the toast's button or a click on the banner. With
 // one session and confirm false, at once; otherwise through a menu.
@@ -670,7 +523,9 @@ static void apply(Notifier::Impl* im, const std::vector<Session>& sessions,
     hideBanners(im);
 
   // A toast for someone new; otherwise keep one that's up current
-  if (someoneNew)
+  if (settings.toastSeconds <= 0)
+    hideToast(im);
+  else if (someoneNew)
     showToast(im, true);
   else if (im->toast && IsWindowVisible(im->toast))
     showToast(im, false);

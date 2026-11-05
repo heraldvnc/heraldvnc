@@ -1,0 +1,178 @@
+/* Copyright 2026 Mike Brady
+ *
+ * This is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; either version 2 of the License, or
+ * (at your option) any later version.
+ *
+ * This software is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this software; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
+ * USA.
+ */
+
+// -=- Access.h
+//
+// The access mode (D21, D36) and the notifications (D35). A value the
+// organisation set by policy (HKLM\SOFTWARE\Policies\HeraldVNC\Server) is
+// shown greyed out with a note (HV-APP-1): the server ignores the setting
+// it would replace.
+
+#ifndef WINVNCCONF_ACCESS
+#define WINVNCCONF_ACCESS
+
+#include <string>
+
+#include <core/i18n.h>
+
+#include <rfb_win32/Dialog.h>
+#include <rfb_win32/Registry.h>
+
+#include <winvnc/AccessController.h>
+#include <winvnc/Policy.h>
+
+namespace rfb {
+
+  namespace win32 {
+
+    class AccessPage : public PropSheetPage {
+    public:
+      AccessPage(const RegKey& rk)
+        : PropSheetPage(GetModuleHandle(nullptr), MAKEINTRESOURCE(IDD_ACCESS)),
+          regKey(rk), anyPolicy(false), loading(false) {}
+
+      void initDialog() override {
+        loading = true;
+        anyPolicy = false;
+
+        HWND combo = GetDlgItem(handle, IDC_ACCESS_MODE);
+        SendMessage(combo, CB_RESETCONTENT, 0, 0);
+        for (int m = 0; m <= (int)winvnc::access::Mode::RequireReject; m++)
+          SendMessageA(combo, CB_ADDSTRING, 0, (LPARAM)modeLabel(m));
+
+        std::string mode = regKey.getString("AccessMode", "AllowUnlessRefused");
+        bool modePolicy = winvnc::policyString("AccessMode", &mode);
+        winvnc::access::Mode m;
+        if (!winvnc::access::parseMode(mode, &m))
+          m = winvnc::access::Mode::AllowUnlessRefused;
+        SendMessage(combo, CB_SETCURSEL, (int)m, 0);
+        lock(IDC_ACCESS_MODE, modePolicy);
+
+        number(IDC_ALLOW_SECONDS, "AllowSeconds", 10);
+        number(IDC_PROMPT_SECONDS, "PromptSeconds", 30);
+        number(IDC_APPROVAL_MINUTES, "ApprovalMinutes", 60);
+        number(IDC_COOLDOWN_SECONDS, "CooldownSeconds", 10);
+        flag(IDC_REQUIRE_NAMED, "RequireNamedUsers", false);
+        flag(IDC_REMOTE_SECURE, "RemoteSecureDesktop", true);
+        flag(IDC_ALLOW_RAISE, "AllowRaiseMode", true);
+        flag(IDC_SHOW_BANNER, "ShowBanner", true);
+        number(IDC_NOTIFY_SECONDS, "NotificationSeconds", 5);
+
+        std::string note;
+        if (anyPolicy)
+          note = _("Settings shown greyed out are set by your organization.");
+        if (winvnc::indicatorDisabledByPolicy()) {
+          if (!note.empty())
+            note += " ";
+          note += _("Your organization has turned off the notification, the "
+                    "banner and the blinking tray icon.");
+          enableItem(IDC_SHOW_BANNER, false);
+          enableItem(IDC_NOTIFY_SECONDS, false);
+        }
+        setItemString(IDC_POLICY_NOTE, note.c_str());
+
+        loading = false;
+        setChanged(false);
+      }
+
+      bool onCommand(int /*id*/, int /*cmd*/) override {
+        if (!loading)
+          setChanged(true);
+        return false;
+      }
+
+      bool onOk() override {
+        HWND combo = GetDlgItem(handle, IDC_ACCESS_MODE);
+        int m = SendMessage(combo, CB_GETCURSEL, 0, 0);
+        if ((m >= 0) && (m <= (int)winvnc::access::Mode::RequireReject) &&
+            !policySet("AccessMode"))
+          regKey.setString("AccessMode",
+                           winvnc::access::modeName((winvnc::access::Mode)m));
+
+        saveNumber(IDC_ALLOW_SECONDS, "AllowSeconds", 3, 60);
+        saveNumber(IDC_PROMPT_SECONDS, "PromptSeconds", 10, 120);
+        saveNumber(IDC_APPROVAL_MINUTES, "ApprovalMinutes", 1, 24 * 60);
+        saveNumber(IDC_COOLDOWN_SECONDS, "CooldownSeconds", 3, 600);
+        saveFlag(IDC_REQUIRE_NAMED, "RequireNamedUsers");
+        saveFlag(IDC_REMOTE_SECURE, "RemoteSecureDesktop");
+        saveFlag(IDC_ALLOW_RAISE, "AllowRaiseMode");
+        saveFlag(IDC_SHOW_BANNER, "ShowBanner");
+        saveNumber(IDC_NOTIFY_SECONDS, "NotificationSeconds", 3, 10);
+        return true;
+      }
+
+    protected:
+      static const char* modeLabel(int m) {
+        static const char* labels[] = {
+          _("Unattended PC: no questions, no popup"),
+          _("Notify only"),
+          _("Allow unless the local user refuses"),
+          _("Require approval (view-only until then)"),
+          _("Require approval (no access until then)")
+        };
+        return labels[m];
+      }
+
+      static bool policySet(const char* name) {
+        std::string s;
+        unsigned long v;
+        return winvnc::policyString(name, &s) || winvnc::policyDword(name, &v);
+      }
+
+      void lock(int id, bool byPolicy) {
+        enableItem(id, !byPolicy);
+        if (byPolicy)
+          anyPolicy = true;
+      }
+
+      void number(int id, const char* name, int def) {
+        unsigned long v;
+        bool byPolicy = winvnc::policyDword(name, &v);
+        setItemInt(id, byPolicy ? (int)v : regKey.getInt(name, def));
+        lock(id, byPolicy);
+      }
+
+      void flag(int id, const char* name, bool def) {
+        unsigned long v;
+        bool byPolicy = winvnc::policyDword(name, &v);
+        setItemChecked(id, byPolicy ? v != 0 : regKey.getBool(name, def));
+        lock(id, byPolicy);
+      }
+
+      void saveNumber(int id, const char* name, int lo, int hi) {
+        if (policySet(name))
+          return;
+        int v = getItemInt(id);
+        regKey.setInt(name, v < lo ? lo : (v > hi ? hi : v));
+      }
+
+      void saveFlag(int id, const char* name) {
+        if (!policySet(name))
+          regKey.setBool(name, isItemChecked(id));
+      }
+
+      RegKey regKey;
+      bool anyPolicy;
+      bool loading;
+    };
+
+  };
+
+};
+
+#endif

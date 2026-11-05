@@ -67,6 +67,8 @@ namespace rfb {
     public:
       virtual ~QueryConnectionHandler() {}
       virtual void queryConnection(rfb::SConnection* conn) = 0;
+      virtual bool decidesAccess() const { return false; }
+      virtual void connectionClosed(rfb::SConnection* /*conn*/) {}
     };
 
     class SDisplay : public SDesktop,
@@ -85,6 +87,13 @@ namespace rfb {
       void stop() override;
       void terminate() override;
       void queryConnection(rfb::SConnection* conn) override;
+      bool decidesAccess() const override {
+        return queryConnectionHandler && queryConnectionHandler->decidesAccess();
+      }
+      void connectionClosed(rfb::SConnection* conn) override {
+        if (queryConnectionHandler)
+          queryConnectionHandler->connectionClosed(conn);
+      }
       void handleClipboardRequest() override;
       void handleClipboardAnnounce(bool available) override;
       void handleClipboardData(const char* data) override;
@@ -115,6 +124,10 @@ namespace rfb {
       DeviceFrameBuffer* pixelBuffer() {return pb;}
 
       // -=- Set handler for incoming connections
+
+      // Whether remote input reaches the secure desktop (UAC, lock and
+      // logon screens); on by default (HV-APP-15)
+      void setRemoteSecureDesktop(bool allow) { remoteSecureDesktop = allow; }
 
       void setQueryConnectionHandler(QueryConnectionHandler* qch) {
         queryConnectionHandler = qch;
@@ -192,6 +205,7 @@ namespace rfb {
       bool* statusLocation;
 
       // -=- Whom to query incoming connections
+      bool remoteSecureDesktop = true;
       QueryConnectionHandler* queryConnectionHandler;
 
       unsigned ledState;

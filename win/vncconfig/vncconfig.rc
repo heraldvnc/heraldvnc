@@ -91,12 +91,35 @@ BEGIN
     CONTROL		"Plaintext", IDC_AUTH_PLAIN, "Button",
 			BS_AUTOCHECKBOX | WS_TABSTOP, 10,150,70,15
 */
-    CONTROL		"Prompt local user to accept connections",
-			IDC_QUERY_CONNECT, "Button", BS_AUTOCHECKBOX | WS_TABSTOP,
-			7,170,181,15
-    CONTROL		"Only prompt when there is a user logged on",
-			IDC_QUERY_LOGGED_ON, "Button", BS_AUTOCHECKBOX | 
-			WS_TABSTOP,20,185,166,15
+END
+
+IDD_ACCESS DIALOG DISCARDABLE  0, 0, 218, 232
+STYLE DS_MODALFRAME | DS_CONTROL | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Access"
+FONT 8, "MS Sans Serif"
+BEGIN
+    LTEXT           "When someone connects:",IDC_STATIC,7,10,80,10
+    COMBOBOX        IDC_ACCESS_MODE,90,8,121,90,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "Control after (seconds, unless refused):",IDC_STATIC,7,30,150,10
+    EDITTEXT        IDC_ALLOW_SECONDS,170,28,41,13,ES_NUMBER
+    LTEXT           "Time to answer (seconds):",IDC_STATIC,7,46,150,10
+    EDITTEXT        IDC_PROMPT_SECONDS,170,44,41,13,ES_NUMBER
+    LTEXT           "An approval lasts (minutes):",IDC_STATIC,7,62,150,10
+    EDITTEXT        IDC_APPROVAL_MINUTES,170,60,41,13,ES_NUMBER
+    LTEXT           "Wait after a refusal (seconds):",IDC_STATIC,7,78,150,10
+    EDITTEXT        IDC_COOLDOWN_SECONDS,170,76,41,13,ES_NUMBER
+    CONTROL         "Only accept connections with a user name",IDC_REQUIRE_NAMED,
+                    "Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,94,204,12
+    CONTROL         "Let remote users use UAC prompts and the lock screen",
+                    IDC_REMOTE_SECURE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,108,204,12
+    CONTROL         "Let the local user tighten remote access for their session",IDC_ALLOW_RAISE,
+                    "Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,122,204,12
+    GROUPBOX        "While someone is connected",IDC_STATIC,7,140,204,46
+    CONTROL         "Show a banner across the top of every monitor",IDC_SHOW_BANNER,
+                    "Button",BS_AUTOCHECKBOX | WS_TABSTOP,13,152,194,12
+    LTEXT           "Show the notification for (seconds):",IDC_STATIC,13,169,150,10
+    EDITTEXT        IDC_NOTIFY_SECONDS,166,167,41,13,ES_NUMBER
+    LTEXT           "",IDC_POLICY_NOTE,7,192,204,36
 END
 
 IDD_CONNECTIONS DIALOG DISCARDABLE  0, 0, 218, 198

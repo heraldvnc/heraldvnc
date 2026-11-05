@@ -43,6 +43,7 @@ using namespace rfb::win32;
 static LogWriter vlog("main");
 
 
+#include "Access.h"
 #include "Authentication.h"
 #include "Connections.h"
 #include "Sharing.h"
@@ -163,6 +164,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE /*prev*/, char* /*cmdLine*/, int /*
 
       // Build the dialog
       std::list<PropSheetPage*> pages;
+      AccessPage access(rootKey); pages.push_back(&access);
       SecPage auth(rootKey); pages.push_back(&auth);
       auth.setWarnPasswdInsecure(warnOnChangePassword);
       ConnectionsPage conn(rootKey); pages.push_back(&conn);

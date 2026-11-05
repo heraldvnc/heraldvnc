@@ -230,10 +230,13 @@ std::string RegKey::getRepresentation(const char* valname) const {
       return binToHex(data.data(), length);
     }
   case REG_SZ:
-    if (length) {
-      return std::string((char*)data.data(), length);
-    } else {
-      return "";
+    {
+      // The length counts the terminating NUL; leave it out, or the
+      // string doesn't compare equal to what was stored
+      std::string str((char*)data.data(), length);
+      while (!str.empty() && str.back() == '\0')
+        str.pop_back();
+      return str;
     }
   case REG_DWORD:
     {

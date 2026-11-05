@@ -44,13 +44,15 @@ static const DWORD RefreshInterval = 1000;
 static const int ConnectAttempts = 10;
 
 Agent::Agent()
-  : pipe(true), tray(nullptr), notifier(nullptr), policy(0), inUse(false),
+  : pipe(true), tray(nullptr), notifier(nullptr), prompt(nullptr),
+    policy(0), inUse(false),
     outgoingEvent(CreateEvent(nullptr, FALSE, FALSE, nullptr)), quit(false)
 {
 }
 
 Agent::~Agent()
 {
+  delete prompt;
   delete notifier;
   delete tray;
 }
@@ -86,6 +88,7 @@ int Agent::run()
     pipe.send(hello);
 
     notifier = new Notifier(this);
+    prompt = new PromptWindow(this, false);
     tray = new STrayIconThread(*this, IDI_ICON, IDI_CONNECTED,
                                IDI_ICON_DISABLE, IDI_CONNECTED_DISABLE,
                                IDI_CONNECTED_BLINK, IDR_TRAY);
@@ -144,6 +147,26 @@ void Agent::handle(MessageReader& msg)
         policy = flags;
       }
       notifier->setSettings(settings);
+      return;
+    }
+
+  case MsgPrompts:
+    {
+      int minutes;
+      std::vector<access::Prompt> prompts;
+      if (!readPrompts(msg, &minutes, &prompts))
+        break;
+      prompt->update(minutes, prompts);
+      return;
+    }
+
+  case MsgAccess:
+    {
+      AccessState st;
+      if (!readAccess(msg, &st))
+        break;
+      const std::lock_guard<std::mutex> a(lock);
+      access = st;
       return;
     }
 
@@ -273,6 +296,35 @@ void Agent::disconnectSession(uint64_t id)
   }
   MessageWriter msg(MsgSetClients);
   writeClients(msg, acceptNew, {{id, "", ClientDisconnect}}, false);
+  queue(msg);
+}
+
+void Agent::answerPrompt(uint64_t id, bool approve, int minutes)
+{
+  MessageWriter msg(MsgAnswer);
+  msg.u64(id);
+  msg.u8(approve);
+  msg.u16(minutes);
+  queue(msg);
+}
+
+AccessState Agent::accessState() const
+{
+  const std::lock_guard<std::mutex> a(lock);
+  return access;
+}
+
+void Agent::raiseMode(access::Mode mode)
+{
+  MessageWriter msg(MsgRaiseMode);
+  msg.u8((uint8_t)mode);
+  queue(msg);
+}
+
+void Agent::giveControl(uint64_t id)
+{
+  MessageWriter msg(MsgGiveControl);
+  msg.u64(id);
   queue(msg);
 }
 

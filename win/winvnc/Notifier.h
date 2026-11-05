@@ -54,7 +54,7 @@ namespace winvnc {
     };
 
     struct Settings {
-      int toastSeconds = 5;      // 3-10
+      int toastSeconds = 5;      // 3-10, or 0 for no toast
       bool banner = true;
       bool indicatorOff = false; // by policy (D20): no toast, no banner
     };

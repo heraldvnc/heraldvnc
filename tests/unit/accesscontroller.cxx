@@ -1,0 +1,351 @@
+/* Copyright 2026 Mike Brady
+ *
+ * This is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; either version 2 of the License, or
+ * (at your option) any later version.
+ *
+ * This software is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this software; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
+ * USA.
+ */
+
+#ifdef HAVE_CONFIG_H
+#include <config.h>
+#endif
+
+#include <gtest/gtest.h>
+
+#include <winvnc/AccessController.h>
+
+using namespace winvnc::access;
+
+static const Identity alice = {"alice", "192.0.2.1"};
+static const Identity bob = {"bob", "192.0.2.2"};
+static const Identity nobody1 = {"", "198.51.100.7"};
+
+static Controller make(Mode mode)
+{
+  Controller c;
+  Config cfg;
+  cfg.mode = mode;
+  c.setConfig(cfg);
+  return c;
+}
+
+static bool has(const std::vector<Action>& actions, Action::Kind kind,
+                uint64_t id)
+{
+  for (const Action& a : actions) {
+    if (a.kind == kind && a.id == id)
+      return true;
+  }
+  return false;
+}
+
+static const uint64_t S = 1000;  // a second
+
+TEST(AccessController, modeNames)
+{
+  Mode m;
+  for (int i = 0; i < 5; i++) {
+    ASSERT_TRUE(parseMode(modeName((Mode)i), &m));
+    EXPECT_EQ((int)m, i);
+  }
+  EXPECT_FALSE(parseMode("Anything", &m));
+}
+
+TEST(AccessController, notifyOnlyAndUnattendedAccept)
+{
+  for (Mode mode : {Mode::Unattended, Mode::NotifyOnly}) {
+    Controller c = make(mode);
+    EXPECT_TRUE(has(c.connected(1, nobody1, 0), Action::Accept, 1));
+    EXPECT_TRUE(c.prompts(0).empty());
+  }
+}
+
+TEST(AccessController, allowUnlessRefusedTimer)
+{
+  Controller c = make(Mode::AllowUnlessRefused);
+  EXPECT_TRUE(has(c.connected(1, alice, 0), Action::AcceptViewOnly, 1));
+  ASSERT_EQ(c.prompts(0).size(), 1u);
+  EXPECT_EQ(c.prompts(0)[0].secondsLeft, 10);
+  EXPECT_FALSE(c.prompts(0)[0].require);
+  EXPECT_EQ(c.nextDeadline(), 10 * S);
+
+  EXPECT_TRUE(c.tick(9 * S).empty());
+  EXPECT_TRUE(has(c.tick(10 * S), Action::GrantControl, 1));
+  EXPECT_TRUE(c.prompts(10 * S).empty());
+}
+
+TEST(AccessController, allowUnlessRefusedApproveAndRefuse)
+{
+  Controller c = make(Mode::AllowUnlessRefused);
+  c.connected(1, alice, 0);
+  uint64_t p = c.prompts(0)[0].id;
+  EXPECT_TRUE(has(c.answer(p, true, 0, 2 * S), Action::GrantControl, 1));
+
+  c.connected(2, bob, 3 * S);
+  p = c.prompts(3 * S)[0].id;
+  EXPECT_TRUE(has(c.answer(p, false, 0, 4 * S), Action::Disconnect, 2));
+  // Answering twice does nothing
+  EXPECT_TRUE(c.answer(p, true, 0, 4 * S).empty());
+}
+
+TEST(AccessController, cooldown)
+{
+  Controller c = make(Mode::AllowUnlessRefused);
+  c.connected(1, bob, 0);
+  c.answer(c.prompts(0)[0].id, false, 0, 1 * S);
+  c.disconnected(1, 1 * S);
+
+  std::vector<Action> a = c.connected(2, bob, 5 * S);
+  ASSERT_TRUE(has(a, Action::Reject, 2));
+  EXPECT_NE(a[0].reason.find("6 seconds"), std::string::npos);
+  c.disconnected(2, 5 * S);
+  // The attempt didn't extend it: 10 s after the refusal it's over
+  EXPECT_TRUE(has(c.connected(3, bob, 11 * S), Action::AcceptViewOnly, 3));
+  // Someone else was never affected
+  EXPECT_TRUE(has(c.connected(4, alice, 6 * S), Action::AcceptViewOnly, 4));
+}
+
+TEST(AccessController, unnamedCooldownIsCapped)
+{
+  Controller c;
+  Config cfg;
+  cfg.mode = Mode::AllowUnlessRefused;
+  cfg.cooldownSeconds = 600;
+  c.setConfig(cfg);
+
+  c.connected(1, nobody1, 0);
+  c.answer(c.prompts(0)[0].id, false, 0, 0);
+  c.disconnected(1, 0);
+  EXPECT_TRUE(has(c.connected(2, nobody1, 59 * S), Action::Reject, 2));
+  c.disconnected(2, 59 * S);
+  EXPECT_TRUE(has(c.connected(3, nobody1, 60 * S), Action::AcceptViewOnly,
+                  3));
+
+  // A named user gets the full cool-down
+  c.connected(4, bob, 0);
+  c.answer(c.prompts(0).back().id, false, 0, 0);
+  c.disconnected(4, 0);
+  EXPECT_TRUE(has(c.connected(5, bob, 599 * S), Action::Reject, 5));
+}
+
+TEST(AccessController, requireViewOnly)
+{
+  Controller c = make(Mode::RequireViewOnly);
+  EXPECT_TRUE(has(c.connected(1, alice, 0), Action::AcceptViewOnly, 1));
+  ASSERT_EQ(c.prompts(0).size(), 1u);
+  EXPECT_TRUE(c.prompts(0)[0].require);
+  EXPECT_EQ(c.prompts(0)[0].secondsLeft, 30);
+
+  // Silence: stays view-only, and can be approved later from the tray
+  std::vector<Action> a = c.tick(30 * S);
+  EXPECT_FALSE(has(a, Action::GrantControl, 1));
+  EXPECT_FALSE(has(a, Action::Disconnect, 1));
+  ASSERT_EQ(c.waiting().size(), 1u);
+  EXPECT_TRUE(has(c.approveWaiting(1, 15, 40 * S), Action::GrantControl, 1));
+  EXPECT_TRUE(c.waiting().empty());
+}
+
+TEST(AccessController, requireRejectHoldsTheConnection)
+{
+  Controller c = make(Mode::RequireReject);
+  EXPECT_TRUE(c.connected(1, alice, 0).empty());
+  uint64_t p = c.prompts(0)[0].id;
+  EXPECT_TRUE(has(c.answer(p, true, 60, 5 * S), Action::Accept, 1));
+
+  EXPECT_TRUE(c.connected(2, bob, 0).empty());
+  EXPECT_TRUE(has(c.tick(30 * S), Action::Reject, 2));
+}
+
+TEST(AccessController, approvalCoversTheSameUser)
+{
+  Controller c = make(Mode::RequireReject);
+  c.connected(1, alice, 0);
+  // A second connection while the first waits: one answer for both
+  EXPECT_TRUE(c.connected(2, alice, 1 * S).empty());
+  ASSERT_EQ(c.prompts(1 * S).size(), 1u);
+  EXPECT_EQ(c.prompts(1 * S)[0].connections, 2);
+  std::vector<Action> a = c.answer(c.prompts(1 * S)[0].id, true, 60, 2 * S);
+  EXPECT_TRUE(has(a, Action::Accept, 1));
+  EXPECT_TRUE(has(a, Action::Accept, 2));
+
+  // And while the approval runs, no new question
+  EXPECT_TRUE(has(c.connected(3, alice, 10 * S), Action::Accept, 3));
+  // Others are asked on their own
+  EXPECT_TRUE(c.connected(4, bob, 10 * S).empty());
+  EXPECT_EQ(c.prompts(10 * S).size(), 1u);
+}
+
+TEST(AccessController, unnamedUsersAreNeverGrouped)
+{
+  Controller c = make(Mode::RequireReject);
+  c.connected(1, nobody1, 0);
+  c.connected(2, nobody1, 0);
+  EXPECT_EQ(c.prompts(0).size(), 2u);
+  c.answer(c.prompts(0)[0].id, true, 60, 0);
+  // The approval was for that connection only
+  EXPECT_TRUE(c.connected(3, nobody1, 1 * S).empty());
+}
+
+TEST(AccessController, approvalExpiry)
+{
+  Controller c = make(Mode::RequireViewOnly);
+  c.connected(1, alice, 0);
+  c.answer(c.prompts(0)[0].id, true, 15, 0);
+
+  // Asked again two minutes before the end
+  EXPECT_TRUE(c.tick(12 * 60 * S).empty());
+  EXPECT_TRUE(c.prompts(12 * 60 * S).empty());
+  c.tick(13 * 60 * S);
+  ASSERT_EQ(c.prompts(13 * 60 * S).size(), 1u);
+  EXPECT_TRUE(c.prompts(13 * 60 * S)[0].expiring);
+  EXPECT_EQ(c.prompts(13 * 60 * S)[0].secondsLeft, 120);
+
+  // Unanswered: view-only at the end
+  EXPECT_TRUE(has(c.tick(15 * 60 * S), Action::MakeViewOnly, 1));
+}
+
+TEST(AccessController, approvalRenewed)
+{
+  Controller c = make(Mode::RequireReject);
+  c.connected(1, alice, 0);
+  c.answer(c.prompts(0)[0].id, true, 15, 0);
+  c.tick(13 * 60 * S);
+  c.answer(c.prompts(13 * 60 * S)[0].id, true, 60, 14 * 60 * S);
+  EXPECT_TRUE(c.tick(15 * 60 * S).empty());
+  EXPECT_TRUE(c.tick(70 * 60 * S).empty());
+  // Reject mode: the end of the renewed approval disconnects
+  c.tick(72 * 60 * S);
+  EXPECT_TRUE(has(c.tick(74 * 60 * S), Action::Disconnect, 1));
+}
+
+TEST(AccessController, pendingLimit)
+{
+  Controller c = make(Mode::RequireReject);
+  for (int i = 1; i <= MaxPending; i++)
+    EXPECT_TRUE(c.connected(i, {"", "192.0.2." + std::to_string(i)},
+                            0).empty());
+  EXPECT_TRUE(has(c.connected(99, {"", "192.0.2.99"}, 0), Action::Reject,
+                  99));
+}
+
+TEST(AccessController, nobodySignedInOrLocked)
+{
+  for (Local l : {Local::Locked, Local::NobodySignedIn}) {
+    Controller allow = make(Mode::AllowUnlessRefused);
+    allow.setLocal(l, 0);
+    // Allow prompts on the lock screen, and the timer lets them in
+    EXPECT_TRUE(has(allow.connected(1, alice, 0), Action::AcceptViewOnly, 1));
+    EXPECT_TRUE(has(allow.tick(10 * S), Action::GrantControl, 1));
+
+    Controller reject = make(Mode::RequireReject);
+    reject.setLocal(l, 0);
+    EXPECT_TRUE(has(reject.connected(1, alice, 0), Action::Reject, 1));
+
+    Controller view = make(Mode::RequireViewOnly);
+    view.setLocal(l, 0);
+    EXPECT_TRUE(has(view.connected(1, alice, 0), Action::AcceptViewOnly, 1));
+    EXPECT_TRUE(view.prompts(0).empty());
+    // Asked when someone is back
+    view.setLocal(Local::Active, 5 * S);
+    ASSERT_EQ(view.prompts(5 * S).size(), 1u);
+    EXPECT_TRUE(has(view.answer(view.prompts(5 * S)[0].id, true, 0, 6 * S),
+                    Action::GrantControl, 1));
+  }
+}
+
+TEST(AccessController, lockingEndsRequirePrompts)
+{
+  Controller c = make(Mode::RequireReject);
+  c.connected(1, alice, 0);
+  EXPECT_TRUE(has(c.setLocal(Local::Locked, 5 * S), Action::Reject, 1));
+  EXPECT_TRUE(c.prompts(5 * S).empty());
+}
+
+TEST(AccessController, secureDesktopPausesTheTimer)
+{
+  Controller c = make(Mode::AllowUnlessRefused);
+  c.connected(1, alice, 0);
+  c.setLocal(Local::SecureDesktop, 4 * S);
+  EXPECT_TRUE(c.prompts(4 * S)[0].paused);
+  EXPECT_EQ(c.nextDeadline(), 0u);
+  // A UAC prompt for a minute: nothing happens
+  EXPECT_TRUE(c.tick(64 * S).empty());
+  c.setLocal(Local::Active, 64 * S);
+  EXPECT_EQ(c.prompts(64 * S)[0].secondsLeft, 6);
+  EXPECT_TRUE(c.tick(69 * S).empty());
+  EXPECT_TRUE(has(c.tick(70 * S), Action::GrantControl, 1));
+}
+
+TEST(AccessController, reconnectGrace)
+{
+  Controller c = make(Mode::AllowUnlessRefused);
+  c.connected(1, alice, 0);
+  c.tick(10 * S);
+  c.disconnected(1, 20 * S);
+  EXPECT_TRUE(has(c.connected(2, alice, 50 * S), Action::Accept, 2));
+  c.disconnected(2, 60 * S);
+  // Too late, and never for unnamed users
+  EXPECT_TRUE(has(c.connected(3, alice, 121 * S), Action::AcceptViewOnly, 3));
+  c.connected(4, nobody1, 0);
+  c.tick(10 * S);
+  c.disconnected(4, 11 * S);
+  EXPECT_TRUE(has(c.connected(5, nobody1, 12 * S), Action::AcceptViewOnly, 5));
+}
+
+TEST(AccessController, requireUserName)
+{
+  Controller c;
+  Config cfg;
+  cfg.mode = Mode::NotifyOnly;
+  cfg.requireUserName = true;
+  c.setConfig(cfg);
+  EXPECT_TRUE(has(c.connected(1, nobody1, 0), Action::Reject, 1));
+  EXPECT_TRUE(has(c.connected(2, alice, 0), Action::Accept, 2));
+}
+
+TEST(AccessController, raiseOnlyUpwards)
+{
+  Controller c = make(Mode::AllowUnlessRefused);
+  EXPECT_FALSE(c.raiseMode(Mode::NotifyOnly));
+  EXPECT_EQ(c.effectiveMode(), Mode::AllowUnlessRefused);
+  EXPECT_TRUE(c.raiseMode(Mode::RequireReject));
+  EXPECT_EQ(c.effectiveMode(), Mode::RequireReject);
+  EXPECT_TRUE(c.connected(1, alice, 0).empty());
+  // Ends with the session
+  c.newSession();
+  EXPECT_EQ(c.effectiveMode(), Mode::AllowUnlessRefused);
+}
+
+TEST(AccessController, newSessionForgetsApprovals)
+{
+  Controller c = make(Mode::RequireReject);
+  c.connected(1, alice, 0);
+  c.answer(c.prompts(0)[0].id, true, 60, 0);
+  c.disconnected(1, 1 * S);
+  c.newSession();
+  // Another user's session: alice must be approved again
+  EXPECT_TRUE(c.connected(2, alice, 2 * S).empty());
+}
+
+TEST(AccessController, audit)
+{
+  Controller c = make(Mode::AllowUnlessRefused);
+  c.connected(1, nobody1, 0);
+  c.answer(c.prompts(0)[0].id, false, 0, 0);
+  std::vector<std::string> log = c.takeAudit();
+  ASSERT_EQ(log.size(), 2u);
+  EXPECT_NE(log[0].find("Unknown Remote User at 198.51.100.7"),
+            std::string::npos);
+  EXPECT_NE(log[1].find("refused"), std::string::npos);
+  EXPECT_TRUE(c.takeAudit().empty());
+}
