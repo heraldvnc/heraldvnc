@@ -31,6 +31,7 @@
 #include <rfb/VNCServer.h>
 #include <rfb/Blacklist.h>
 #include <rfb/Cursor.h>
+#include <rfb/LatencyStats.h>
 #include <rfb/ScreenSet.h>
 
 namespace rfb {
@@ -156,6 +157,10 @@ namespace rfb {
     // side rendered cursor buffer
     const RenderedCursor* getRenderedCursor();
 
+    // getLatencyStats() returns where clients record their update
+    // timings, or null when latency statistics are off
+    LatencyStats* getLatencyStats();
+
   protected:
 
     // Timer callbacks
@@ -175,6 +180,7 @@ namespace rfb {
     void startFrameClock();
     void stopFrameClock();
     void writeUpdate();
+    void noteChange();
 
     bool getComparerState();
 
@@ -213,6 +219,11 @@ namespace rfb {
 
     uint64_t msc, queuedMsc;
     core::Timer frameTimer;
+
+    LatencyStats latency;
+    core::Timer latencyTimer;
+    bool changePending, haveLastUpdate;
+    LatencyStats::TimePoint changeTime, lastUpdateTime;
   };
 
 };

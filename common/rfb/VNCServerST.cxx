@@ -78,6 +78,7 @@ using namespace rfb;
 
 static core::LogWriter slog("VNCServerST");
 static core::LogWriter connectionsLog("Connections");
+static core::LogWriter lvlog("Latency");
 
 //
 // -=- VNCServerST Implementation
@@ -94,7 +95,8 @@ VNCServerST::VNCServerST(const char* name_, SDesktop* desktop_)
     renderedCursorInvalid(false),
     keyRemapper(&KeyRemapper::defInstance),
     idleTimer(this), disconnectTimer(this), connectTimer(this),
-    msc(0), queuedMsc(0), frameTimer(this)
+    msc(0), queuedMsc(0), frameTimer(this),
+    latencyTimer(this), changePending(false), haveLastUpdate(false)
 {
   slog.debug("Creating single-threaded server %s", name.c_str());
 
@@ -466,6 +468,7 @@ void VNCServerST::add_changed(const core::Region& region)
     return;
 
   comparer->add_changed(region);
+  noteChange();
   startFrameClock();
 }
 
@@ -476,6 +479,7 @@ void VNCServerST::add_copied(const core::Region& dest,
     return;
 
   comparer->add_copied(dest, delta);
+  noteChange();
   startFrameClock();
 }
 
@@ -737,6 +741,13 @@ void VNCServerST::handleTimeout(core::Timer* t)
   } else if (t == &connectTimer) {
     slog.info(_("Maximum connected time reached, exiting"));
     desktop->terminate();
+  } else if (t == &latencyTimer) {
+    for (const std::string& line : latency.report())
+      lvlog.info("%s", line.c_str());
+    // Keep reporting while there is something to report
+    if (!latency.isEmpty() && rfb::Server::latencyStats)
+      latencyTimer.repeat(core::secsToMillis(rfb::Server::latencyStats));
+    latency.clear();
   }
 }
 
@@ -894,8 +905,22 @@ void VNCServerST::writeUpdate()
 {
   UpdateInfo ui;
   core::Region toCheck;
+  bool timing;
+  LatencyStats::TimePoint start, grabbed, compared;
 
   std::list<VNCSConnectionST*>::iterator ci;
+
+  timing = rfb::Server::latencyStats != 0;
+  if (timing) {
+    start = LatencyStats::now();
+    if (changePending)
+      latency.add(LatencyStats::Wait, changeTime, start);
+    // Only back-to-back updates say something about the frame clock
+    if (haveLastUpdate && (start - lastUpdateTime) < std::chrono::seconds(1))
+      latency.add(LatencyStats::Interval, lastUpdateTime, start);
+    lastUpdateTime = start;
+    haveLastUpdate = true;
+  }
 
   assert(blockCounter == 0);
   assert(desktopStarted);
@@ -915,6 +940,11 @@ void VNCServerST::writeUpdate()
 
   pb->grabRegion(toCheck);
 
+  if (timing) {
+    grabbed = LatencyStats::now();
+    latency.add(LatencyStats::Grab, start, grabbed);
+  }
+
   if (getComparerState())
     comparer->enable();
   else
@@ -925,10 +955,37 @@ void VNCServerST::writeUpdate()
 
   comparer->clear();
 
+  if (timing) {
+    compared = LatencyStats::now();
+    latency.add(LatencyStats::Compare, grabbed, compared);
+  }
+
   for (ci = clients.begin(); ci != clients.end(); ++ci) {
+    if (timing && changePending && !ui.is_empty())
+      (*ci)->noteChange(changeTime);
     (*ci)->add_copied(ui.copied, ui.copy_delta);
     (*ci)->add_changed(ui.changed);
     (*ci)->writeFramebufferUpdateOrClose();
+  }
+
+  changePending = false;
+  if (timing && !latencyTimer.isStarted())
+    latencyTimer.start(core::secsToMillis(rfb::Server::latencyStats));
+}
+
+LatencyStats* VNCServerST::getLatencyStats()
+{
+  if (!rfb::Server::latencyStats)
+    return nullptr;
+  return &latency;
+}
+
+void VNCServerST::noteChange()
+{
+  // Remember when the oldest change not yet sent was reported
+  if (rfb::Server::latencyStats && !changePending) {
+    changeTime = LatencyStats::now();
+    changePending = true;
   }
 }
 

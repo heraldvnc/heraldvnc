@@ -60,6 +60,11 @@ core::IntParameter rfb::Server::frameRate
 ("FrameRate",
  _("The maximum number of updates per second sent to each client"),
  60, 0, INT_MAX);
+core::IntParameter rfb::Server::latencyStats
+("LatencyStats",
+ _("Log how long each stage of a framebuffer update takes, every this "
+   "many seconds (0 = off)"),
+ 0, 0, 3600);
 core::BoolParameter rfb::Server::protocol3_3
 ("Protocol3.3",
  _("Always use protocol version 3.3 for backwards compatibility with "
