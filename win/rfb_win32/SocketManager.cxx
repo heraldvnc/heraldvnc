@@ -181,7 +181,8 @@ int SocketManager::checkTimeouts() {
   int timeout = EventManager::checkTimeouts();
 
   int nextTimeout = Timer::checkTimeouts();
-  if (nextTimeout >= 0 && nextTimeout < timeout)
+  // A negative timeout means none, so any timer is sooner than that
+  if (nextTimeout >= 0 && (timeout < 0 || nextTimeout < timeout))
     timeout = nextTimeout;
 
   std::list<network::Socket*> shutdownSocks;
