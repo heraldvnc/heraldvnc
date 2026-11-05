@@ -52,6 +52,9 @@ namespace rfb {
       virtual ~SDisplayCore() {};
       virtual void setScreenRect(const core::Rect& screenRect_) = 0;
       virtual void flushUpdates() = 0;
+      // True if the core writes the pixels into the pixel buffer itself,
+      // so that grabbing with GDI is not needed
+      virtual bool providesPixels() const { return false; }
       virtual const char* methodName() const = 0;
     };
 
@@ -101,6 +104,10 @@ namespace rfb {
       // -=- Notification of whether or not SDisplay is started
 
       void setStatusLocation(bool* status) {statusLocation = status;}
+
+      // -=- The current pixel buffer, for cores that provide the pixels
+
+      DeviceFrameBuffer* pixelBuffer() {return pb;}
 
       // -=- Set handler for incoming connections
 

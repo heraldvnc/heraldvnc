@@ -81,6 +81,10 @@ namespace rfb {
       // Set whether grabRect should ignore errors or throw exceptions
       // Only set this if you are sure you'll capture the errors some other way!
       void setIgnoreGrabErrors(bool ie) {ignoreGrabErrors=ie;}
+
+      // Set when something else writes the pixels (e.g. DXGI capture):
+      // grabbing then leaves the buffer alone
+      void setExternalSource(bool es) {externalSource=es;}
       
       static core::BoolParameter useCaptureBlt;
 
@@ -92,6 +96,7 @@ namespace rfb {
       HDC device;
       core::Rect deviceCoords;
       bool ignoreGrabErrors;
+      bool externalSource;
     };
 
   };
