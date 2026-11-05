@@ -95,7 +95,7 @@ VNCServerST::VNCServerST(const char* name_, SDesktop* desktop_)
     renderedCursorInvalid(false),
     keyRemapper(&KeyRemapper::defInstance),
     idleTimer(this), disconnectTimer(this), connectTimer(this),
-    msc(0), queuedMsc(0), frameTimer(this),
+    msc(0), queuedMsc(0), frameTimer(this), frameRateLimit(0),
     latencyTimer(this), changePending(false), haveLastUpdate(false)
 {
   slog.debug("Creating single-threaded server %s", name.c_str());
@@ -718,7 +718,7 @@ void VNCServerST::handleTimeout(core::Timer* t)
     }
 
     // If this is the first iteration then we need to adjust the timeout
-    timeout = 1000/rfb::Server::frameRate;
+    timeout = frameInterval();
 
     // If there are no clients, then slow down the clock
     if (!desktopStarted)
@@ -875,7 +875,29 @@ void VNCServerST::startFrameClock()
   // The first iteration will be just half a frame as we get a very
   // unstable update rate if we happen to be perfectly in sync with
   // the application's update rate
-  frameTimer.start(1000/rfb::Server::frameRate/2);
+  frameTimer.start(frameInterval()/2);
+}
+
+void VNCServerST::setFrameRateLimit(int fps)
+{
+  if (fps == frameRateLimit)
+    return;
+  frameRateLimit = fps;
+  if (fps > 0 && fps < rfb::Server::frameRate)
+    slog.info(_("Limiting updates to %d per second"), fps);
+}
+
+int VNCServerST::frameInterval()
+{
+  int fps;
+
+  fps = rfb::Server::frameRate;
+  if ((frameRateLimit > 0) && (frameRateLimit < fps))
+    fps = frameRateLimit;
+  if (fps < 1)
+    fps = 1;
+
+  return 1000 / fps;
 }
 
 void VNCServerST::stopFrameClock()
@@ -889,7 +911,7 @@ int VNCServerST::msToNextUpdate()
   //        we could allow the clients more time here
 
   if (!frameTimer.isStarted())
-    return 1000/rfb::Server::frameRate/2;
+    return frameInterval()/2;
   else
     return frameTimer.getRemainingMs();
 }

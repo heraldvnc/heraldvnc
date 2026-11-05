@@ -124,6 +124,7 @@ public:
   void unblockUpdates() override {}
   uint64_t getMsc() override { return 0; }
   void queueMsc(uint64_t) override {}
+  void setFrameRateLimit(int) override {}
   void setScreenLayout(const ScreenSet&) override {}
   void requestClipboard() override {}
   void announceClipboard(bool) override {}

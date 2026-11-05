@@ -36,15 +36,29 @@ using namespace rfb::win32;
 static LogWriter vlog("EventManager");
 
 
+#ifndef CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
+#define CREATE_WAITABLE_TIMER_HIGH_RESOLUTION 0x00000002
+#endif
+
 EventManager::EventManager() : eventCount(0) {
+  // High-resolution timers need Windows 10 1803; without one, waits
+  // fall back to the plain timeout
+  timer = CreateWaitableTimerExW(nullptr, nullptr,
+                                 CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
+                                 TIMER_ALL_ACCESS);
+  if (!timer)
+    vlog.debug("No high-resolution timer: %lu", GetLastError());
 }
 
 EventManager::~EventManager() {
+  if (timer)
+    CloseHandle(timer);
 }
 
 
 bool EventManager::addEvent(HANDLE event, EventHandler* ecb) {
-  if (eventCount >= MAXIMUM_WAIT_OBJECTS-1)
+  // One slot is kept for the timer
+  if (eventCount >= MAXIMUM_WAIT_OBJECTS-2)
     return false;
   events[eventCount] = event;
   handlers[eventCount] = ecb;
@@ -89,9 +103,26 @@ BOOL EventManager::getMessage(MSG* msg, HWND hwnd, UINT minMsg, UINT maxMsg) {
           return msg->message != WM_QUIT;
 
         // - Block waiting for an event to be set, or a message
-        result = MsgWaitForMultipleObjects(eventCount, events, FALSE, timeout,
+        //   A wait's own timeout has the system timer's granularity, so
+        //   wait for a high-resolution timer instead when we can
+        DWORD count = eventCount;
+        DWORD wait = timeout;
+        if (timer && (timeout > 0) && (timeout != (int)INFINITE)) {
+          LARGE_INTEGER due;
+          due.QuadPart = -(LONGLONG)timeout * 10000;
+          if (SetWaitableTimer(timer, &due, 0, nullptr, nullptr, FALSE)) {
+            events[count++] = timer;
+            wait = INFINITE;
+          }
+        }
+        result = MsgWaitForMultipleObjects(count, events, FALSE, wait,
                                            QS_ALLINPUT);
-        if (result == WAIT_OBJECT_0 + eventCount) {
+        if (count > eventCount) {
+          if (result == WAIT_OBJECT_0 + eventCount)
+            continue;  // - Time for checkTimeouts()
+          CancelWaitableTimer(timer);
+        }
+        if (result == WAIT_OBJECT_0 + count) {
           // - Return the message, if any
           if (PeekMessage(msg, hwnd, minMsg, maxMsg, PM_REMOVE)) 
             return msg->message != WM_QUIT;
