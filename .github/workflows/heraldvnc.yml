@@ -1,5 +1,7 @@
 # HeraldVNC CI: cross-build the Windows server with MinGW in a container,
-# then run the unit tests on a real Windows runner.
+# then run the unit tests on a real Windows runner; build the Linux servers
+# and viewer and run their unit tests, so that changes to the shared code
+# can't break them unnoticed; and fuzz the agent pipe's parser for a bit.
 name: HeraldVNC
 
 on:
@@ -62,3 +64,63 @@ jobs:
             if ($code -ne 0) { $failed += $t.Name }
           }
           if ($failed) { throw "Failed: $($failed -join ', ')" }
+
+  build-linux:
+    name: Linux build and unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libfltk1.3-dev fluid gettext appstream \
+            libpixman-1-dev libjpeg-turbo8-dev \
+            libgnutls28-dev nettle-dev libgmp-dev \
+            libxtst-dev libxdamage-dev libxfixes-dev libxrandr-dev \
+            libpam-dev libsystemd-dev libpwquality-dev \
+            libavcodec-dev libavutil-dev libswscale-dev \
+            libpulse-dev \
+            uuid-dev libglib2.0-dev libpipewire-0.3-dev \
+            libwayland-dev libxkbcommon-dev \
+            libgtest-dev
+      - name: Configure
+        run: |
+          cmake \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DENABLE_NLS=ON \
+            -DENABLE_H264=ON \
+            -DENABLE_AUDIO=ON \
+            -DENABLE_GNUTLS=ON \
+            -DENABLE_NETTLE=ON \
+            -DENABLE_PAM=ON \
+            -DBUILD_VIEWER=ON \
+            -DENABLE_SYSTEMD=ON \
+            -DENABLE_PWQUALITY=ON \
+            -DENABLE_WAYLAND=ON \
+            -S . -B build
+      - name: Build
+        run: make -C build -j"$(nproc)"
+      - name: Unit tests
+        run: ctest --test-dir build/tests/unit --output-on-failure
+
+  fuzz:
+    name: Fuzz the agent pipe parser
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build
+        working-directory: tests/fuzz
+        run: |
+          clang++ -g -O1 -fsanitize=fuzzer,address,undefined \
+            -fno-sanitize-recover=undefined \
+            -I../../win -I../../common \
+            agentprotocol_fuzz.cxx ../../win/winvnc/AgentProtocol.cxx \
+            -o agentprotocol_fuzz
+      - name: Run for 2 minutes
+        working-directory: tests/fuzz
+        run: |
+          mkdir -p corpus
+          ./agentprotocol_fuzz -max_total_time=120 -print_final_stats=1 corpus/
