@@ -128,14 +128,16 @@ STYLE DS_MODALFRAME | DS_CONTROL | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "Capture method"
 FONT 8, "MS Sans Serif"
 BEGIN
+    CONTROL         "Use DXGI Desktop Duplication (fastest)",IDC_USEDXGI,
+                    "Button",BS_AUTORADIOBUTTON | WS_GROUP,7,10,183,15
     CONTROL         "Poll for changes to the desktop",IDC_USEPOLLING,"Button",
-                    BS_AUTORADIOBUTTON | WS_GROUP,7,10,183,15
-    CONTROL         "Use VNC hooks to track changes",IDC_USEHOOKS,"Button",
                     BS_AUTORADIOBUTTON,7,25,183,15
+    CONTROL         "Use VNC hooks to track changes",IDC_USEHOOKS,"Button",
+                    BS_AUTORADIOBUTTON,7,40,183,15
     CONTROL         "Poll console windows for updates",IDC_POLLCONSOLES,
-                    "Button",BS_AUTOCHECKBOX | WS_TABSTOP,25,40,165,15
+                    "Button",BS_AUTOCHECKBOX | WS_TABSTOP,25,55,165,15
     CONTROL         "Capture alpha-blended windows",IDC_CAPTUREBLT,"Button",
-                    BS_AUTOCHECKBOX | WS_TABSTOP,7,55,183,15
+                    BS_AUTOCHECKBOX | WS_TABSTOP,7,70,183,15
 END
 
 IDD_AUTH_VNC_PASSWD DIALOG DISCARDABLE  0, 0, 212, 70

@@ -39,6 +39,7 @@
 #include <rfb_win32/CleanDesktop.h>
 #include <rfb_win32/CurrentUser.h>
 #include <rfb_win32/MonitorInfo.h>
+#include <rfb_win32/SDisplayCoreDXGI.h>
 #include <rfb_win32/SDisplayCorePolling.h>
 #include <rfb_win32/SDisplayCoreWMHooks.h>
 #include <rfb/VNCServer.h>
@@ -55,8 +56,8 @@ static LogWriter vlog("SDisplay");
 // - SDisplay-specific configuration options
 
 IntParameter rfb::win32::SDisplay::updateMethod("UpdateMethod",
-  _("How to discover desktop updates; 0 - Polling, 1 - Application hooking, 2 - Driver hooking"),
-  0, 0, 2);
+  _("How to discover desktop updates; 0 - Polling, 1 - Application hooking, 2 - Driver hooking, 3 - DXGI Desktop Duplication"),
+  3, 0, 3);
 BoolParameter rfb::win32::SDisplay::disableLocalInputs("DisableLocalInputs",
   _("Disable local keyboard and pointer input while the server is in use"), false);
 EnumParameter rfb::win32::SDisplay::disconnectAction("DisconnectAction",
@@ -209,7 +210,9 @@ void SDisplay::startCore() {
   int tryMethod = updateMethod_;
   while (!core) {
     try {
-      if (tryMethod == 1)
+      if (tryMethod == 3)
+        core = new SDisplayCoreDXGI(this, &updates);
+      else if (tryMethod == 1)
         core = new SDisplayCoreWMHooks(this, &updates);
       else
         core = new SDisplayCorePolling(this, &updates);
@@ -222,7 +225,11 @@ void SDisplay::startCore() {
       vlog.error("%s", e.what());
     }
   }
-  vlog.debug("Started %s", core->methodName());
+  vlog.info("Capturing with %s", core->methodName());
+
+  // Don't grab with GDI over what the core provides
+  if (pb)
+    pb->setExternalSource(core->providesPixels());
 
   // Start display monitor, clipboard handler and input handlers
   monitor = new WMMonitor;
@@ -531,6 +538,10 @@ SDisplay::recreatePixelBuffer(bool force) {
 
   // Prevent future grabRect operations from throwing exceptions
   new_buffer->setIgnoreGrabErrors(true);
+
+  // From now on the core may provide the pixels
+  if (core)
+    new_buffer->setExternalSource(core->providesPixels());
 
   // Flush any existing changes to the server
   flushChangeTracker();

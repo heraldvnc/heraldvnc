@@ -53,7 +53,7 @@ BoolParameter DeviceFrameBuffer::useCaptureBlt("UseCaptureBlt",
 
 DeviceFrameBuffer::DeviceFrameBuffer(HDC deviceContext, const Rect& wRect)
   : DIBSectionBuffer(deviceContext), device(deviceContext),
-    ignoreGrabErrors(false)
+    ignoreGrabErrors(false), externalSource(false)
 {
 
   // -=- Firstly, let's check that the device has suitable capabilities
@@ -97,6 +97,9 @@ DeviceFrameBuffer::~DeviceFrameBuffer() {
 
 void
 DeviceFrameBuffer::grabRect(const Rect &rect) {
+  if (externalSource)
+    return;
+
   BitmapDC tmpDC(device, bitmap);
 
   // Map the rectangle coords from VNC Desktop-relative to device relative - usually (0,0)

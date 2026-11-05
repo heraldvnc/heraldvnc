@@ -33,6 +33,7 @@ namespace rfb {
       HookingPage(const RegKey& rk)
         : PropSheetPage(GetModuleHandle(nullptr), MAKEINTRESOURCE(IDD_HOOKING)), regKey(rk) {}
       void initDialog() override {
+        setItemChecked(IDC_USEDXGI, rfb::win32::SDisplay::updateMethod == 3);
         setItemChecked(IDC_USEPOLLING, rfb::win32::SDisplay::updateMethod == 0);
         setItemChecked(IDC_USEHOOKS, (rfb::win32::SDisplay::updateMethod == 1));
         setItemChecked(IDC_POLLCONSOLES, rfb::win32::WMPoller::poll_console_windows);
@@ -41,11 +42,13 @@ namespace rfb {
       }
       bool onCommand(int id, int /*cmd*/) override {
         switch (id) {
+        case IDC_USEDXGI:
         case IDC_USEPOLLING:
         case IDC_USEHOOKS:
         case IDC_POLLCONSOLES:
         case IDC_CAPTUREBLT:
-          setChanged(((rfb::win32::SDisplay::updateMethod == 0) != isItemChecked(IDC_USEPOLLING)) ||
+          setChanged(((rfb::win32::SDisplay::updateMethod == 3) != isItemChecked(IDC_USEDXGI)) ||
+            ((rfb::win32::SDisplay::updateMethod == 0) != isItemChecked(IDC_USEPOLLING)) ||
             ((rfb::win32::SDisplay::updateMethod == 1) != isItemChecked(IDC_USEHOOKS)) ||
             (rfb::win32::WMPoller::poll_console_windows != isItemChecked(IDC_POLLCONSOLES)) ||
             (rfb::win32::DeviceFrameBuffer::useCaptureBlt != isItemChecked(IDC_CAPTUREBLT)));
@@ -55,6 +58,8 @@ namespace rfb {
         return false;
       }
       bool onOk() override {
+        if (isItemChecked(IDC_USEDXGI))
+          regKey.setInt("UpdateMethod", 3);
         if (isItemChecked(IDC_USEPOLLING))
           regKey.setInt("UpdateMethod", 0);
         if (isItemChecked(IDC_USEHOOKS))
