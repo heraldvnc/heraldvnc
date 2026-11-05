@@ -4,8 +4,8 @@ ArchitecturesInstallIn64BitMode=x64
 #endif
 AppId={{7C79E52D-6D32-45BB-AFB0-026C45F8A60F}
 AppName=HeraldVNC Server
-AppVerName=HeraldVNC Server v@VERSION@ (@BUILD@)
-AppVersion=@VERSION@
+AppVerName=HeraldVNC Server v@HERALDVNC_VERSION@ (@BUILD@)
+AppVersion=@HERALDVNC_VERSION@
 AppPublisher=HeraldVNC
 AppPublisherURL=https://heraldvnc.com
 DefaultDirName={pf}\HeraldVNC Server

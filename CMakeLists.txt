@@ -22,6 +22,11 @@ include(CMakeMacroLibtoolFile)
 project(tigervnc)
 set(VERSION 1.16.80)
 
+# HeraldVNC's own version, used by the Windows server, its tools and its
+# installer. VERSION above stays upstream's: the TigerVNC base we are on.
+set(HERALDVNC_VERSION 0.1.0)
+string(REPLACE . , HERALDVNC_RCVERSION "${HERALDVNC_VERSION}.0")
+
 # The RC version must always be four comma-separated numbers
 string(REPLACE . , RCVERSION "${VERSION}.0")
 
@@ -54,6 +59,7 @@ endif()
 message(STATUS "CMAKE_BUILD_TYPE = ${CMAKE_BUILD_TYPE}")
 
 message(STATUS "VERSION = ${VERSION}")
+message(STATUS "HERALDVNC_VERSION = ${HERALDVNC_VERSION}")
 message(STATUS "BUILD_TIMESTAMP = ${BUILD_TIMESTAMP}")
 
 # We want to keep our asserts even in release builds so remove NDEBUG

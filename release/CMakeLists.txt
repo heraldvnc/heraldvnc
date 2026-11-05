@@ -23,10 +23,10 @@ add_custom_target(installer DEPENDS ${CMAKE_PROJECT_NAME}${INST_SUFFIX}-${VERSIO
 if(BUILD_WINVNC)
   configure_file(winvnc.iss.in winvnc.iss)
 
-  add_custom_command(OUTPUT heraldvnc-server${INST_SUFFIX}-${VERSION}.exe
-    COMMAND iscc -o. ${INST_DEFS} -Fheraldvnc-server${INST_SUFFIX}-${VERSION} winvnc.iss
+  add_custom_command(OUTPUT heraldvnc-server${INST_SUFFIX}-${HERALDVNC_VERSION}.exe
+    COMMAND iscc -o. ${INST_DEFS} -Fheraldvnc-server${INST_SUFFIX}-${HERALDVNC_VERSION} winvnc.iss
     DEPENDS winvnc4 wm_hooks vncconfig winvnc.iss)
-  add_custom_target(winvnc_installer DEPENDS heraldvnc-server${INST_SUFFIX}-${VERSION}.exe)
+  add_custom_target(winvnc_installer DEPENDS heraldvnc-server${INST_SUFFIX}-${HERALDVNC_VERSION}.exe)
 endif()
 
 endif() # WIN32
