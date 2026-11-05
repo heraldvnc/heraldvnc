@@ -94,6 +94,8 @@ namespace winvnc {
       OVERLAPPED ov;
       bool connected;
       bool verified;
+      // An I/O on ov has started and not been collected
+      bool pending;
       uint8_t readBuf[4096];
       agent::MessageBuffer messages;
     };
@@ -102,6 +104,7 @@ namespace winvnc {
     void listen(Instance* in);
     void read(Instance* in);
     void drop(Instance* in);
+    void cancel(Instance* in);
     void closeInstance(Instance* in);
     bool verify(Instance* in);
     void listenIfNeeded();

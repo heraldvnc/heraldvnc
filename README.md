@@ -51,6 +51,25 @@ server over the pipe `\\.\pipe\HeraldVNC\control\<session>`, which only that
 user's processes in that session can use. `-connect` and `-disconnect` use the
 same pipe, in user mode too.
 
+While anyone is connected, HeraldVNC says so on the local desktop. When someone
+connects, a notification appears at the bottom right for `NotificationSeconds`
+(5 by default, 3 to 10): "This computer is being remotely controlled by: *name*
+at *address*" ("viewed" for view-only connections, "Unknown Remote User" when
+there is no user name). A banner with the same text runs across the top of every
+monitor for as long as anyone is connected (`ShowBanner`, on by default); it
+takes its space like the taskbar, so windows don't go under it. Both offer
+Disconnect. They're HeraldVNC's own windows, not Windows notifications, so
+Windows' notification settings and "Do not disturb" don't hide them. The tray
+icon blinks red while anyone is connected.
+
+Only the organisation can turn this off, with the policy value `DisableIndicator`
+(DWORD 1) under `HKLM\SOFTWARE\Policies\HeraldVNC\Server`, e.g. for kiosks and
+signage. Then there's no notification, banner or blinking, but the tray still
+shows the connected state, connections are still logged, and the service writes a
+warning to the Application event log every time it starts. This stops users and
+casual changes from silencing HeraldVNC; it doesn't stop an administrator, who
+controls the machine anyway.
+
 Logs and crash dumps go to `%ProgramData%\HeraldVNC` for the service (only
 SYSTEM and Administrators can change that folder) and to
 `%LOCALAPPDATA%\HeraldVNC` in user mode. Turn on the log file with the `Log`

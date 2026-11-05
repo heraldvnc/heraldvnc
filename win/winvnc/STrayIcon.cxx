@@ -240,7 +240,7 @@ public:
     case WM_TIMER:
       if (wParam == TIMER_BLINK) {
         // While anyone is connected, alternate with the dim frame
-        if (inUse) {
+        if (inUse && !thread.server.indicatorDisabled()) {
           blinkOn = !blinkOn;
           setIcon(currentIcon());
         }

@@ -200,3 +200,39 @@ bool winvnc::agent::readClients(MessageReader& r, bool* acceptNew,
 
   return r.complete();
 }
+
+void winvnc::agent::writeSessions(MessageWriter& w,
+                                  const std::vector<Session>& sessions)
+{
+  size_t n = sessions.size() < MaxClients ? sessions.size() : MaxClients;
+
+  w.u16(n);
+  for (size_t i = 0; i < n; i++) {
+    w.u64(sessions[i].id);
+    w.str(sessions[i].name);
+    w.str(sessions[i].address);
+    w.u8(sessions[i].control);
+  }
+}
+
+bool winvnc::agent::readSessions(MessageReader& r,
+                                 std::vector<Session>* sessions)
+{
+  uint16_t n = r.u16();
+  if (!r.ok() || (n > MaxClients))
+    return false;
+
+  sessions->clear();
+  for (uint16_t i = 0; i < n; i++) {
+    Session s;
+    s.id = r.u64();
+    s.name = r.str();
+    s.address = r.str();
+    s.control = r.u8() != 0;
+    if (!r.ok())
+      return false;
+    sessions->push_back(s);
+  }
+
+  return r.complete();
+}
