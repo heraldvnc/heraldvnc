@@ -1,0 +1,218 @@
+/* Copyright 2026 Mike Brady
+ *
+ * This is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; either version 2 of the License, or
+ * (at your option) any later version.
+ *
+ * This software is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this software; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
+ * USA.
+ */
+
+#ifdef HAVE_CONFIG_H
+#include <config.h>
+#endif
+
+#include <gtest/gtest.h>
+
+#include <winvnc/AgentProtocol.h>
+
+using namespace winvnc::agent;
+
+static std::vector<uint8_t> frame(uint32_t len, uint16_t type,
+                                  std::vector<uint8_t> payload = {})
+{
+  std::vector<uint8_t> v = {
+    (uint8_t)len, (uint8_t)(len >> 8), (uint8_t)(len >> 16),
+    (uint8_t)(len >> 24), (uint8_t)type, (uint8_t)(type >> 8)
+  };
+  v.insert(v.end(), payload.begin(), payload.end());
+  return v;
+}
+
+TEST(AgentProtocol, roundTrip)
+{
+  MessageWriter w(MsgStatus);
+  w.u8(1);
+  w.u16(0xbeef);
+  w.u32(0x12345678);
+  w.u64(0x0123456789abcdefULL);
+  w.str("hello");
+
+  MessageBuffer b;
+  MessageReader r;
+  b.feed(w.data().data(), w.data().size());
+  ASSERT_TRUE(b.next(&r));
+  EXPECT_EQ(r.type(), MsgStatus);
+  EXPECT_EQ(r.u8(), 1);
+  EXPECT_EQ(r.u16(), 0xbeef);
+  EXPECT_EQ(r.u32(), 0x12345678u);
+  EXPECT_EQ(r.u64(), 0x0123456789abcdefULL);
+  EXPECT_EQ(r.str(), "hello");
+  EXPECT_TRUE(r.complete());
+  EXPECT_FALSE(b.next(&r));
+}
+
+TEST(AgentProtocol, splitAcrossFeeds)
+{
+  MessageWriter w(MsgReverseConnect);
+  w.str("viewer.example::5500");
+  std::vector<uint8_t> bytes = w.data();
+
+  MessageBuffer b;
+  MessageReader r;
+  for (size_t i = 0; i < bytes.size() - 1; i++) {
+    b.feed(&bytes[i], 1);
+    EXPECT_FALSE(b.next(&r));
+  }
+  b.feed(&bytes.back(), 1);
+  ASSERT_TRUE(b.next(&r));
+  EXPECT_EQ(r.str(), "viewer.example::5500");
+  EXPECT_TRUE(r.complete());
+}
+
+TEST(AgentProtocol, severalInOneFeed)
+{
+  std::vector<uint8_t> bytes;
+  for (int i = 0; i < 3; i++) {
+    MessageWriter w(MsgRefresh);
+    bytes.insert(bytes.end(), w.data().begin(), w.data().end());
+  }
+
+  MessageBuffer b;
+  MessageReader r;
+  b.feed(bytes.data(), bytes.size());
+  for (int i = 0; i < 3; i++) {
+    ASSERT_TRUE(b.next(&r));
+    EXPECT_EQ(r.type(), MsgRefresh);
+    EXPECT_TRUE(r.complete());
+  }
+  EXPECT_FALSE(b.next(&r));
+}
+
+TEST(AgentProtocol, badLengths)
+{
+  MessageReader r;
+
+  // Shorter than the type field
+  MessageBuffer tooShort;
+  std::vector<uint8_t> a = frame(1, MsgRefresh);
+  tooShort.feed(a.data(), a.size());
+  EXPECT_FALSE(tooShort.next(&r));
+  EXPECT_TRUE(tooShort.bad());
+
+  // Longer than allowed: refused before waiting for the bytes
+  MessageBuffer tooLong;
+  std::vector<uint8_t> c = frame(MaxMessage + 1, MsgRefresh);
+  tooLong.feed(c.data(), c.size());
+  EXPECT_FALSE(tooLong.next(&r));
+  EXPECT_TRUE(tooLong.bad());
+}
+
+TEST(AgentProtocol, truncatedPayload)
+{
+  // A string that claims more bytes than the message has
+  std::vector<uint8_t> f = frame(2 + 2 + 3, MsgReverseConnect,
+                                 {10, 0, 'a', 'b', 'c'});
+  MessageBuffer b;
+  MessageReader r;
+  b.feed(f.data(), f.size());
+  ASSERT_TRUE(b.next(&r));
+  EXPECT_EQ(r.str(), "");
+  EXPECT_FALSE(r.ok());
+  // Further reads stay bad
+  EXPECT_EQ(r.u8(), 0);
+  EXPECT_FALSE(r.complete());
+}
+
+TEST(AgentProtocol, stringTooLong)
+{
+  std::vector<uint8_t> payload = {(uint8_t)(MaxString + 1),
+                                  (uint8_t)((MaxString + 1) >> 8)};
+  payload.resize(2 + MaxString + 1, 'x');
+  std::vector<uint8_t> f = frame(2 + payload.size(), MsgReverseConnect,
+                                 payload);
+  MessageBuffer b;
+  MessageReader r;
+  b.feed(f.data(), f.size());
+  ASSERT_TRUE(b.next(&r));
+  EXPECT_EQ(r.str(), "");
+  EXPECT_FALSE(r.ok());
+
+  // The writer cuts long strings instead
+  MessageWriter w(MsgReverseConnect);
+  w.str(std::string(MaxString + 10, 'y'));
+  MessageBuffer b2;
+  b2.feed(w.data().data(), w.data().size());
+  ASSERT_TRUE(b2.next(&r));
+  EXPECT_EQ(r.str().size(), MaxString);
+  EXPECT_TRUE(r.complete());
+}
+
+TEST(AgentProtocol, clients)
+{
+  std::vector<ClientEntry> in = {
+    {1, "192.0.2.1::5000", ClientFullControl},
+    {0xffffffffffULL, "198.51.100.7::6000", ClientViewOnly},
+  };
+  MessageWriter w(MsgClients);
+  writeClients(w, true, in, true);
+
+  MessageBuffer b;
+  MessageReader r;
+  b.feed(w.data().data(), w.data().size());
+  ASSERT_TRUE(b.next(&r));
+
+  bool acceptNew;
+  std::vector<ClientEntry> out;
+  ASSERT_TRUE(readClients(r, &acceptNew, &out, true));
+  EXPECT_TRUE(acceptNew);
+  ASSERT_EQ(out.size(), 2u);
+  EXPECT_EQ(out[1].id, 0xffffffffffULL);
+  EXPECT_EQ(out[1].address, "198.51.100.7::6000");
+  EXPECT_EQ(out[1].status, ClientViewOnly);
+}
+
+TEST(AgentProtocol, clientsRejected)
+{
+  bool acceptNew;
+  std::vector<ClientEntry> out;
+  MessageReader r;
+
+  // More entries than allowed
+  {
+    std::vector<uint8_t> f = frame(2 + 3, MsgSetClients,
+                                   {0, (uint8_t)(MaxClients + 1),
+                                    (uint8_t)((MaxClients + 1) >> 8)});
+    MessageBuffer b;
+    b.feed(f.data(), f.size());
+    ASSERT_TRUE(b.next(&r));
+    EXPECT_FALSE(readClients(r, &acceptNew, &out, false));
+  }
+
+  // An unknown status
+  {
+    std::vector<uint8_t> f = frame(2 + 3 + 9, MsgSetClients,
+                                   {0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 9});
+    MessageBuffer b;
+    b.feed(f.data(), f.size());
+    ASSERT_TRUE(b.next(&r));
+    EXPECT_FALSE(readClients(r, &acceptNew, &out, false));
+  }
+
+  // Bytes left over
+  {
+    std::vector<uint8_t> f = frame(2 + 3 + 1, MsgSetClients, {0, 0, 0, 7});
+    MessageBuffer b;
+    b.feed(f.data(), f.size());
+    ASSERT_TRUE(b.next(&r));
+    EXPECT_FALSE(readClients(r, &acceptNew, &out, false));
+  }
+}

@@ -1,0 +1,56 @@
+/* Copyright 2026 Mike Brady
+ *
+ * This is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; either version 2 of the License, or
+ * (at your option) any later version.
+ *
+ * This software is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this software; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
+ * USA.
+ */
+
+// -=- TrayServer.h
+//
+// What the tray icon and the Control Panel need from the server. Without
+// a service the server itself provides it, in the same process; with the
+// service the agent does, over the pipe to the SYSTEM server.
+
+#ifndef __WINVNC_TRAY_SERVER_H__
+#define __WINVNC_TRAY_SERVER_H__
+
+namespace winvnc {
+
+  struct ListConnInfo;
+
+  class TrayServer {
+  public:
+    virtual ~TrayServer() {}
+
+    // All THREAD-SAFE
+    virtual bool getClientsInfo(ListConnInfo* info) = 0;
+    virtual bool setClientsStatus(ListConnInfo* info) = 0;
+    virtual bool disconnectClients(const char* reason) = 0;
+    virtual bool isServerInUse() const = 0;
+    // Only without the service: the tray's Close stops the service
+    // through UAC instead
+    virtual void stop() = 0;
+
+    // The service's tray, which lives in the agent
+    virtual bool isService() const = 0;
+    virtual bool optionsDisabled() const = 0;
+    virtual bool closeDisabled() const = 0;
+    // A SYSTEM tray follows the input desktop (Winlogon, UAC); the
+    // agent's stays on the user's desktop
+    virtual bool followInputDesktop() const = 0;
+  };
+
+};
+
+#endif

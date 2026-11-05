@@ -1,0 +1,164 @@
+/* Copyright 2026 Mike Brady
+ *
+ * This is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; either version 2 of the License, or
+ * (at your option) any later version.
+ *
+ * This software is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this software; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
+ * USA.
+ */
+
+// -=- AgentProtocol.h
+//
+// The messages between the server and the agent, the process that shows
+// HeraldVNC's tray icon and windows as the signed-in user. Every message
+// is a 32-bit length (of what follows), a 16-bit type and the payload,
+// all little-endian. Strings are a 16-bit length and UTF-8 bytes.
+//
+// The server parses what the agent sends, so this is kept deliberately
+// simple: fixed fields, bounded lengths, nothing that points elsewhere.
+// Anything malformed ends the connection.
+
+#ifndef __WINVNC_AGENT_PROTOCOL_H__
+#define __WINVNC_AGENT_PROTOCOL_H__
+
+#include <stdint.h>
+
+#include <string>
+#include <vector>
+
+namespace winvnc {
+  namespace agent {
+
+    const uint16_t ProtocolVersion = 1;
+
+    // Longest message, and longest string, either side accepts
+    const uint32_t MaxMessage = 64 * 1024;
+    const uint16_t MaxString = 1024;
+    // Most clients listed in one Clients message
+    const uint16_t MaxClients = 256;
+
+    enum MessageType : uint16_t {
+      // Server to agent
+      MsgHello = 1,           // u16 version, u32 PolicyFlags
+      MsgStatus = 2,          // u8 inUse, u8 acceptNew, str toolTip
+      MsgClients = 3,         // u8 acceptNew, u16 n, n x {u64 id, str address, u8 ClientStatus}
+
+      // Agent (or a -connect / -disconnect process) to server
+      MsgRefresh = 100,       // (empty) send Status and Clients again
+      MsgDisconnectAll = 101, // (empty)
+      MsgSetClients = 102,    // u8 acceptNew, u16 n, n x {u64 id, u8 ClientStatus}
+      MsgReverseConnect = 103 // str host[::port]
+    };
+
+    enum PolicyFlags : uint32_t {
+      PolicyDisableOptions = 1,
+      PolicyDisableClose = 2,
+      PolicyService = 4
+    };
+
+    // The same values as ListConnInfo's status
+    enum ClientStatus : uint8_t {
+      ClientFullControl = 0,
+      ClientViewOnly = 1,
+      ClientStopped = 2,
+      ClientDisconnect = 3   // in MsgSetClients; "not authenticated" in MsgClients
+    };
+
+    struct ClientEntry {
+      uint64_t id;
+      std::string address;
+      uint8_t status;
+    };
+
+    // Builds one framed message
+    class MessageWriter {
+    public:
+      MessageWriter(MessageType type);
+
+      void u8(uint8_t v);
+      void u16(uint16_t v);
+      void u32(uint32_t v);
+      void u64(uint64_t v);
+      // Longer strings are cut at MaxString bytes
+      void str(const std::string& s);
+
+      // The framed bytes, ready to write
+      const std::vector<uint8_t>& data();
+
+    private:
+      std::vector<uint8_t> buf;
+    };
+
+    // Reads the payload of one message. Any read past the end, or a
+    // string longer than MaxString, marks it bad and returns zero/empty
+    class MessageReader {
+    public:
+      MessageReader() : MessageReader(MsgHello, nullptr, 0) {}
+      MessageReader(MessageType type, const uint8_t* data, size_t len);
+
+      MessageType type() const { return type_; }
+      uint8_t u8();
+      uint16_t u16();
+      uint32_t u32();
+      uint64_t u64();
+      std::string str();
+
+      // The whole payload, e.g. to keep it beyond the buffer's life
+      std::vector<uint8_t> payload() const {
+        return std::vector<uint8_t>(data, data + len);
+      }
+
+      // True if everything read so far was there and well formed
+      bool ok() const { return ok_; }
+      // True if ok() and the whole payload was used
+      bool complete() const { return ok_ && pos == len; }
+
+    private:
+      bool take(size_t n);
+
+      MessageType type_;
+      const uint8_t* data;
+      size_t len, pos;
+      bool ok_;
+    };
+
+    // Splits a byte stream into messages
+    class MessageBuffer {
+    public:
+      MessageBuffer() : bad_(false) {}
+
+      void feed(const uint8_t* data, size_t len);
+      // The next whole message, or false if there isn't one yet. The
+      // reader stays valid until the next call to feed() or next()
+      bool next(MessageReader* reader);
+      // True once a frame was too long or too short to be valid
+      bool bad() const { return bad_; }
+
+    private:
+      std::vector<uint8_t> buf;
+      size_t consumed = 0;
+      bool bad_;
+    };
+
+    // The client list, both ways. These return false on a malformed or
+    // oversized list.
+    void writeClients(MessageWriter& w, bool acceptNew,
+                      const std::vector<ClientEntry>& clients,
+                      bool withAddresses);
+    bool readClients(MessageReader& r, bool* acceptNew,
+                     std::vector<ClientEntry>* clients,
+                     bool withAddresses);
+
+  };
+};
+
+#endif

@@ -18,9 +18,14 @@
 #include "ListConnInfo.h"
 
 namespace winvnc {
-  
+
+  // From the Control Panel to the tray icon's window
+  const UINT WM_CPANEL_COMMAND = WM_USER + 2;
+
   class ControlPanel : rfb::win32::Dialog, rfb::win32::ListViewControl {
   public:
+    enum Command { DisconnectAll = 2, SetStatus = 3, Refresh = 4 };
+
     ControlPanel(HWND hSTIcon) : Dialog(GetModuleHandle(nullptr)), ListViewControl(){
       m_hSTIcon = hSTIcon;
       stop_updating = false;

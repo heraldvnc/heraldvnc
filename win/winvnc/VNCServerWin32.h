@@ -21,16 +21,24 @@
 
 #include <condition_variable>
 #include <mutex>
+#include <string>
+#include <thread>
+#include <vector>
 
 #include <winsock2.h>
 #include <network/TcpSocket.h>
 #include <rfb/VNCServerST.h>
 #include <rfb_win32/RegConfig.h>
 #include <rfb_win32/SDisplay.h>
+#include <rfb_win32/LaunchProcess.h>
 #include <rfb_win32/SocketManager.h>
 
+#include <core/Timer.h>
+
+#include "AgentPipe.h"
 #include "QueryConnectDialog.h"
 #include "ManagedListener.h"
+#include "TrayServer.h"
 
 namespace core {
     class Thread;
@@ -41,10 +49,12 @@ namespace winvnc {
   struct ListConnInfo;
   class STrayIconThread;
 
-  class VNCServerWin32 : rfb::win32::QueryConnectionHandler,
+  class VNCServerWin32 : public TrayServer,
+                         rfb::win32::QueryConnectionHandler,
                          rfb::win32::SocketManager::AddressChangeNotifier,
                          rfb::win32::RegConfig::Callback,
-                         rfb::win32::EventHandler {
+                         rfb::win32::EventHandler,
+                         AgentServer::Handler {
   public:
     VNCServerWin32();
     virtual ~VNCServerWin32();
@@ -54,11 +64,11 @@ namespace winvnc {
 
     // Cause the run() call to return
     // THREAD-SAFE
-    void stop();
+    void stop() override;
 
     // Determine whether a viewer is active
     // THREAD-SAFE
-    bool isServerInUse() const {return isDesktopStarted;}
+    bool isServerInUse() const override {return isDesktopStarted;}
 
     // Connect out to the specified VNC viewer
     // THREAD-SAFE
@@ -66,7 +76,7 @@ namespace winvnc {
 
     // Disconnect all connected clients
     // THREAD-SAFE
-    bool disconnectClients(const char* reason=nullptr);
+    bool disconnectClients(const char* reason=nullptr) override;
 
     // Call used to notify VNCServerST of user accept/reject query completion
     // CALLED FROM AcceptConnectDialog THREAD
@@ -75,9 +85,16 @@ namespace winvnc {
     // Where to read the configuration settings from
     static const char* RegConfigPath;
 
-    bool getClientsInfo(ListConnInfo* LCInfo);
+    bool getClientsInfo(ListConnInfo* LCInfo) override;
 
-    bool setClientsStatus(ListConnInfo* LCInfo);
+    bool setClientsStatus(ListConnInfo* LCInfo) override;
+
+    // TrayServer, for the tray of a server without the service (the
+    // service's tray is in the agent)
+    bool isService() const override { return false; }
+    bool optionsDisabled() const override;
+    bool closeDisabled() const override;
+    bool followInputDesktop() const override { return true; }
 
   protected:
     // QueryConnectionHandler interface
@@ -99,6 +116,16 @@ namespace winvnc {
 
     void getConnInfo(ListConnInfo * listConn);
     void setConnStatus(ListConnInfo* listConn);
+
+    // AgentServer::Handler interface
+    void agentConnected(int client) override;
+    void agentMessage(int client, agent::MessageReader& msg) override;
+
+    // The agent pipe and, with the service, the agent itself
+    void checkAgent(core::Timer* t);
+    void sendStatus(int client);
+    void sendClients(int client);
+    void launchAgent();
 
   protected:
     // Perform a particular internal function in the server thread
@@ -124,6 +151,19 @@ namespace winvnc {
 
     ManagedListener rfbSock;
     STrayIconThread* trayIcon;
+    std::string toolTip;
+
+    AgentServer agentServer;
+    core::MethodTimer<VNCServerWin32> agentTimer;
+    rfb::win32::LaunchProcess agentProcess;
+    uint64_t agentLaunchedAt;
+    // Reverse connections asked for over the pipe connect on their own
+    // threads, so that a slow host doesn't hold up the server, and hand
+    // the socket back through reverseEvent
+    std::vector<std::thread> reverseConnects;
+    std::mutex reverseLock;
+    std::vector<network::Socket*> reverseSockets;
+    rfb::win32::Handle reverseEvent;
 
     QueryConnectDialog* queryConnectDialog;
   };

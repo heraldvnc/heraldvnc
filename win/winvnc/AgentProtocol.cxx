@@ -1,0 +1,202 @@
+/* Copyright 2026 Mike Brady
+ *
+ * This is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; either version 2 of the License, or
+ * (at your option) any later version.
+ *
+ * This software is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this software; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
+ * USA.
+ */
+
+// -=- AgentProtocol.cxx
+
+#ifdef HAVE_CONFIG_H
+#include <config.h>
+#endif
+
+#include <string.h>
+
+#include <winvnc/AgentProtocol.h>
+
+using namespace winvnc::agent;
+
+// Length (4) + type (2)
+static const size_t HeaderSize = 6;
+
+MessageWriter::MessageWriter(MessageType type)
+{
+  buf.resize(4);
+  u16(type);
+}
+
+void MessageWriter::u8(uint8_t v)
+{
+  buf.push_back(v);
+}
+
+void MessageWriter::u16(uint16_t v)
+{
+  u8(v & 0xff);
+  u8(v >> 8);
+}
+
+void MessageWriter::u32(uint32_t v)
+{
+  u16(v & 0xffff);
+  u16(v >> 16);
+}
+
+void MessageWriter::u64(uint64_t v)
+{
+  u32(v & 0xffffffff);
+  u32(v >> 32);
+}
+
+void MessageWriter::str(const std::string& s)
+{
+  size_t len = s.size() < MaxString ? s.size() : MaxString;
+  u16(len);
+  buf.insert(buf.end(), s.begin(), s.begin() + len);
+}
+
+const std::vector<uint8_t>& MessageWriter::data()
+{
+  uint32_t len = buf.size() - 4;
+  buf[0] = len & 0xff;
+  buf[1] = (len >> 8) & 0xff;
+  buf[2] = (len >> 16) & 0xff;
+  buf[3] = len >> 24;
+  return buf;
+}
+
+MessageReader::MessageReader(MessageType t, const uint8_t* d, size_t l)
+  : type_(t), data(d), len(l), pos(0), ok_(true)
+{
+}
+
+bool MessageReader::take(size_t n)
+{
+  if (!ok_ || (len - pos) < n) {
+    ok_ = false;
+    return false;
+  }
+  return true;
+}
+
+uint8_t MessageReader::u8()
+{
+  if (!take(1))
+    return 0;
+  return data[pos++];
+}
+
+uint16_t MessageReader::u16()
+{
+  uint16_t lo = u8();
+  return lo | (uint16_t)(u8() << 8);
+}
+
+uint32_t MessageReader::u32()
+{
+  uint32_t lo = u16();
+  return lo | ((uint32_t)u16() << 16);
+}
+
+uint64_t MessageReader::u64()
+{
+  uint64_t lo = u32();
+  return lo | ((uint64_t)u32() << 32);
+}
+
+std::string MessageReader::str()
+{
+  uint16_t n = u16();
+  if (n > MaxString)
+    ok_ = false;
+  if (!take(n))
+    return std::string();
+  std::string s((const char*)data + pos, n);
+  pos += n;
+  return s;
+}
+
+void MessageBuffer::feed(const uint8_t* data, size_t len)
+{
+  // Drop what earlier calls to next() have handed out
+  buf.erase(buf.begin(), buf.begin() + consumed);
+  consumed = 0;
+  buf.insert(buf.end(), data, data + len);
+}
+
+bool MessageBuffer::next(MessageReader* reader)
+{
+  const uint8_t* p;
+  uint32_t len;
+
+  if (bad_ || (buf.size() - consumed) < HeaderSize)
+    return false;
+
+  p = buf.data() + consumed;
+  len = p[0] | (p[1] << 8) | (p[2] << 16) | ((uint32_t)p[3] << 24);
+  if ((len < 2) || (len > MaxMessage)) {
+    bad_ = true;
+    return false;
+  }
+  if ((buf.size() - consumed - 4) < len)
+    return false;
+
+  *reader = MessageReader((MessageType)(p[4] | (p[5] << 8)),
+                          p + HeaderSize, len - 2);
+  consumed += 4 + len;
+  return true;
+}
+
+void winvnc::agent::writeClients(MessageWriter& w, bool acceptNew,
+                                 const std::vector<ClientEntry>& clients,
+                                 bool withAddresses)
+{
+  size_t n = clients.size() < MaxClients ? clients.size() : MaxClients;
+
+  w.u8(acceptNew);
+  w.u16(n);
+  for (size_t i = 0; i < n; i++) {
+    w.u64(clients[i].id);
+    if (withAddresses)
+      w.str(clients[i].address);
+    w.u8(clients[i].status);
+  }
+}
+
+bool winvnc::agent::readClients(MessageReader& r, bool* acceptNew,
+                                std::vector<ClientEntry>* clients,
+                                bool withAddresses)
+{
+  uint16_t n;
+
+  *acceptNew = r.u8() != 0;
+  n = r.u16();
+  if (!r.ok() || (n > MaxClients))
+    return false;
+
+  clients->clear();
+  for (uint16_t i = 0; i < n; i++) {
+    ClientEntry e;
+    e.id = r.u64();
+    if (withAddresses)
+      e.address = r.str();
+    e.status = r.u8();
+    if (!r.ok() || (e.status > ClientDisconnect))
+      return false;
+    clients->push_back(e);
+  }
+
+  return r.complete();
+}

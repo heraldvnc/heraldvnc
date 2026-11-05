@@ -28,7 +28,7 @@ void ControlPanel::initDialog()
   InitLVColumns(IDC_LIST_CONNECTIONS, handle, 120, 2, (char **)ColumnsStrings,
                 LVCF_FMT | LVCF_WIDTH | LVCF_TEXT | LVCF_SUBITEM,
                 LVS_EX_FULLROWSELECT, LVCFMT_LEFT);
-  SendCommand(4, -1);
+  SendCommand(Refresh, -1);
 }
 
 bool ControlPanel::onCommand(int item, int /*cmd*/)
@@ -42,22 +42,22 @@ bool ControlPanel::onCommand(int item, int /*cmd*/)
     return false;
   case IDC_KILL_ALL:
     {
-      SendCommand(2, -1);
+      SendCommand(DisconnectAll, -1);
       return false;
     }
   case IDC_KILL_SEL_CLIENT:
     {     
-      SendCommand(3, 3);
+      SendCommand(SetStatus, 3);
       return false;
     }
   case IDC_VIEW_ONLY:
     {     
-      SendCommand(3, 1);
+      SendCommand(SetStatus, 1);
       return false;
     }
   case IDC_FULL_CONTROL:
     {     
-      SendCommand(3, 0);
+      SendCommand(SetStatus, 0);
       return false;
     }
   case IDC_STOP_UPDATE:
@@ -69,7 +69,7 @@ bool ControlPanel::onCommand(int item, int /*cmd*/)
   case IDC_DISABLE_CLIENTS:
     {   
       ListConnStatus.setDisable(isItemChecked(IDC_DISABLE_CLIENTS));
-      SendCommand(3, -1);
+      SendCommand(SetStatus, -1);
       return false;
     }
   }
@@ -112,7 +112,7 @@ BOOL ControlPanel::dialogProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM /*lPara
   case WM_DESTROY:
     if (stop_updating) {
       stop_updating = false;
-      SendCommand(3, 2);
+      SendCommand(SetStatus, 2);
     }
     return TRUE;
   case WM_COMMAND:
@@ -142,10 +142,6 @@ void ControlPanel::getSelConnInfo()
 
 void ControlPanel::SendCommand(DWORD command, int data)
 {
-  COPYDATASTRUCT copyData;
-  copyData.dwData = command;
-  copyData.cbData = 0;
-  copyData.lpData = nullptr;
   getSelConnInfo();
   if (data != -1) {
     ListConnStatus.Copy(&ListSelConn);
@@ -154,7 +150,7 @@ void ControlPanel::SendCommand(DWORD command, int data)
   } else {
     ListConnStatus.Clear();
   }
-  SendMessage(m_hSTIcon, WM_COPYDATA, 0, (LPARAM)&copyData);
+  SendMessage(m_hSTIcon, WM_CPANEL_COMMAND, command, 0);
 }
 
 ControlPanel::~ControlPanel()

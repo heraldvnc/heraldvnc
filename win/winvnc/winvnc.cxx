@@ -24,6 +24,8 @@
 
 #include <string.h>
 
+#include "Agent.h"
+#include "AgentPipe.h"
 #include "VNCServerWin32.h"
 #include "VNCServerService.h"
 #include "AddNewClientDialog.h"
@@ -55,6 +57,15 @@ extern bool runAsService;
 static bool runServer = true;
 static bool close_console = false;
 static bool elevatedRelaunch = false;
+static bool runAgent = false;
+
+
+// Sends one request to this session's server over the agent pipe
+static void sendToServer(agent::MessageWriter& msg) {
+  AgentClient pipe(false);
+  pipe.connect();
+  pipe.send(msg);
+}
 
 
 //
@@ -125,29 +136,20 @@ static void processParams(int argc, char** argv) {
             host = ancd.getHostName();
         }
         if (host != nullptr) {
-          HWND hwnd = FindWindow(nullptr, "HeraldVNC::IPC_Interface");
-          if (!hwnd)
-            throw std::runtime_error(_("Unable to locate existing VNC Server"));
-          COPYDATASTRUCT copyData;
-          copyData.dwData = 1; // *** AddNewClient
-          copyData.cbData = strlen(host);
-          copyData.lpData = (void*)host;
           printf(_("Sending connect request to VNC Server...\n"));
-          if (!SendMessage(hwnd, WM_COPYDATA, 0, (LPARAM)&copyData))
-            MsgBoxOrLog(_("Connection failed."), true);
+          agent::MessageWriter msg(agent::MsgReverseConnect);
+          msg.str(host);
+          sendToServer(msg);
         }
       } else if (strcasecmp(argv[i], "-disconnect") == 0) {
         runServer = false;
-        HWND hwnd = FindWindow(nullptr, "HeraldVNC::IPC_Interface");
-        if (!hwnd)
-          throw std::runtime_error(_("Unable to locate existing VNC Server"));
-        COPYDATASTRUCT copyData;
-        copyData.dwData = 2; // *** DisconnectClients
-        copyData.lpData = nullptr;
-        copyData.cbData = 0;
         printf(_("Sending disconnect request to VNC Server...\n"));
-        if (!SendMessage(hwnd, WM_COPYDATA, 0, (LPARAM)&copyData))
-          MsgBoxOrLog(_("Failed to disconnect clients."), true);
+        agent::MessageWriter msg(agent::MsgDisconnectAll);
+        sendToServer(msg);
+      } else if (strcasecmp(argv[i], "-agent") == 0) {
+        // Started by the service's server, as the signed-in user
+        runServer = false;
+        runAgent = true;
       } else if (strcasecmp(argv[i], "-start") == 0) {
         printf(_("Attempting to start service...\n"));
         runServer = false;
@@ -250,8 +252,15 @@ int WINAPI WinMain(HINSTANCE /*inst*/, HINSTANCE /*prevInst*/, char* /*cmdLine*/
     //   (%ProgramData% when running as SYSTEM, else %LOCALAPPDATA%)
     std::string dataDir = rfb::win32::getDataDir("HeraldVNC");
     std::string logFile;
+    bool isAgent = false;
+    for (int i = 1; i < __argc; i++) {
+      if (strcasecmp(__argv[i], "-agent") == 0)
+        isAgent = true;
+    }
     if (!dataDir.empty()) {
-      logFile = dataDir + "\\HeraldVNC.log";
+      // The agent shares the user's data folder with a user-mode server
+      logFile = dataDir + (isAgent ? "\\HeraldVNC-agent.log" :
+                                     "\\HeraldVNC.log");
       rfb::win32::installCrashHandler(
         rfb::win32::getDataSubDir(dataDir, "Dumps").c_str(),
         "heraldvnc-server", 5);
@@ -260,14 +269,17 @@ int WINAPI WinMain(HINSTANCE /*inst*/, HINSTANCE /*prevInst*/, char* /*cmdLine*/
     // - Initialise the available loggers
     //freopen("\\\\drupe\\tjr\\WinVNC4.log","ab",stderr);
 #ifdef _DEBUG
-    AllocConsole();
-	freopen("CONIN$", "rb", stdin);
-	freopen("CONOUT$", "wb", stdout);
-	freopen("CONOUT$", "wb", stderr);
-    setbuf(stderr, nullptr);
+    // Not for the agent: its console would sit on the user's desktop
+    if (!isAgent) {
+      AllocConsole();
+      freopen("CONIN$", "rb", stdin);
+      freopen("CONOUT$", "wb", stdout);
+      freopen("CONOUT$", "wb", stderr);
+      setbuf(stderr, nullptr);
+    }
 	initStdIOLoggers();
 	initFileLogger(logFile.c_str());
-	logParams.setParam("*:stderr:100");
+	logParams.setParam(isAgent ? "*:stderr:0" : "*:stderr:100");
 #else
     initFileLogger(logFile.c_str());
 	logParams.setParam("*:stderr:0");
@@ -293,6 +305,9 @@ int WINAPI WinMain(HINSTANCE /*inst*/, HINSTANCE /*prevInst*/, char* /*cmdLine*/
       // Start the network subsystem and run the server
       VNCServerWin32 server;
       result = server.run();
+    } else if (runAgent) {
+      Agent agent;
+      result = agent.run();
     } else if (runAsService) {
       VNCServerService service;
       service.start();

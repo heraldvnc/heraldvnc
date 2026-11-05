@@ -66,6 +66,11 @@ if(ENABLE_H264)
 endif()
 
 if(WIN32 AND BUILD_WINVNC)
+  add_executable(agentprotocol agentprotocol.cxx ../../win/winvnc/AgentProtocol.cxx)
+  target_include_directories(agentprotocol PRIVATE ${CMAKE_SOURCE_DIR}/win)
+  target_link_libraries(agentprotocol PRIVATE GTest::gtest_main)
+  gtest_discover_tests(agentprotocol)
+
   add_executable(cursorshape cursorshape.cxx)
   target_link_libraries(cursorshape PRIVATE rfb_win32 core GTest::gtest_main)
   gtest_discover_tests(cursorshape)
