@@ -26,7 +26,10 @@ or under Wine with `WINEDLLOVERRIDES="mscoree,mshtml="`.
 `.github/workflows/heraldvnc.yml` builds a Release bundle on every push to
 `main` and `release/**`, on `v*` tags and on pull requests, and runs the unit
 tests on a Windows runner. The bundle is kept as the
-`heraldvnc-server-windows-x64` artifact. Upstream's own workflows
+`heraldvnc-server-windows-x64` artifact. It also builds the Linux servers
+(x0vncserver, w0vncserver) and the viewer on Ubuntu and runs their unit tests,
+because HeraldVNC changes the code they share with the Windows server, and runs
+the agent pipe's fuzz target (`tests/fuzz`) for two minutes. Upstream's own workflows
 (`build.yml`, `msvc.yml`) are kept for easy merges but disabled on the
 HeraldVNC repository.
 
