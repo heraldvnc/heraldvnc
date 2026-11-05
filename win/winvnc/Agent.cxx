@@ -1,0 +1,246 @@
+/* Copyright 2026 Mike Brady
+ *
+ * This is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; either version 2 of the License, or
+ * (at your option) any later version.
+ *
+ * This software is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this software; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
+ * USA.
+ */
+
+// -=- Agent.cxx
+
+#ifdef HAVE_CONFIG_H
+#include <config.h>
+#endif
+
+#include <stdexcept>
+
+#include <core/LogWriter.h>
+#include <core/i18n.h>
+
+#include "Agent.h"
+#include "STrayIcon.h"
+#include "resource.h"
+
+using namespace core;
+using namespace rfb::win32;
+using namespace winvnc;
+using namespace winvnc::agent;
+
+static LogWriter vlog("Agent");
+
+// Ask the server for its state this often (the tray polls our copy)
+static const DWORD RefreshInterval = 1000;
+// The server has just started us, so its pipe should be there
+static const int ConnectAttempts = 10;
+
+Agent::Agent()
+  : pipe(true), tray(nullptr), policy(0), inUse(false),
+    outgoingEvent(CreateEvent(nullptr, FALSE, FALSE, nullptr)), quit(false)
+{
+}
+
+Agent::~Agent()
+{
+  delete tray;
+}
+
+int Agent::run()
+{
+  // One agent per session
+  Handle mutex(CreateMutexA(nullptr, FALSE, "Local\\HeraldVNC-Agent"));
+  if (!mutex.h || (GetLastError() == ERROR_ALREADY_EXISTS)) {
+    vlog.info(_("Another agent is already running in this session"));
+    return 0;
+  }
+
+  for (int attempt = 0; ; attempt++) {
+    try {
+      pipe.connect();
+      break;
+    } catch (std::exception& e) {
+      // Say why at once (a squatted name shows up here), then keep quiet
+      if (attempt == 0)
+        vlog.error("%s", e.what());
+      if (attempt + 1 >= ConnectAttempts) {
+        vlog.error(_("Giving up on the server: %s"), e.what());
+        return 1;
+      }
+      Sleep(1000);
+    }
+  }
+
+  try {
+    // The server only listens to us once we have said something
+    MessageWriter hello(MsgRefresh);
+    pipe.send(hello);
+
+    tray = new STrayIconThread(*this, IDI_ICON, IDI_CONNECTED,
+                               IDI_ICON_DISABLE, IDI_CONNECTED_DISABLE,
+                               IDI_CONNECTED_BLINK, IDR_TRAY);
+
+    ULONGLONG lastRefresh = GetTickCount64();
+    while (true) {
+      MessageReader msg;
+
+      // Send whatever the tray asked for
+      std::deque<MessageWriter> toSend;
+      {
+        const std::lock_guard<std::mutex> a(lock);
+        if (quit)
+          break;
+        toSend.swap(outgoing);
+      }
+      for (MessageWriter& w : toSend)
+        pipe.send(w);
+
+      if (GetTickCount64() - lastRefresh >= RefreshInterval) {
+        MessageWriter refresh(MsgRefresh);
+        pipe.send(refresh);
+        lastRefresh = GetTickCount64();
+      }
+
+      if (pipe.receive(&msg, RefreshInterval, outgoingEvent))
+        handle(msg);
+    }
+  } catch (std::exception& e) {
+    vlog.info(_("The server has gone: %s"), e.what());
+  }
+
+  pipe.close();
+  return 0;
+}
+
+void Agent::handle(MessageReader& msg)
+{
+  switch (msg.type()) {
+  case MsgHello:
+    {
+      uint16_t version = msg.u16();
+      uint32_t flags = msg.u32();
+      if (!msg.complete())
+        break;
+      if (version != ProtocolVersion)
+        vlog.info(_("The server speaks agent protocol %u, we speak %u"),
+                  version, ProtocolVersion);
+      const std::lock_guard<std::mutex> a(lock);
+      policy = flags;
+      return;
+    }
+
+  case MsgStatus:
+    {
+      bool used = msg.u8() != 0;
+      msg.u8();  // accepting new clients; the Clients message has it too
+      std::string tip = msg.str();
+      if (!msg.complete())
+        break;
+      {
+        const std::lock_guard<std::mutex> a(lock);
+        inUse = used;
+      }
+      if (tray && !tip.empty())
+        tray->setToolTip(tip.c_str());
+      return;
+    }
+
+  case MsgClients:
+    {
+      bool acceptNew;
+      std::vector<ClientEntry> entries;
+      if (!readClients(msg, &acceptNew, &entries, true))
+        break;
+      const std::lock_guard<std::mutex> a(lock);
+      clients.Clear();
+      clients.setDisable(!acceptNew);
+      for (const ClientEntry& e : entries)
+        clients.addInfo((void*)(uintptr_t)e.id, e.address.c_str(), e.status);
+      return;
+    }
+
+  default:
+    // Newer servers may say more than we understand
+    return;
+  }
+
+  throw std::runtime_error(_("Malformed message from the server"));
+}
+
+void Agent::queue(MessageWriter& msg)
+{
+  const std::lock_guard<std::mutex> a(lock);
+  outgoing.push_back(msg);
+  SetEvent(outgoingEvent);
+}
+
+bool Agent::getClientsInfo(ListConnInfo* info)
+{
+  const std::lock_guard<std::mutex> a(lock);
+  info->Copy(&clients);
+  // Copy() doesn't take the flag along from an empty list
+  info->setDisable(clients.getDisable());
+  return true;
+}
+
+bool Agent::setClientsStatus(ListConnInfo* info)
+{
+  std::vector<ClientEntry> entries;
+
+  if (!info->Empty()) {
+    for (info->iBegin(); !info->iEnd(); info->iNext())
+      entries.push_back({(uint64_t)(uintptr_t)info->iGetConn(), "",
+                         (uint8_t)info->iGetStatus()});
+  }
+
+  MessageWriter msg(MsgSetClients);
+  writeClients(msg, !info->getDisable(), entries, false);
+  queue(msg);
+
+  // Show the change straight away; the server's answer confirms it
+  const std::lock_guard<std::mutex> a(lock);
+  clients.setDisable(info->getDisable());
+  return true;
+}
+
+bool Agent::disconnectClients(const char* /*reason*/)
+{
+  MessageWriter msg(MsgDisconnectAll);
+  queue(msg);
+  return true;
+}
+
+bool Agent::isServerInUse() const
+{
+  const std::lock_guard<std::mutex> a(lock);
+  return inUse;
+}
+
+void Agent::stop()
+{
+  // The tray's Close stops the service instead (isService()); this is
+  // only used to end the agent
+  const std::lock_guard<std::mutex> a(lock);
+  quit = true;
+  SetEvent(outgoingEvent);
+}
+
+bool Agent::optionsDisabled() const
+{
+  const std::lock_guard<std::mutex> a(lock);
+  return policy & PolicyDisableOptions;
+}
+
+bool Agent::closeDisabled() const
+{
+  const std::lock_guard<std::mutex> a(lock);
+  return policy & PolicyDisableClose;
+}

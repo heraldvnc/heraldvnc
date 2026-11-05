@@ -22,7 +22,12 @@
 #include <mutex>
 #include <thread>
 
-#include "VNCServerWin32.h"
+#include <string>
+
+#include <winsock2.h>
+#include <windows.h>
+
+#include "TrayServer.h"
 
 #include <core/Configuration.h>
 
@@ -30,7 +35,7 @@ namespace winvnc {
 
   class STrayIconThread {
   public:
-    STrayIconThread(VNCServerWin32& sm, UINT inactiveIcon,
+    STrayIconThread(TrayServer& sm, UINT inactiveIcon,
       UINT activeIcon, UINT dis_inactiveIcon, UINT dis_activeIcon,
       UINT blinkIcon, UINT menu);
     virtual ~STrayIconThread();
@@ -48,7 +53,7 @@ namespace winvnc {
     DWORD thread_id;
     HWND windowHandle;
     std::string toolTip;
-    VNCServerWin32& server;
+    TrayServer& server;
     UINT inactiveIcon;
     UINT activeIcon;
     UINT dis_inactiveIcon;

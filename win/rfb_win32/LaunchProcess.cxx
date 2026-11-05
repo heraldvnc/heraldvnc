@@ -37,7 +37,7 @@ using namespace win32;
 
 
 LaunchProcess::LaunchProcess(const char* exeName_, const char* params_)
-: exeName(exeName_), params(params_) {
+: waitForIdle(true), exeName(exeName_), params(params_) {
   memset(&procInfo, 0, sizeof(procInfo));
 }
 
@@ -55,11 +55,14 @@ void LaunchProcess::start(HANDLE userToken, bool createConsole) {
   DWORD size;
   char desktopName[256];
   char buf[256];
-  HDESK desktop = GetThreadDesktop(GetCurrentThreadId());
-  if (!GetUserObjectInformation(desktop, UOI_NAME, buf, 256, &size))
-    throw core::win32_error("Unable to launch process", GetLastError());
-
-  snprintf(desktopName, 256, "WinSta0\\%s", buf);
+  if (desktop.empty()) {
+    HDESK current = GetThreadDesktop(GetCurrentThreadId());
+    if (!GetUserObjectInformation(current, UOI_NAME, buf, 256, &size))
+      throw core::win32_error("Unable to launch process", GetLastError());
+    snprintf(desktopName, 256, "WinSta0\\%s", buf);
+  } else {
+    snprintf(desktopName, 256, "%s", desktop.c_str());
+  }
 
   // - Create storage for the process startup information
   STARTUPINFO sinfo;
@@ -110,7 +113,8 @@ void LaunchProcess::start(HANDLE userToken, bool createConsole) {
     throw core::win32_error("Unable to launch process", GetLastError());
 
   // Wait for it to finish initialising
-  WaitForInputIdle(procInfo.hProcess, 15000);
+  if (waitForIdle)
+    WaitForInputIdle(procInfo.hProcess, 15000);
 }
 
 void LaunchProcess::detach()

@@ -86,6 +86,7 @@ namespace winvnc {
 // UAC. If we can't get the user's token we do nothing.
 static void launchAsUser(LaunchProcess& proc) {
   try {
+    // The agent, and a server without the service, already are the user
     if (!isServiceProcess()) {
       proc.start(INVALID_HANDLE_VALUE);
       return;
@@ -115,13 +116,9 @@ static void launchAsUser(LaunchProcess& proc) {
 class STrayIcon : public TrayIcon {
 public:
   STrayIcon(STrayIconThread& t) :
-    vncConfig("heraldvnc-config.exe", isServiceProcess() ? "-noconsole -service" : "-noconsole"),
+    vncConfig("heraldvnc-config.exe", t.server.isService() ? "-noconsole -service" : "-noconsole"),
     vncConnect("heraldvnc-server.exe", "-noconsole -connect"),
     vncStop("heraldvnc-server.exe", "-noconsole -stop"), thread(t) {
-
-    // ***
-    SetWindowText(getHandle(), "HeraldVNC::IPC_Interface");
-    // ***
 
     SetTimer(getHandle(), TIMER_STATUS, 3000, nullptr);
     SetTimer(getHandle(), TIMER_BLINK, BLINK_INTERVAL, nullptr);
@@ -135,9 +132,10 @@ public:
 
     case WM_USER:
       {
-        bool userKnown = CurrentUserToken().canImpersonate();
-        bool allowOptions = !STrayIconThread::disableOptions && userKnown;
-        bool allowClose = !STrayIconThread::disableClose && userKnown;
+        bool userKnown = !isServiceProcess() ||
+                         CurrentUserToken().canImpersonate();
+        bool allowOptions = !thread.server.optionsDisabled() && userKnown;
+        bool allowClose = !thread.server.closeDisabled() && userKnown;
 
         switch (lParam) {
         case WM_LBUTTONDBLCLK:
@@ -200,7 +198,7 @@ public:
       case ID_CLOSE:
         if (MsgBox(nullptr, _("Are you sure you want to close the server?"),
                    MB_ICONQUESTION | MB_YESNO | MB_DEFBUTTON2) == IDYES) {
-          if (isServiceProcess()) {
+          if (thread.server.isService()) {
             // Stopping the service needs administrator rights, which
             // the stop process asks for through UAC
             launchAsUser(vncStop);
@@ -218,28 +216,22 @@ public:
       }
       return 0;
 
-      // Handle commands send by other processes
-    case WM_COPYDATA:
-      {
-        COPYDATASTRUCT* command = (COPYDATASTRUCT*)lParam;
-        switch (command->dwData) {
-        case 1:
-          {
-            std::string viewer((char*)command->lpData, command->cbData);
-            return thread.server.addNewClient(viewer.c_str()) ? 1 : 0;
-          }
-        case 2:
-          return thread.server.disconnectClients("IPC disconnect") ? 1 : 0;
-        case 3:
-          thread.server.setClientsStatus(&CPanel->ListConnStatus);
-          /* fall through */
-        case 4:
-          thread.server.getClientsInfo(&LCInfo);
-          CPanel->UpdateListView(&LCInfo);
-          break;
-        };
-      };
-      break;
+      // Commands from our own Control Panel. They carry no data: the
+      // panel's state lives in this process
+    case WM_CPANEL_COMMAND:
+      switch (wParam) {
+      case ControlPanel::DisconnectAll:
+        thread.server.disconnectClients(_("Disconnected by the local user"));
+        break;
+      case ControlPanel::SetStatus:
+        thread.server.setClientsStatus(&CPanel->ListConnStatus);
+        /* fall through */
+      case ControlPanel::Refresh:
+        thread.server.getClientsInfo(&LCInfo);
+        CPanel->UpdateListView(&LCInfo);
+        break;
+      }
+      return 0;
 
     case WM_CLOSE:
       PostQuitMessage(0);
@@ -255,7 +247,8 @@ public:
         return 0;
       }
 
-      if (rfb::win32::desktopChangeRequired()) {
+      if (thread.server.followInputDesktop() &&
+          rfb::win32::desktopChangeRequired()) {
         SendMessage(getHandle(), WM_CLOSE, 0, 0);
         return 0;
       }
@@ -303,7 +296,7 @@ protected:
 };
 
 
-STrayIconThread::STrayIconThread(VNCServerWin32& sm, UINT inactiveIcon_, UINT activeIcon_, 
+STrayIconThread::STrayIconThread(TrayServer& sm, UINT inactiveIcon_, UINT activeIcon_, 
                                  UINT dis_inactiveIcon_, UINT dis_activeIcon_,
                                  UINT blinkIcon_, UINT menu_)
 : thread_id(-1), windowHandle(nullptr), server(sm),
@@ -324,8 +317,9 @@ STrayIconThread::~STrayIconThread() {
 void STrayIconThread::worker() {
   thread_id = GetCurrentThreadId();
   while (runTrayIcon) {
-    if (rfb::win32::desktopChangeRequired() && 
-      !rfb::win32::changeDesktop())
+    if (server.followInputDesktop() &&
+        rfb::win32::desktopChangeRequired() &&
+        !rfb::win32::changeDesktop())
       Sleep(2000);
 
     STrayIcon icon(*this);

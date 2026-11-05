@@ -59,6 +59,12 @@ namespace rfb {
 
       PROCESS_INFORMATION procInfo;
       DWORD returnCode;
+
+      // The desktop to start on, e.g. "WinSta0\\Default"; empty means
+      // the calling thread's
+      std::string desktop;
+      // Wait (up to 15 s) for the new process to be ready for input
+      bool waitForIdle;
     protected:
       std::string exeName;
       std::string params;

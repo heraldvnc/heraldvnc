@@ -38,6 +38,8 @@
 
 #include <rfb/SConnection.h>
 
+#include <wtsapi32.h>
+
 using namespace core;
 using namespace rfb;
 using namespace win32;
@@ -65,6 +67,32 @@ static BoolParameter queryOnlyIfLoggedOn("QueryOnlyIfLoggedOn",
 static BoolParameter showTrayIcon("ShowTrayIcon",
   _("Show the configuration applet in the system tray"), true);
 
+// How often to look for a change of signed-in user, and a dead agent
+static const int AgentCheckInterval = 2000;
+// Don't start the agent again sooner than this after the last start
+static const uint64_t AgentRestartDelay = 10000;
+
+// The user the agent pipe is for: the signed-in user of our session with
+// the service, ourselves otherwise. Empty if nobody is signed in.
+static std::vector<uint8_t> currentUser()
+{
+  std::vector<uint8_t> sid;
+  DWORD session;
+  HANDLE token;
+
+  if (!isServiceProcess()) {
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token))
+      return {};
+  } else {
+    if (!ProcessIdToSessionId(GetCurrentProcessId(), &session) ||
+        !WTSQueryUserToken(session, &token))
+      return {};
+  }
+  sid = tokenUserSid(token);
+  CloseHandle(token);
+  return sid;
+}
+
 
 VNCServerWin32::VNCServerWin32()
   : command(NoCommand),
@@ -74,6 +102,12 @@ VNCServerWin32::VNCServerWin32()
     vncServer(ComputerName().buf, &desktop),
     thread_id(-1), runServer(false), isDesktopStarted(false),
     config(&sockMgr), rfbSock(&sockMgr), trayIcon(nullptr),
+    agentServer(&sockMgr, this),
+    agentTimer(this, &VNCServerWin32::checkAgent),
+    // The agent reads no settings; errors and connections go to its log
+    agentProcess("heraldvnc-server.exe", "-noconsole -agent Log=*:file:30"),
+    agentLaunchedAt(0),
+    reverseEvent(CreateEvent(nullptr, TRUE, FALSE, nullptr)),
     queryConnectDialog(nullptr)
 {
   // Initialise the desktop
@@ -86,12 +120,22 @@ VNCServerWin32::VNCServerWin32()
 
   // Register the queued command event to be handled
   sockMgr.addEvent(commandEvent, this);
+  sockMgr.addEvent(reverseEvent, this);
   if (sessionEvent)
     sockMgr.addEvent(sessionEvent, this);
 }
 
 VNCServerWin32::~VNCServerWin32() {
   delete trayIcon;
+
+  // The agent quits by itself once the pipe is gone
+  agentServer.stop();
+  agentProcess.detach();
+
+  for (std::thread& t : reverseConnects)
+    t.join();
+  for (network::Socket* s : reverseSockets)
+    delete s;
 
   // Stop the SDisplay from updating our state
   desktop.setStatusLocation(nullptr);
@@ -103,9 +147,6 @@ VNCServerWin32::~VNCServerWin32() {
 
 
 void VNCServerWin32::processAddressChange() {
-  if (!trayIcon)
-    return;
-
   // Tool-tip prefix depends on server mode
   const char* prefix = _("HeraldVNC Server (user):");
   if (isServiceProcess())
@@ -120,7 +161,7 @@ void VNCServerWin32::processAddressChange() {
 
   // Build the new tip
   std::list<std::string>::iterator i, next_i;
-  std::string toolTip(prefix);
+  toolTip = prefix;
   for (i=addrs.begin(); i!= addrs.end(); i=next_i) {
     next_i = i; next_i ++;
     toolTip += *i;
@@ -128,9 +169,11 @@ void VNCServerWin32::processAddressChange() {
       toolTip += ",";
   }
   
-  // Pass the new tip to the tray icon
+  // Pass the new tip to the tray icon, wherever it is
   vlog.info(_("Refreshing system tray icon"));
-  trayIcon->setToolTip(toolTip.c_str());
+  if (trayIcon)
+    trayIcon->setToolTip(toolTip.c_str());
+  sendStatus(-1);
 }
 
 void VNCServerWin32::regConfigChanged() {
@@ -153,8 +196,9 @@ int VNCServerWin32::run() {
     runServer = true;
   }
 
-  // - Create the tray icon (if possible)
-  if (showTrayIcon)
+  // - Create the tray icon (if possible). The service's tray is in
+  //   the agent, which runs as the signed-in user.
+  if (showTrayIcon && !isServiceProcess())
 	  trayIcon = new STrayIconThread(*this, IDI_ICON, IDI_CONNECTED,
                                  IDI_ICON_DISABLE, IDI_CONNECTED_DISABLE,
                                  IDI_CONNECTED_BLINK, IDR_TRAY);
@@ -168,6 +212,9 @@ int VNCServerWin32::run() {
 
   // - Set the address-changed handler for the RFB socket
   rfbSock.setAddressChangeNotifier(this);
+
+  // - Open the pipe for the agent and the -connect/-disconnect commands
+  checkAgent(nullptr);
 
   int result = 0;
   try {
@@ -229,6 +276,14 @@ bool VNCServerWin32::addNewClient(const char* client) {
     delete sock;
   }
   return false;
+}
+
+bool VNCServerWin32::optionsDisabled() const {
+  return STrayIconThread::disableOptions;
+}
+
+bool VNCServerWin32::closeDisabled() const {
+  return STrayIconThread::disableClose;
 }
 
 bool VNCServerWin32::getClientsInfo(ListConnInfo* LCInfo) {
@@ -324,10 +379,208 @@ void VNCServerWin32::processEvent(HANDLE event_) {
       command = NoCommand;
       commandSig.notify_one();
     }
+  } else if (event_ == reverseEvent.h) {
+    // Reverse connections that came through the agent pipe
+    std::vector<network::Socket*> socks;
+    {
+      const std::lock_guard<std::mutex> a(reverseLock);
+      socks.swap(reverseSockets);
+    }
+    for (network::Socket* s : socks)
+      sockMgr.addSocket(s, &vncServer);
   } else if ((event_ == sessionEvent.h) ||
              (event_ == desktop.getTerminateEvent())) {
     stop();
   }
+}
+
+void VNCServerWin32::checkAgent(core::Timer* /*t*/)
+{
+  std::vector<uint8_t> user = currentUser();
+
+  // Someone signed in or out: only the new user may use the pipe, and
+  // the old user's agent loses its connection and quits
+  if (!agentServer.isRunning() || (user != agentServer.user())) {
+    // Keeps trying (whoever has the name may let go); AgentServer
+    // reports a failure once
+    agentServer.start(user);
+  }
+
+  if (isServiceProcess() && showTrayIcon && !user.empty() &&
+      agentServer.isRunning())
+    launchAgent();
+
+  agentTimer.start(AgentCheckInterval);
+}
+
+void VNCServerWin32::launchAgent()
+{
+  DWORD session;
+  HANDLE token;
+  uint64_t now;
+
+  // Still running?
+  if (agentProcess.procInfo.hProcess &&
+      (WaitForSingleObject(agentProcess.procInfo.hProcess, 0) ==
+       WAIT_TIMEOUT))
+    return;
+
+  now = GetTickCount64();
+  if (agentLaunchedAt && (now - agentLaunchedAt) < AgentRestartDelay)
+    return;
+  agentLaunchedAt = now;
+
+  if (!ProcessIdToSessionId(GetCurrentProcessId(), &session) ||
+      !WTSQueryUserToken(session, &token)) {
+    vlog.error(_("Unable to start the agent: no signed-in user (%lu)"),
+               GetLastError());
+    return;
+  }
+
+  try {
+    // On the user's own desktop, whatever is showing right now
+    agentProcess.desktop = "WinSta0\\Default";
+    agentProcess.waitForIdle = false;
+    agentProcess.start(token);
+    vlog.info(_("Started the agent for the signed-in user"));
+  } catch (std::exception& e) {
+    vlog.error(_("Unable to start the agent: %s"), e.what());
+  }
+  CloseHandle(token);
+}
+
+void VNCServerWin32::agentConnected(int client)
+{
+  uint32_t policy = 0;
+
+  if (STrayIconThread::disableOptions)
+    policy |= agent::PolicyDisableOptions;
+  if (STrayIconThread::disableClose)
+    policy |= agent::PolicyDisableClose;
+  if (isServiceProcess())
+    policy |= agent::PolicyService;
+
+  agent::MessageWriter hello(agent::MsgHello);
+  hello.u16(agent::ProtocolVersion);
+  hello.u32(policy);
+  agentServer.send(client, hello);
+
+  sendStatus(client);
+  sendClients(client);
+}
+
+void VNCServerWin32::sendStatus(int client)
+{
+  bool acceptNew = true;
+
+  try {
+    acceptNew = !sockMgr.getDisable(&vncServer);
+  } catch (std::exception&) {
+    // Not listening at the moment
+  }
+
+  agent::MessageWriter msg(agent::MsgStatus);
+  msg.u8(isDesktopStarted);
+  msg.u8(acceptNew);
+  msg.str(toolTip);
+  agentServer.send(client, msg);
+}
+
+void VNCServerWin32::sendClients(int client)
+{
+  ListConnInfo info;
+  std::vector<agent::ClientEntry> entries;
+
+  try {
+    getConnInfo(&info);
+  } catch (std::exception& e) {
+    vlog.error("%s", e.what());
+  }
+
+  if (!info.Empty()) {
+    for (info.iBegin(); !info.iEnd(); info.iNext()) {
+      const char* text[2];
+      info.iGetCharInfo(text);
+      entries.push_back({(uint64_t)(uintptr_t)info.iGetConn(), text[0],
+                         (uint8_t)info.iGetStatus()});
+    }
+  }
+
+  agent::MessageWriter msg(agent::MsgClients);
+  agent::writeClients(msg, !info.getDisable(), entries, true);
+  agentServer.send(client, msg);
+}
+
+void VNCServerWin32::agentMessage(int client, agent::MessageReader& msg)
+{
+  switch (msg.type()) {
+  case agent::MsgRefresh:
+    if (!msg.complete())
+      break;
+    sendStatus(client);
+    sendClients(client);
+    return;
+
+  case agent::MsgDisconnectAll:
+    if (!msg.complete())
+      break;
+    vlog.info(_("Disconnecting all clients for the local user"));
+    vncServer.closeClients(_("Disconnected by the local user"));
+    return;
+
+  case agent::MsgSetClients:
+    {
+      bool acceptNew;
+      std::vector<agent::ClientEntry> entries;
+      ListConnInfo info;
+
+      if (!agent::readClients(msg, &acceptNew, &entries, false))
+        break;
+      // The ids are only ever compared with our own sockets
+      info.setDisable(!acceptNew);
+      for (const agent::ClientEntry& e : entries)
+        info.addInfo((void*)(uintptr_t)e.id, "", e.status);
+      try {
+        setConnStatus(&info);
+      } catch (std::exception& e) {
+        vlog.error("%s", e.what());
+      }
+      sendStatus(client);
+      sendClients(client);
+      return;
+    }
+
+  case agent::MsgReverseConnect:
+    {
+      std::string host = msg.str();
+      if (!msg.complete() || host.empty())
+        break;
+      vlog.info(_("Reverse connection to %s for the local user"),
+                host.c_str());
+      reverseConnects.emplace_back([this, host]() {
+        try {
+          std::string hostname;
+          int port;
+          getHostAndPort(host.c_str(), &hostname, &port, 5500);
+          network::Socket* sock = new TcpSocket(hostname.c_str(), port);
+          const std::lock_guard<std::mutex> a(reverseLock);
+          reverseSockets.push_back(sock);
+          SetEvent(reverseEvent);
+        } catch (std::exception& e) {
+          vlog.error(_("Reverse connection to %s failed: %s"), host.c_str(),
+                     e.what());
+        }
+      });
+      return;
+    }
+
+  default:
+    vlog.error(_("Unknown message %u on the agent pipe"),
+               (unsigned)msg.type());
+    break;
+  }
+
+  agentServer.disconnect(client);
 }
 
 void VNCServerWin32::getConnInfo(ListConnInfo * listConn)

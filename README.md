@@ -44,6 +44,13 @@ settings tool is `heraldvnc-config.exe`. Settings live under
 defaults: it doesn't read or change TigerVNC's settings, and it can be installed
 next to TigerVNC (only one can listen on a given port).
 
+With the service, the tray icon and the Control Panel run in a separate process
+as the signed-in user (`heraldvnc-server.exe -agent`, started by the server and
+logging to `%LOCALAPPDATA%\HeraldVNC\HeraldVNC-agent.log`). It talks to the
+server over the pipe `\\.\pipe\HeraldVNC\control\<session>`, which only that
+user's processes in that session can use. `-connect` and `-disconnect` use the
+same pipe, in user mode too.
+
 Logs and crash dumps go to `%ProgramData%\HeraldVNC` for the service (only
 SYSTEM and Administrators can change that folder) and to
 `%LOCALAPPDATA%\HeraldVNC` in user mode. Turn on the log file with the `Log`
