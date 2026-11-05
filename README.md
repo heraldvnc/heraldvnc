@@ -53,6 +53,9 @@ Log only. If the server crashes, a minidump lands in `Dumps\` (the newest five
 are kept) and the service records the exit code in the Application event log
 before it starts the server again.
 
+To build the Windows server, see [`BUILDING-HERALDVNC.md`](BUILDING-HERALDVNC.md),
+which also describes versions, branches and releases.
+
 ## Relationship to TigerVNC
 
 HeraldVNC is an independent fork, developed separately from TigerVNC. It keeps
