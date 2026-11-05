@@ -1,0 +1,95 @@
+/* Copyright 2026 Mike Brady
+ *
+ * This is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; either version 2 of the License, or
+ * (at your option) any later version.
+ *
+ * This software is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this software; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
+ * USA.
+ */
+
+// -=- Notification.cxx
+
+#ifdef HAVE_CONFIG_H
+#include <config.h>
+#endif
+
+#include <winvnc/Notification.h>
+
+using namespace winvnc;
+
+std::string winvnc::displayName(const Session& s)
+{
+  if (s.name.empty())
+    return "Unknown Remote User";
+  return s.name;
+}
+
+static void addList(std::vector<TextRun>& runs,
+                    const std::vector<const Session*>& list)
+{
+  for (size_t i = 0; i < list.size(); i++) {
+    if (i > 0)
+      runs.push_back({", ", false});
+    runs.push_back({displayName(*list[i]), list[i]->name.empty()});
+    runs.push_back({" at " + list[i]->address, false});
+  }
+}
+
+std::vector<TextRun> winvnc::notificationText(
+  const std::vector<Session>& sessions)
+{
+  std::vector<const Session*> controlled, viewed;
+  std::vector<TextRun> runs;
+
+  for (const Session& s : sessions)
+    (s.control ? controlled : viewed).push_back(&s);
+
+  if (!controlled.empty()) {
+    runs.push_back({"This computer is being remotely controlled by: ",
+                    false});
+    addList(runs, controlled);
+  }
+  if (!viewed.empty()) {
+    if (controlled.empty())
+      runs.push_back({"This computer is being remotely viewed by: ", false});
+    else
+      runs.push_back({". Viewed by: ", false});
+    addList(runs, viewed);
+  }
+
+  return runs;
+}
+
+std::string winvnc::plainText(const std::vector<TextRun>& runs)
+{
+  std::string s;
+  for (const TextRun& r : runs)
+    s += r.text;
+  return s;
+}
+
+bool winvnc::hasNewSession(const std::vector<Session>& before,
+                           const std::vector<Session>& after)
+{
+  for (const Session& a : after) {
+    bool known = false;
+    for (const Session& b : before) {
+      if (b.id == a.id) {
+        known = true;
+        break;
+      }
+    }
+    if (!known)
+      return true;
+  }
+  return false;
+}

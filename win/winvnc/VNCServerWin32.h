@@ -36,6 +36,7 @@
 #include <core/Timer.h>
 
 #include "AgentPipe.h"
+#include "Notifier.h"
 #include "QueryConnectDialog.h"
 #include "ManagedListener.h"
 #include "TrayServer.h"
@@ -54,7 +55,8 @@ namespace winvnc {
                          rfb::win32::SocketManager::AddressChangeNotifier,
                          rfb::win32::RegConfig::Callback,
                          rfb::win32::EventHandler,
-                         AgentServer::Handler {
+                         AgentServer::Handler,
+                         Notifier::Handler {
   public:
     VNCServerWin32();
     virtual ~VNCServerWin32();
@@ -95,6 +97,7 @@ namespace winvnc {
     bool optionsDisabled() const override;
     bool closeDisabled() const override;
     bool followInputDesktop() const override { return true; }
+    bool indicatorDisabled() const override;
 
   protected:
     // QueryConnectionHandler interface
@@ -126,6 +129,17 @@ namespace winvnc {
     void sendStatus(int client);
     void sendClients(int client);
     void launchAgent();
+    void sendHello(int client);
+
+    // The connected remote users, for the notifications
+    std::vector<Session> currentSessions();
+    void checkSessions(core::Timer* t);
+    void sendSessions(int client);
+    Notifier::Settings notifierSettings();
+
+    // Notifier::Handler interface (user mode, on the notifier's thread)
+    void disconnectSession(uint64_t id) override;
+    void disconnectAllSessions() override;
 
   protected:
     // Perform a particular internal function in the server thread
@@ -157,6 +171,11 @@ namespace winvnc {
     core::MethodTimer<VNCServerWin32> agentTimer;
     rfb::win32::LaunchProcess agentProcess;
     uint64_t agentLaunchedAt;
+    core::MethodTimer<VNCServerWin32> sessionsTimer;
+    std::vector<Session> sessions;
+    // Without the service the notifications are in this process
+    Notifier* notifier;
+
     // Reverse connections asked for over the pipe connect on their own
     // threads, so that a slow host doesn't hold up the server, and hand
     // the socket back through reverseEvent

@@ -44,13 +44,14 @@ static const DWORD RefreshInterval = 1000;
 static const int ConnectAttempts = 10;
 
 Agent::Agent()
-  : pipe(true), tray(nullptr), policy(0), inUse(false),
+  : pipe(true), tray(nullptr), notifier(nullptr), policy(0), inUse(false),
     outgoingEvent(CreateEvent(nullptr, FALSE, FALSE, nullptr)), quit(false)
 {
 }
 
 Agent::~Agent()
 {
+  delete notifier;
   delete tray;
 }
 
@@ -84,6 +85,7 @@ int Agent::run()
     MessageWriter hello(MsgRefresh);
     pipe.send(hello);
 
+    notifier = new Notifier(this);
     tray = new STrayIconThread(*this, IDI_ICON, IDI_CONNECTED,
                                IDI_ICON_DISABLE, IDI_CONNECTED_DISABLE,
                                IDI_CONNECTED_BLINK, IDR_TRAY);
@@ -125,15 +127,32 @@ void Agent::handle(MessageReader& msg)
   switch (msg.type()) {
   case MsgHello:
     {
+      Notifier::Settings settings;
       uint16_t version = msg.u16();
       uint32_t flags = msg.u32();
-      if (!msg.complete())
+      settings.toastSeconds = msg.u8();
+      settings.banner = msg.u8() != 0;
+      // A newer server may add fields at the end
+      if (!msg.ok())
         break;
       if (version != ProtocolVersion)
         vlog.info(_("The server speaks agent protocol %u, we speak %u"),
                   version, ProtocolVersion);
-      const std::lock_guard<std::mutex> a(lock);
-      policy = flags;
+      settings.indicatorOff = flags & PolicyIndicatorOff;
+      {
+        const std::lock_guard<std::mutex> a(lock);
+        policy = flags;
+      }
+      notifier->setSettings(settings);
+      return;
+    }
+
+  case MsgSessions:
+    {
+      std::vector<Session> sessions;
+      if (!readSessions(msg, &sessions))
+        break;
+      notifier->update(sessions);
       return;
     }
 
@@ -237,6 +256,30 @@ bool Agent::optionsDisabled() const
 {
   const std::lock_guard<std::mutex> a(lock);
   return policy & PolicyDisableOptions;
+}
+
+bool Agent::indicatorDisabled() const
+{
+  const std::lock_guard<std::mutex> a(lock);
+  return policy & PolicyIndicatorOff;
+}
+
+void Agent::disconnectSession(uint64_t id)
+{
+  bool acceptNew;
+  {
+    const std::lock_guard<std::mutex> a(lock);
+    acceptNew = !clients.getDisable();
+  }
+  MessageWriter msg(MsgSetClients);
+  writeClients(msg, acceptNew, {{id, "", ClientDisconnect}}, false);
+  queue(msg);
+}
+
+void Agent::disconnectAllSessions()
+{
+  MessageWriter msg(MsgDisconnectAll);
+  queue(msg);
 }
 
 bool Agent::closeDisabled() const

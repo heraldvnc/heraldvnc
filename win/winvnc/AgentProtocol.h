@@ -35,10 +35,12 @@
 #include <string>
 #include <vector>
 
+#include <winvnc/Notification.h>
+
 namespace winvnc {
   namespace agent {
 
-    const uint16_t ProtocolVersion = 1;
+    const uint16_t ProtocolVersion = 2;
 
     // Longest message, and longest string, either side accepts
     const uint32_t MaxMessage = 64 * 1024;
@@ -48,9 +50,10 @@ namespace winvnc {
 
     enum MessageType : uint16_t {
       // Server to agent
-      MsgHello = 1,           // u16 version, u32 PolicyFlags
+      MsgHello = 1,           // u16 version, u32 PolicyFlags, u8 toast seconds, u8 banner
       MsgStatus = 2,          // u8 inUse, u8 acceptNew, str toolTip
       MsgClients = 3,         // u8 acceptNew, u16 n, n x {u64 id, str address, u8 ClientStatus}
+      MsgSessions = 4,        // u16 n, n x {u64 id, str name, str address, u8 control}
 
       // Agent (or a -connect / -disconnect process) to server
       MsgRefresh = 100,       // (empty) send Status and Clients again
@@ -62,7 +65,9 @@ namespace winvnc {
     enum PolicyFlags : uint32_t {
       PolicyDisableOptions = 1,
       PolicyDisableClose = 2,
-      PolicyService = 4
+      PolicyService = 4,
+      // The organisation turned the toast, banner and blinking off (D20)
+      PolicyIndicatorOff = 8
     };
 
     // The same values as ListConnInfo's status
@@ -157,6 +162,10 @@ namespace winvnc {
     bool readClients(MessageReader& r, bool* acceptNew,
                      std::vector<ClientEntry>* clients,
                      bool withAddresses);
+
+    // The connected remote users, for the notifications
+    void writeSessions(MessageWriter& w, const std::vector<Session>& sessions);
+    bool readSessions(MessageReader& r, std::vector<Session>* sessions);
 
   };
 };

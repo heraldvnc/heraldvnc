@@ -23,6 +23,7 @@
 #endif
 
 #include "VNCServerService.h"
+#include "Policy.h"
 
 #include <core/LogWriter.h>
 #include <core/i18n.h>
@@ -30,6 +31,8 @@
 
 #include <rfb_win32/TsSessions.h>
 #include <rfb_win32/ModuleFileName.h>
+
+#include <logmessages/messages.h>
 
 #include <windows.h>
 #include <wtsapi32.h>
@@ -145,6 +148,23 @@ DWORD VNCServerService::serviceMain(int /*argc*/, char* /*argv*/ [])
     //The program need to end so the service can restart the program in the correct session
     //wait_for_existing_process();
     HANDLE testevent[2] = { stopServiceEvent, sessionEventCad };
+
+    // Whatever the Log setting says, an administrator must be able to see
+    // that remote users won't be announced on this machine (D20)
+    if (indicatorDisabledByPolicy()) {
+      HANDLE eventlog = RegisterEventSource(nullptr, Name);
+      if (eventlog) {
+        const char* strings[] = {"Policy",
+          _("The connection indicator is turned off by policy "
+            "(DisableIndicator under HKLM\\SOFTWARE\\Policies\\HeraldVNC\\Server): "
+            "no notification or banner is shown when someone connects; "
+            "connections are still logged")};
+        ReportEvent(eventlog, EVENTLOG_WARNING_TYPE, 0, VNC4LogMessage,
+                    nullptr, 2, 0, strings, nullptr);
+        DeregisterEventSource(eventlog);
+      }
+    }
+
     setStatus(SERVICE_RUNNING);
     while (status.dwCurrentState == SERVICE_RUNNING)
     {

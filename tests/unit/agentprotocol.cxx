@@ -216,3 +216,30 @@ TEST(AgentProtocol, clientsRejected)
     EXPECT_FALSE(readClients(r, &acceptNew, &out, false));
   }
 }
+
+TEST(AgentProtocol, sessions)
+{
+  std::vector<winvnc::Session> in = {
+    {7, "alice", "192.0.2.1", true},
+    {8, "", "198.51.100.7", false},
+  };
+  MessageWriter w(MsgSessions);
+  writeSessions(w, in);
+
+  MessageBuffer b;
+  MessageReader r;
+  b.feed(w.data().data(), w.data().size());
+  ASSERT_TRUE(b.next(&r));
+
+  std::vector<winvnc::Session> out;
+  ASSERT_TRUE(readSessions(r, &out));
+  EXPECT_EQ(out, in);
+
+  // Truncated: the second session's control byte is missing
+  std::vector<uint8_t> cut(w.data().begin(), w.data().end() - 1);
+  cut[0] -= 1;
+  MessageBuffer b2;
+  b2.feed(cut.data(), cut.size());
+  ASSERT_TRUE(b2.next(&r));
+  EXPECT_FALSE(readSessions(r, &out));
+}

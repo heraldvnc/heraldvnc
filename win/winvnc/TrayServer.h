@@ -49,6 +49,9 @@ namespace winvnc {
     // A SYSTEM tray follows the input desktop (Winlogon, UAC); the
     // agent's stays on the user's desktop
     virtual bool followInputDesktop() const = 0;
+    // The organisation turned the indicator off (D20): the tray shows
+    // that someone is connected, but doesn't blink
+    virtual bool indicatorDisabled() const = 0;
   };
 
 };

@@ -35,13 +35,14 @@
 
 #include "AgentPipe.h"
 #include "ListConnInfo.h"
+#include "Notifier.h"
 #include "TrayServer.h"
 
 namespace winvnc {
 
   class STrayIconThread;
 
-  class Agent : public TrayServer {
+  class Agent : public TrayServer, Notifier::Handler {
   public:
     Agent();
     ~Agent();
@@ -59,6 +60,11 @@ namespace winvnc {
     bool optionsDisabled() const override;
     bool closeDisabled() const override;
     bool followInputDesktop() const override { return false; }
+    bool indicatorDisabled() const override;
+
+    // Notifier::Handler interface, on the notifier's thread
+    void disconnectSession(uint64_t id) override;
+    void disconnectAllSessions() override;
 
   private:
     void queue(agent::MessageWriter& msg);
@@ -66,6 +72,7 @@ namespace winvnc {
 
     AgentClient pipe;
     STrayIconThread* tray;
+    Notifier* notifier;
 
     // What the server last told us, and messages waiting to be sent
     mutable std::mutex lock;

@@ -26,6 +26,7 @@
 #include "resource.h"
 #include "ListConnInfo.h"
 #include "STrayIcon.h"
+#include "Policy.h"
 
 #include <core/LogWriter.h>
 #include <core/i18n.h>
@@ -67,6 +68,16 @@ static BoolParameter queryOnlyIfLoggedOn("QueryOnlyIfLoggedOn",
 static BoolParameter showTrayIcon("ShowTrayIcon",
   _("Show the configuration applet in the system tray"), true);
 
+static BoolParameter showBanner("ShowBanner",
+  _("Show a banner across the top of every monitor while anyone is "
+    "connected"), true);
+static IntParameter notificationSeconds("NotificationSeconds",
+  _("How long the notification shows when someone connects, in seconds"),
+  5, 3, 10);
+
+// How often to look at who is connected, for the notifications
+static const int SessionsCheckInterval = 250;
+
 // How often to look for a change of signed-in user, and a dead agent
 static const int AgentCheckInterval = 2000;
 // Don't start the agent again sooner than this after the last start
@@ -107,6 +118,8 @@ VNCServerWin32::VNCServerWin32()
     // The agent reads no settings; errors and connections go to its log
     agentProcess("heraldvnc-server.exe", "-noconsole -agent Log=*:file:30"),
     agentLaunchedAt(0),
+    sessionsTimer(this, &VNCServerWin32::checkSessions),
+    notifier(nullptr),
     reverseEvent(CreateEvent(nullptr, TRUE, FALSE, nullptr)),
     queryConnectDialog(nullptr)
 {
@@ -127,6 +140,7 @@ VNCServerWin32::VNCServerWin32()
 
 VNCServerWin32::~VNCServerWin32() {
   delete trayIcon;
+  delete notifier;
 
   // The agent quits by itself once the pipe is gone
   agentServer.stop();
@@ -186,6 +200,11 @@ void VNCServerWin32::regConfigChanged() {
 
   // -=- Update the tray icon tooltip text with IP addresses
   processAddressChange();
+
+  // -=- The notification settings may have changed too
+  if (notifier)
+    notifier->setSettings(notifierSettings());
+  sendHello(-1);
 }
 
 
@@ -194,6 +213,12 @@ int VNCServerWin32::run() {
     const std::lock_guard<std::mutex> a(runLock);
     thread_id = GetCurrentThreadId();
     runServer = true;
+  }
+
+  // - Without the service, the notifications are ours to show
+  if (!isServiceProcess()) {
+    notifier = new Notifier(this);
+    notifier->setSettings(notifierSettings());
   }
 
   // - Create the tray icon (if possible). The service's tray is in
@@ -215,6 +240,7 @@ int VNCServerWin32::run() {
 
   // - Open the pipe for the agent and the -connect/-disconnect commands
   checkAgent(nullptr);
+  sessionsTimer.start(SessionsCheckInterval);
 
   int result = 0;
   try {
@@ -284,6 +310,10 @@ bool VNCServerWin32::optionsDisabled() const {
 
 bool VNCServerWin32::closeDisabled() const {
   return STrayIconThread::disableClose;
+}
+
+bool VNCServerWin32::indicatorDisabled() const {
+  return indicatorDisabledByPolicy();
 }
 
 bool VNCServerWin32::getClientsInfo(ListConnInfo* LCInfo) {
@@ -451,6 +481,14 @@ void VNCServerWin32::launchAgent()
 
 void VNCServerWin32::agentConnected(int client)
 {
+  sendHello(client);
+  sendStatus(client);
+  sendClients(client);
+  sendSessions(client);
+}
+
+void VNCServerWin32::sendHello(int client)
+{
   uint32_t policy = 0;
 
   if (STrayIconThread::disableOptions)
@@ -459,14 +497,79 @@ void VNCServerWin32::agentConnected(int client)
     policy |= agent::PolicyDisableClose;
   if (isServiceProcess())
     policy |= agent::PolicyService;
+  if (indicatorDisabledByPolicy())
+    policy |= agent::PolicyIndicatorOff;
 
   agent::MessageWriter hello(agent::MsgHello);
   hello.u16(agent::ProtocolVersion);
   hello.u32(policy);
+  hello.u8(notificationSeconds);
+  hello.u8(showBanner);
   agentServer.send(client, hello);
+}
 
-  sendStatus(client);
-  sendClients(client);
+Notifier::Settings VNCServerWin32::notifierSettings()
+{
+  Notifier::Settings s;
+  s.toastSeconds = notificationSeconds;
+  s.banner = showBanner;
+  s.indicatorOff = indicatorDisabledByPolicy();
+  return s;
+}
+
+std::vector<Session> VNCServerWin32::currentSessions()
+{
+  std::list<network::Socket*> sockets;
+  std::vector<Session> result;
+
+  vncServer.getSockets(&sockets);
+  for (network::Socket* sock : sockets) {
+    rfb::SConnection* conn = vncServer.getConnection(sock);
+    if (!conn || !conn->authenticated())
+      continue;
+    result.push_back({(uint64_t)(uintptr_t)sock, conn->getUserName(),
+                      sock->getPeerAddress(),
+                      conn->accessCheck(rfb::AccessPtrEvents |
+                                        rfb::AccessKeyEvents)});
+  }
+  return result;
+}
+
+void VNCServerWin32::checkSessions(core::Timer* /*t*/)
+{
+  std::vector<Session> now = currentSessions();
+
+  if (now != sessions) {
+    sessions = now;
+    sendSessions(-1);
+    if (notifier)
+      notifier->update(sessions);
+  }
+
+  sessionsTimer.start(SessionsCheckInterval);
+}
+
+void VNCServerWin32::sendSessions(int client)
+{
+  agent::MessageWriter msg(agent::MsgSessions);
+  agent::writeSessions(msg, sessions);
+  agentServer.send(client, msg);
+}
+
+void VNCServerWin32::disconnectSession(uint64_t id)
+{
+  ListConnInfo info, current;
+
+  getClientsInfo(&current);
+  info.setDisable(current.getDisable());
+  info.addInfo((void*)(uintptr_t)id, "", agent::ClientDisconnect);
+  vlog.info(_("Disconnecting a client for the local user"));
+  setClientsStatus(&info);
+}
+
+void VNCServerWin32::disconnectAllSessions()
+{
+  disconnectClients(_("Disconnected by the local user"));
 }
 
 void VNCServerWin32::sendStatus(int client)
@@ -636,7 +739,8 @@ void VNCServerWin32::setConnStatus(ListConnInfo* listConn)
 
     status = listConn->iGetStatus();
     if (status == 3) {
-      conn->close(nullptr);
+      // VNCSConnectionST keeps the reason in a std::string: never null
+      conn->close(_("Disconnected by the local user"));
     } else {
       rfb::AccessRights ar;
 

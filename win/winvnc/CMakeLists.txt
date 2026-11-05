@@ -8,6 +8,9 @@ add_executable(winvnc4 WIN32
   AgentProtocol.cxx
   ControlPanel.cxx
   ManagedListener.cxx
+  Notification.cxx
+  Notifier.cxx
+  Policy.cxx
   QueryConnectDialog.cxx
   STrayIcon.cxx
   VNCServerService.cxx
