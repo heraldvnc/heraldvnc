@@ -53,6 +53,13 @@ Log only. If the server crashes, a minidump lands in `Dumps\` (the newest five
 are kept) and the service records the exit code in the Application event log
 before it starts the server again.
 
+To see where update time goes, set `LatencyStats` to a number of seconds (e.g.
+`-LatencyStats 5`, with a `Log` level of at least 30 for the file). Every that
+many seconds the server logs min/avg/p50/p95/max under the `Latency` log name for
+each stage of an update: waiting for the frame clock, grabbing, comparing, the
+time between updates, and per client the wait for its request, encoding, writing
+to the socket, and the total. It's off (0) by default.
+
 To build the Windows server, see [`BUILDING-HERALDVNC.md`](BUILDING-HERALDVNC.md),
 which also describes versions, branches and releases.
 

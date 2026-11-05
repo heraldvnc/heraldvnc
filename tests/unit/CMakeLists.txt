@@ -35,6 +35,10 @@ add_executable(hostport hostport.cxx)
 target_link_libraries(hostport PRIVATE network GTest::gtest_main)
 gtest_discover_tests(hostport)
 
+add_executable(latencystats latencystats.cxx)
+target_link_libraries(latencystats PRIVATE rfb GTest::gtest_main)
+gtest_discover_tests(latencystats)
+
 add_executable(parameters parameters.cxx)
 target_link_libraries(parameters PRIVATE core GTest::gtest_main)
 gtest_discover_tests(parameters)

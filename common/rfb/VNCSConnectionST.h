@@ -33,6 +33,7 @@
 
 #include <rfb/Congestion.h>
 #include <rfb/EncodeManager.h>
+#include <rfb/LatencyStats.h>
 #include <rfb/SConnection.h>
 
 namespace rfb {
@@ -109,6 +110,9 @@ namespace rfb {
     // Change tracking
 
     void add_changed(const core::Region& region) { updates.add_changed(region); }
+    // noteChange() is called before add_changed()/add_copied() when
+    // latency statistics are on, with the time the change was reported
+    void noteChange(LatencyStats::TimePoint when);
     void add_copied(const core::Region& dest, const core::Point& delta) {
       updates.add_copied(dest, delta);
     }
@@ -163,6 +167,7 @@ namespace rfb {
     void writeFramebufferUpdate();
     void writeNoDataUpdate();
     void writeDataUpdate();
+    void checkLatencySent();
     void writeLosslessRefresh();
 
     void screenLayoutChange(uint16_t reason);
@@ -194,6 +199,11 @@ namespace rfb {
     bool continuousUpdates;
     core::Region cuRegion;
     EncodeManager encodeManager;
+
+    // Latency statistics: the oldest change not yet encoded, and the
+    // update being written to the socket
+    bool latencyPending, latencySending;
+    LatencyStats::TimePoint pendingSince, sendingSince, encodedAt;
 
     std::map<uint32_t, uint32_t> pressedKeys;
 

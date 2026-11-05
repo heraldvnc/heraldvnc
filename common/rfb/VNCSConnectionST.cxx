@@ -68,7 +68,8 @@ VNCSConnectionST::VNCSConnectionST(VNCServerST* server_, network::Socket *s,
     fenceDataLen(0), fenceData(nullptr), congestionTimer(this),
     losslessTimer(this), server(server_),
     updateRenderedCursor(false), removeRenderedCursor(false),
-    continuousUpdates(false), encodeManager(this), idleTimer(this),
+    continuousUpdates(false), encodeManager(this),
+    latencyPending(false), latencySending(false), idleTimer(this),
     pointerEventTime(0), clientHasCursor(false)
 {
 }
@@ -208,6 +209,7 @@ void VNCSConnectionST::processSocketWriteEvent()
   if (state() == RFBSTATE_CLOSING) return;
   try {
     getSock()->outStream().flush();
+    checkLatencySent();
     // Flushing the socket might release an update that was previously
     // delayed because of congestion.
     if (!getSock()->outStream().hasBufferedData())
@@ -940,7 +942,38 @@ void VNCSConnectionST::writeFramebufferUpdate()
 
   getOutStream()->cork(false);
 
+  checkLatencySent();
+
   congestion.updatePosition(getSock()->outStream().length());
+}
+
+void VNCSConnectionST::noteChange(LatencyStats::TimePoint when)
+{
+  if (!latencyPending) {
+    pendingSince = when;
+    latencyPending = true;
+  }
+}
+
+void VNCSConnectionST::checkLatencySent()
+{
+  LatencyStats* stats;
+  LatencyStats::TimePoint now;
+
+  if (!latencySending)
+    return;
+  if (getSock()->outStream().hasBufferedData())
+    return;
+
+  latencySending = false;
+
+  stats = server->getLatencyStats();
+  if (stats == nullptr)
+    return;
+
+  now = LatencyStats::now();
+  stats->add(LatencyStats::Send, encodedAt, now);
+  stats->add(LatencyStats::Total, sendingSince, now);
 }
 
 void VNCSConnectionST::writeNoDataUpdate()
@@ -1055,7 +1088,22 @@ void VNCSConnectionST::writeDataUpdate()
 
   writeRTTPing();
 
+  LatencyStats* stats = server->getLatencyStats();
+  LatencyStats::TimePoint encodeStart;
+  if (stats)
+    encodeStart = LatencyStats::now();
+
   encodeManager.writeUpdate(ui, server->getPixelBuffer(), cursor);
+
+  if (stats && latencyPending) {
+    LatencyStats::TimePoint done = LatencyStats::now();
+    stats->add(LatencyStats::Queue, pendingSince, encodeStart);
+    stats->add(LatencyStats::Encode, encodeStart, done);
+    sendingSince = pendingSince;
+    encodedAt = done;
+    latencySending = true;
+    latencyPending = false;
+  }
 
   writeRTTPing();
 
