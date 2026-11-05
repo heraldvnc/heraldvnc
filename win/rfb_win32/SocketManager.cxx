@@ -273,6 +273,15 @@ void SocketManager::processEvent(HANDLE event) {
         ci.server->processSocketReadEvent(ci.sock);
       }
 
+      // Windows signals FD_CLOSE only once, and the read above has just
+      // used it up to find the end of the stream and start closing. The
+      // graceful close then waits for the peer's end to be read, which
+      // would take until the close grace timer runs out (5 seconds). Read
+      // again now: the peer has already closed, so this finishes the job.
+      if ((network_events.lNetworkEvents & FD_CLOSE) &&
+          !ci.sock->isShutdownRead())
+        ci.server->processSocketReadEvent(ci.sock);
+
       // Re-instate the required socket event
       // If the read event is still valid, the event object gets set here
       eventMask = FD_READ | FD_CLOSE;
