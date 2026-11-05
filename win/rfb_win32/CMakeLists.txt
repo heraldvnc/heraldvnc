@@ -7,6 +7,7 @@ add_library(rfb_win32 STATIC
   Clipboard.cxx
   CrashDump.cxx
   CurrentUser.cxx
+  CursorShape.cxx
   DataDir.cxx
   DeviceContext.cxx
   DeviceFrameBuffer.cxx

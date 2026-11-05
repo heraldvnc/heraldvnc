@@ -66,6 +66,10 @@ if(ENABLE_H264)
 endif()
 
 if(WIN32 AND BUILD_WINVNC)
+  add_executable(cursorshape cursorshape.cxx)
+  target_link_libraries(cursorshape PRIVATE rfb_win32 core GTest::gtest_main)
+  gtest_discover_tests(cursorshape)
+
   add_executable(sdisplay sdisplay.cxx)
   target_link_libraries(sdisplay PRIVATE rfb_win32 rfbserver rfb network rdr core GTest::gtest_main)
   gtest_discover_tests(sdisplay)

@@ -31,6 +31,7 @@
 #include <core/LogWriter.h>
 #include <core/i18n.h>
 
+#include <rfb_win32/CursorShape.h>
 #include <rfb_win32/DeviceFrameBuffer.h>
 #include <rfb_win32/DeviceContext.h>
 #include <rfb_win32/IconInfo.h>
@@ -228,91 +229,12 @@ void DeviceFrameBuffer::setCursor(HCURSOR hCursor, VNCServer* server)
                          maskInfo.bmWidthBytes * maskInfo.bmHeight, mask.data()))
         throw core::win32_error("GetBitmapBits", GetLastError());
 
-      bool doOutline = false;
-      uint8_t* rwbuffer = buffer.data();
-      for (int y = 0; y < height; y++) {
-        for (int x = 0; x < width; x++) {
-          int byte_ = y * maskInfo.bmWidthBytes + x / 8;
-          int bit = 7 - x % 8;
-
-          if (!(andMask[byte_] & (1 << bit))) {
-            // Valid pixel, so make it opaque
-            rwbuffer[3] = 0xff;
-
-            // Black or white?
-            if (xorMask[byte_] & (1 << bit))
-              rwbuffer[0] = rwbuffer[1] = rwbuffer[2] = 0xff;
-            else
-              rwbuffer[0] = rwbuffer[1] = rwbuffer[2] = 0;
-          } else if (xorMask[byte_] & (1 << bit)) {
-            // Replace any XORed pixels with black, because RFB doesn't support
-            // XORing of cursors.  XORing is used for the I-beam cursor, which is most
-            // often used over a white background, but also sometimes over a black
-            // background.  We set the XOR'd pixels to black, then draw a white outline
-            // around the whole cursor.
-
-            rwbuffer[0] = rwbuffer[1] = rwbuffer[2] = 0;
-            rwbuffer[3] = 0xff;
-
-            doOutline = true;
-          } else {
-            // Transparent pixel
-            rwbuffer[0] = rwbuffer[1] = rwbuffer[2] = rwbuffer[3] = 0;
-          }
-
-          rwbuffer += 4;
-        }
-      }
-
-      if (doOutline) {
-        vlog.debug("Drawing cursor outline!");
-
-        // The buffer needs to be slightly larger to make sure there
-        // is room for the outline pixels
-        std::vector<uint8_t> outline((width + 2)*(height + 2)*4);
-        memset(outline.data(), 0, (width + 2)*(height + 2)*4);
-
-        // Pass 1, outline everything
-        uint8_t* in = buffer.data();
-        uint8_t* out = outline.data() + (width+2)*4 + 4;
-        for (int y = 0; y < height; y++) {
-          for (int x = 0; x < width; x++) {
-            // Visible pixel?
-            if (in[3] > 0) {
-              // Outline above...
-              memset(out - (width+2)*4 - 4, 0xff, 4 * 3);
-              // ...besides...
-              memset(out - 4, 0xff, 4 * 3);
-              // ...and above
-              memset(out + (width+2)*4 - 4, 0xff, 4 * 3);
-            }
-            in += 4;
-            out += 4;
-          }
-          // outline is slightly larger
-          out += 2*4;
-        }
-
-        // Pass 2, overwrite with actual cursor
-        in = buffer.data();
-        out = outline.data() + (width+2)*4 + 4;
-        for (int y = 0; y < height; y++) {
-          for (int x = 0; x < width; x++) {
-            if (in[3] > 0)
-              memcpy(out, in, 4);
-            in += 4;
-            out += 4;
-          }
-          out += 2*4;
-        }
-
-        width += 2;
-        height += 2;
-        hotspot.x += 1;
-        hotspot.y += 1;
-
-        buffer = outline;
-      }
+      CursorShape c = cursorFromMasks(width, height, maskInfo.bmWidthBytes,
+                                      andMask, xorMask, hotspot);
+      width = c.width;
+      height = c.height;
+      hotspot = c.hotspot;
+      buffer.swap(c.rgba);
     }
 
     server->setCursor(width, height, hotspot, buffer.data());
