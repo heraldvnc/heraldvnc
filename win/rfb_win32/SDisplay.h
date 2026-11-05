@@ -189,6 +189,9 @@ namespace rfb {
       QueryConnectionHandler* queryConnectionHandler;
 
       unsigned ledState;
+
+      // The priority class to return to once nobody is connected
+      DWORD normalPriority;
     };
 
   }

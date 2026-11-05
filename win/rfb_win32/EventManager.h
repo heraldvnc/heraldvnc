@@ -69,6 +69,10 @@ namespace rfb {
       HANDLE events[MAXIMUM_WAIT_OBJECTS];
       EventHandler* handlers[MAXIMUM_WAIT_OBJECTS-1];
       unsigned int eventCount;
+
+      // Waits for timeouts with better precision than the system timer's
+      // ~15.6 ms; it takes the slot after the last event while waiting
+      HANDLE timer;
     };
 
   };

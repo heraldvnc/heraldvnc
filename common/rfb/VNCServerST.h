@@ -83,6 +83,7 @@ namespace rfb {
     void unblockUpdates() override;
     uint64_t getMsc() override;
     void queueMsc(uint64_t target) override;
+    void setFrameRateLimit(int fps) override;
     void setPixelBuffer(PixelBuffer* pb, const ScreenSet& layout) override;
     void setPixelBuffer(PixelBuffer* pb) override;
     void setScreenLayout(const ScreenSet& layout) override;
@@ -181,6 +182,7 @@ namespace rfb {
     void stopFrameClock();
     void writeUpdate();
     void noteChange();
+    int frameInterval();
 
     bool getComparerState();
 
@@ -219,6 +221,7 @@ namespace rfb {
 
     uint64_t msc, queuedMsc;
     core::Timer frameTimer;
+    int frameRateLimit;
 
     LatencyStats latency;
     core::Timer latencyTimer;

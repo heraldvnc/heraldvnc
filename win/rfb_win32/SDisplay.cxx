@@ -78,6 +78,33 @@ BoolParameter rfb::win32::SDisplay::disableEffects("DisableEffects",
 // SDisplay
 //
 
+// The fastest refresh rate of the monitors, or 0 if unknown
+static BOOL CALLBACK addRefreshRate(HMONITOR mon, HDC, LPRECT, LPARAM data)
+{
+  MONITORINFOEX mi;
+  DEVMODE dm;
+  int* fastest = (int*)data;
+
+  mi.cbSize = sizeof(mi);
+  if (!GetMonitorInfo(mon, &mi))
+    return TRUE;
+  memset(&dm, 0, sizeof(dm));
+  dm.dmSize = sizeof(dm);
+  // 0 and 1 mean "the hardware's default"
+  if (EnumDisplaySettings(mi.szDevice, ENUM_CURRENT_SETTINGS, &dm) &&
+      (dm.dmDisplayFrequency > 1) && ((int)dm.dmDisplayFrequency > *fastest))
+    *fastest = dm.dmDisplayFrequency;
+  return TRUE;
+}
+
+static int fastestRefreshRate()
+{
+  int fastest = 0;
+  EnumDisplayMonitors(nullptr, nullptr, addRefreshRate, (LPARAM)&fastest);
+  return fastest;
+}
+
+
 // -=- Constructor/Destructor
 
 SDisplay::SDisplay()
@@ -85,7 +112,8 @@ SDisplay::SDisplay()
     core(nullptr), ptr(nullptr), kbd(nullptr), clipboard(nullptr),
     inputs(nullptr), monitor(nullptr), pixelBufferFailed(false),
     cleanDesktop(nullptr), cursor(nullptr),
-    statusLocation(nullptr), queryConnectionHandler(nullptr), ledState(0)
+    statusLocation(nullptr), queryConnectionHandler(nullptr), ledState(0),
+    normalPriority(0)
 {
   updateEvent.h = CreateEvent(nullptr, TRUE, FALSE, nullptr);
   terminateEvent.h = CreateEvent(nullptr, TRUE, FALSE, nullptr);
@@ -126,6 +154,15 @@ void SDisplay::start()
   // Start the SDisplay core
   startCore();
 
+  // While someone is connected, get the CPU before background work, and
+  // don't let the display turn off (this thread's state, undone in stop()).
+  // stop() returns to the priority we were started with (below normal
+  // from the Task Scheduler, normal from the service).
+  normalPriority = GetPriorityClass(GetCurrentProcess());
+  if (!SetPriorityClass(GetCurrentProcess(), ABOVE_NORMAL_PRIORITY_CLASS))
+    vlog.debug("SetPriorityClass failed: %lu", GetLastError());
+  SetThreadExecutionState(ES_CONTINUOUS | ES_DISPLAY_REQUIRED);
+
   vlog.debug("Started");
 
   if (statusLocation) *statusLocation = true;
@@ -156,6 +193,13 @@ void SDisplay::stop()
   if (server)
     server->setPixelBuffer(nullptr);
   stopCore();
+
+  // Back to normal now that nobody is connected
+  if (normalPriority) {
+    SetPriorityClass(GetCurrentProcess(), normalPriority);
+    normalPriority = 0;
+  }
+  SetThreadExecutionState(ES_CONTINUOUS);
 
   // The server no longer refers to the pixel buffer, so it can go
   delete pb; pb = nullptr;
@@ -204,6 +248,10 @@ void SDisplay::startCore() {
 
   // Create the framebuffer object
   recreatePixelBuffer(true);
+
+  // Updates faster than the display refreshes only cost CPU
+  if (server)
+    server->setFrameRateLimit(fastestRefreshRate());
 
   // Create the SDisplayCore
   updateMethod_ = updateMethod;
@@ -396,6 +444,9 @@ SDisplay::notifyDisplayEvent(WMMonitor::Notifier::DisplayEventType evt) {
     case WMMonitor::Notifier::DisplaySizeChanged:
       vlog.debug("Desktop size changed");
       recreatePixelBuffer();
+      // The refresh rate may have changed with the mode
+      if (server)
+        server->setFrameRateLimit(fastestRefreshRate());
       break;
     case WMMonitor::Notifier::DisplayPixelFormatChanged:
       vlog.debug("Desktop format changed");

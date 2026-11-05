@@ -84,6 +84,11 @@ namespace rfb {
     virtual uint64_t getMsc() = 0;
     virtual void queueMsc(uint64_t target) = 0;
 
+    // setFrameRateLimit() caps how often updates are sent, below the
+    // FrameRate setting, e.g. at the display's refresh rate. 0 removes
+    // the cap.
+    virtual void setFrameRateLimit(int fps) = 0;
+
     // setPixelBuffer() tells the server to use the given pixel buffer (and
     // optionally a modified screen layout).  If this differs in size from
     // the previous pixel buffer, this may result in protocol messages being
