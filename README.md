@@ -53,6 +53,10 @@ Log only. If the server crashes, a minidump lands in `Dumps\` (the newest five
 are kept) and the service records the exit code in the Application event log
 before it starts the server again.
 
+The Windows server captures the screen with DXGI Desktop Duplication
+(`UpdateMethod 3`, the default), which reports changes as Windows draws them. If
+duplication isn't available it falls back to polling with GDI (`UpdateMethod 0`).
+
 To see where update time goes, set `LatencyStats` to a number of seconds (e.g.
 `-LatencyStats 5`, with a `Log` level of at least 30 for the file). Every that
 many seconds the server logs min/avg/p50/p95/max under the `Latency` log name for
