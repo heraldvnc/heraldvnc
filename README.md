@@ -56,6 +56,10 @@ before it starts the server again.
 The Windows server captures the screen with DXGI Desktop Duplication
 (`UpdateMethod 3`, the default), which reports changes as Windows draws them. If
 duplication isn't available it falls back to polling with GDI (`UpdateMethod 0`).
+With a hardware cursor, DXGI also reports the cursor's position and shape, so a
+pointer moving over a still screen reaches viewers at once. With a software
+cursor, which many virtual machines use, Windows draws the cursor into the
+captured image instead; viewers then see it there as well as their own.
 Updates are sent at most as often as the fastest monitor refreshes, and never more
 often than `FrameRate`. While someone is connected, the server runs at above-normal
 priority and keeps the display from turning off; both go back to normal when the
