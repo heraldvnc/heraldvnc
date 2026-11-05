@@ -259,6 +259,7 @@ void AgentServer::listen(Instance* in)
   memset(&in->ov, 0, sizeof(in->ov));
   in->ov.hEvent = in->event;
   ResetEvent(in->event);
+  in->pending = false;
 
   if (ConnectNamedPipe(in->pipe, &in->ov)) {
     SetEvent(in->event);
@@ -266,6 +267,7 @@ void AgentServer::listen(Instance* in)
   }
   switch (GetLastError()) {
   case ERROR_IO_PENDING:
+    in->pending = true;
     break;
   case ERROR_PIPE_CONNECTED:
     // Connected between creating and listening: no I/O, so no signal
@@ -281,19 +283,32 @@ void AgentServer::read(Instance* in)
 {
   memset(&in->ov, 0, sizeof(in->ov));
   in->ov.hEvent = in->event;
-  // Completes through the event, whether at once or later
+  // Completes through the event, whether at once or later. One that
+  // fails at once (the client has just gone) never started, and must
+  // not be waited for.
+  in->pending = true;
   if (!ReadFile(in->pipe, in->readBuf, sizeof(in->readBuf), nullptr,
-                &in->ov) && (GetLastError() != ERROR_IO_PENDING))
+                &in->ov) && (GetLastError() != ERROR_IO_PENDING)) {
+    in->pending = false;
     drop(in);
+  }
 }
 
-void AgentServer::closeInstance(Instance* in)
+void AgentServer::cancel(Instance* in)
 {
   DWORD n;
 
   // Make sure nothing still writes into the OVERLAPPED
-  CancelIoEx(in->pipe, nullptr);
-  GetOverlappedResult(in->pipe, &in->ov, &n, TRUE);
+  if (in->pending) {
+    CancelIoEx(in->pipe, &in->ov);
+    GetOverlappedResult(in->pipe, &in->ov, &n, TRUE);
+    in->pending = false;
+  }
+}
+
+void AgentServer::closeInstance(Instance* in)
+{
+  cancel(in);
   em->removeEvent(in->event);
   DisconnectNamedPipe(in->pipe);
   CloseHandle(in->pipe);
@@ -302,14 +317,11 @@ void AgentServer::closeInstance(Instance* in)
 
 void AgentServer::drop(Instance* in)
 {
-  DWORD n;
-
   if (in->verified)
     vlog.debug("Agent pipe client %d gone",
                (int)(std::find(instances.begin(), instances.end(), in) -
                      instances.begin()));
-  CancelIoEx(in->pipe, nullptr);
-  GetOverlappedResult(in->pipe, &in->ov, &n, TRUE);
+  cancel(in);
   DisconnectNamedPipe(in->pipe);
   listen(in);
 }
@@ -396,11 +408,12 @@ void AgentServer::processEvent(HANDLE event)
 
   if (!in->connected) {
     // ERROR_PIPE_CONNECTED had no I/O to complete
-    if (!GetOverlappedResult(in->pipe, &in->ov, &n, FALSE) &&
-        (GetLastError() != ERROR_PIPE_CONNECTED) &&
-        (GetLastError() != ERROR_INVALID_PARAMETER)) {
-      drop(in);
-      return;
+    if (in->pending) {
+      in->pending = false;
+      if (!GetOverlappedResult(in->pipe, &in->ov, &n, FALSE)) {
+        drop(in);
+        return;
+      }
     }
     in->connected = true;
     read(in);
@@ -408,6 +421,11 @@ void AgentServer::processEvent(HANDLE event)
     return;
   }
 
+  if (!in->pending) {
+    ResetEvent(event);
+    return;
+  }
+  in->pending = false;
   if (!GetOverlappedResult(in->pipe, &in->ov, &n, FALSE)) {
     drop(in);
     return;
