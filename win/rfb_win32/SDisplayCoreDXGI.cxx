@@ -32,6 +32,7 @@
 #include <core/LogWriter.h>
 
 #include <rfb/PixelFormat.h>
+#include <rfb/VNCServer.h>
 #include <rfb_win32/SDisplayCoreDXGI.h>
 #include <rfb_win32/Service.h>
 
@@ -54,7 +55,10 @@ template<class T> static void release(T*& p)
 
 SDisplayCoreDXGI::SDisplayCoreDXGI(SDisplay* d, UpdateTracker* ut)
   : display(d), updateTracker(ut), backStride(0), reopen(false),
-    signalled(false), thread(nullptr)
+    pointerReported(false), pointerVisible(false), pointerTime(0),
+    pointerOwner(0),
+    pointerMoved(false), pointerShapeChanged(false), signalled(false),
+    sentVisible(false), thread(nullptr)
 {
   DeviceFrameBuffer* pb;
 
@@ -104,6 +108,9 @@ void SDisplayCoreDXGI::flushUpdates()
   DeviceFrameBuffer* pb;
   std::vector<Rect> rects;
 
+  // Whatever comes in from now on needs a new wake-up
+  signalled = false;
+
   if (changed.is_empty())
     return;
 
@@ -133,7 +140,28 @@ void SDisplayCoreDXGI::flushUpdates()
 
   updateTracker->add_changed(changed);
   changed.clear();
-  signalled = false;
+}
+
+void SDisplayCoreDXGI::flushCursor(VNCServer* server)
+{
+  std::lock_guard<std::mutex> lock(mutex);
+
+  if (pointerShapeChanged || (pointerVisible != sentVisible)) {
+    if (!pointerVisible)
+      server->setCursor(0, 0, {}, nullptr);
+    else if (!pointerShape.empty())
+      server->setCursor(pointerShape.width, pointerShape.height,
+                        pointerShape.hotspot, pointerShape.rgba.data());
+    sentVisible = pointerVisible;
+    pointerShapeChanged = false;
+  }
+
+  if (pointerMoved) {
+    // From screen to desktop coordinates
+    server->setCursorPos(pointerPos.translate(screenRect.tl.negate()),
+                         false);
+    pointerMoved = false;
+  }
 }
 
 bool SDisplayCoreDXGI::openOutputs()
@@ -258,9 +286,61 @@ void SDisplayCoreDXGI::copyRect(const uint8_t* src, int srcStride,
   changed.assign_union(Region(s));
 }
 
-// Returns false if the output was lost (desktop switch, mode change)
-bool SDisplayCoreDXGI::captureFrame(Output& o, unsigned timeoutMs)
+void SDisplayCoreDXGI::readPointerShape(Output& o, unsigned size)
 {
+  DXGI_OUTDUPL_POINTER_SHAPE_INFO info;
+  CursorShape shape;
+  UINT needed;
+  HRESULT hr;
+
+  shapeBuffer.resize(size);
+  hr = o.dup->GetFramePointerShape(size, shapeBuffer.data(), &needed, &info);
+  if (FAILED(hr)) {
+    vlog.error("GetFramePointerShape failed: 0x%08lx", hr);
+    return;
+  }
+
+  Point hotspot(info.HotSpot.x, info.HotSpot.y);
+  switch (info.Type) {
+  case DXGI_OUTDUPL_POINTER_SHAPE_TYPE_MONOCHROME:
+    // The AND mask, then the XOR mask
+    if (info.Height < 2 || (size_t)info.Pitch * info.Height > needed)
+      return;
+    shape = cursorFromMasks(info.Width, info.Height / 2, info.Pitch,
+                            shapeBuffer.data(),
+                            shapeBuffer.data() +
+                              (size_t)info.Pitch * (info.Height / 2),
+                            hotspot);
+    break;
+  case DXGI_OUTDUPL_POINTER_SHAPE_TYPE_COLOR:
+  case DXGI_OUTDUPL_POINTER_SHAPE_TYPE_MASKED_COLOR:
+    if (((size_t)info.Pitch * info.Height > needed) ||
+        (info.Pitch < info.Width * 4))
+      return;
+    if (info.Type == DXGI_OUTDUPL_POINTER_SHAPE_TYPE_COLOR)
+      shape = cursorFromColour(info.Width, info.Height, info.Pitch,
+                               shapeBuffer.data(), hotspot);
+    else
+      shape = cursorFromMaskedColour(info.Width, info.Height, info.Pitch,
+                                     shapeBuffer.data(), hotspot);
+    break;
+  default:
+    vlog.error("Unknown DXGI pointer shape type %u", info.Type);
+    return;
+  }
+
+  vlog.debug("Pointer shape %dx%d, type %u", shape.width, shape.height,
+             info.Type);
+
+  std::lock_guard<std::mutex> lock(mutex);
+  pointerShape = std::move(shape);
+  pointerShapeChanged = true;
+}
+
+// Returns false if the output was lost (desktop switch, mode change)
+bool SDisplayCoreDXGI::captureFrame(size_t index, unsigned timeoutMs)
+{
+  Output& o = outputs[index];
   DXGI_OUTDUPL_FRAME_INFO fi;
   IDXGIResource* res = nullptr;
   std::vector<Rect> rects;
@@ -274,7 +354,44 @@ bool SDisplayCoreDXGI::captureFrame(Output& o, unsigned timeoutMs)
     return false;
   }
 
-  // Only the pointer changed: nothing for us
+  // Every output reports the pointer, but only the one it is on says
+  // that it's visible. Ignore the others, and a stale report from a
+  // second output while the pointer moves between them.
+  if (fi.LastMouseUpdateTime.QuadPart) {
+    std::lock_guard<std::mutex> lock(mutex);
+    bool visible = fi.PointerPosition.Visible;
+    bool update = true;
+
+    if (!pointerReported) {
+      vlog.info("Taking the cursor from DXGI");
+      pointerReported = true;
+    }
+
+    if (!visible && (pointerOwner != index))
+      update = false;
+    if (visible && pointerVisible && (pointerOwner != index) &&
+        (pointerTime > fi.LastMouseUpdateTime.QuadPart))
+      update = false;
+
+    if (update) {
+      Point pos(o.rect.tl.x + fi.PointerPosition.Position.x,
+                o.rect.tl.y + fi.PointerPosition.Position.y);
+      if (visible != pointerVisible)
+        vlog.debug("Pointer %s on output %d", visible ? "shown" : "hidden",
+                   (int)index);
+      if ((pos != pointerPos) || (visible != pointerVisible))
+        pointerMoved = true;
+      pointerPos = pos;
+      pointerVisible = visible;
+      pointerTime = fi.LastMouseUpdateTime.QuadPart;
+      pointerOwner = index;
+    }
+  }
+
+  if (fi.PointerShapeBufferSize)
+    readPointerShape(o, fi.PointerShapeBufferSize);
+
+  // Only the pointer changed: no pixels
   if (!fi.LastPresentTime.QuadPart && !o.fresh) {
     release(res);
     o.dup->ReleaseFrame();
@@ -395,8 +512,8 @@ void SDisplayCoreDXGI::threadMain()
 
     // With several outputs, take turns with short waits
     lost = false;
-    for (Output& o : outputs) {
-      if (!captureFrame(o, outputs.size() == 1 ? 100 : 10)) {
+    for (size_t i = 0; i < outputs.size(); i++) {
+      if (!captureFrame(i, outputs.size() == 1 ? 100 : 10)) {
         lost = true;
         break;
       }
@@ -404,10 +521,12 @@ void SDisplayCoreDXGI::threadMain()
 
     {
       std::lock_guard<std::mutex> lock(mutex);
-      gotChanges = !changed.is_empty() && !signalled;
+      bool pending = !changed.is_empty() || pointerMoved ||
+                     pointerShapeChanged;
+      gotChanges = pending && !signalled;
       // In case SDisplay skipped a flush (e.g. while restarting), don't
       // keep changes waiting forever
-      if (!changed.is_empty() && signalled &&
+      if (pending && signalled &&
           (GetTickCount64() - signalledAt) > 50)
         gotChanges = true;
       if (gotChanges) {

@@ -27,12 +27,14 @@
 #ifndef __RFB_SDISPLAY_CORE_DXGI_H__
 #define __RFB_SDISPLAY_CORE_DXGI_H__
 
+#include <atomic>
 #include <mutex>
 #include <thread>
 #include <vector>
 
 #include <core/Region.h>
 
+#include <rfb_win32/CursorShape.h>
 #include <rfb_win32/Handle.h>
 #include <rfb_win32/SDisplay.h>
 
@@ -54,6 +56,10 @@ namespace rfb {
       void setScreenRect(const core::Rect& screenRect_) override;
       void flushUpdates() override;
       bool providesPixels() const override { return true; }
+      // Only once DXGI reports the pointer: with a software cursor (as in
+      // many VMs) it reports nothing and draws the cursor into the image
+      bool providesCursor() const override { return pointerReported; }
+      void flushCursor(VNCServer* server) override;
       const char* methodName() const override { return "DXGI"; }
 
     private:
@@ -70,7 +76,8 @@ namespace rfb {
 
       bool openOutputs();
       void closeOutputs();
-      bool captureFrame(Output& o, unsigned timeoutMs);
+      bool captureFrame(size_t index, unsigned timeoutMs);
+      void readPointerShape(Output& o, unsigned size);
       void copyRect(const uint8_t* src, int srcStride, const Output& o,
                     const core::Rect& r);
       void threadMain();
@@ -88,10 +95,25 @@ namespace rfb {
       int backStride;
       core::Region changed;        // screen coordinates
       bool reopen;
+      // The pointer as DXGI reports it, and what changed since the last
+      // flushCursor()
+      std::atomic<bool> pointerReported;
+      bool pointerVisible;
+      core::Point pointerPos;      // screen coordinates
+      int64_t pointerTime;         // of the last position report
+      size_t pointerOwner;         // the output that made it
+      CursorShape pointerShape;
+      bool pointerMoved, pointerShapeChanged;
       // The update event is set once per batch of changes, not for every
       // frame: SDisplay's event comes before the sockets' in the event
       // loop, so setting it all the time would starve them
       bool signalled;
+
+      // Worker only
+      std::vector<uint8_t> shapeBuffer;
+
+      // SDisplay's thread only: whether the server shows a cursor
+      bool sentVisible;
 
       Handle stopEvent;
       std::thread* thread;

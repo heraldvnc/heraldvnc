@@ -55,6 +55,11 @@ namespace rfb {
       // True if the core writes the pixels into the pixel buffer itself,
       // so that grabbing with GDI is not needed
       virtual bool providesPixels() const { return false; }
+      // True if the core tracks the cursor itself, so that SDisplay gets
+      // it from flushCursor() rather than asking the window manager
+      virtual bool providesCursor() const { return false; }
+      // Passes the cursor's changes since the last call to the server
+      virtual void flushCursor(VNCServer* /*server*/) {}
       virtual const char* methodName() const = 0;
     };
 
@@ -136,6 +141,7 @@ namespace rfb {
       virtual DeviceFrameBuffer* createPixelBuffer(DeviceContext& dc);
       bool flushChangeTracker();  // true if flushed, false if empty
       bool checkLedState();
+      void flushWMCursor();
 
       VNCServer* server;
 
