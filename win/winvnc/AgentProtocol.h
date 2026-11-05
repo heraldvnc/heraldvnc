@@ -35,6 +35,7 @@
 #include <string>
 #include <vector>
 
+#include <winvnc/AccessController.h>
 #include <winvnc/Notification.h>
 
 namespace winvnc {
@@ -54,12 +55,19 @@ namespace winvnc {
       MsgStatus = 2,          // u8 inUse, u8 acceptNew, str toolTip
       MsgClients = 3,         // u8 acceptNew, u16 n, n x {u64 id, str address, u8 ClientStatus}
       MsgSessions = 4,        // u16 n, n x {u64 id, str name, str address, u8 control}
+      MsgPrompts = 5,         // u16 defaultMinutes, u16 n, n x {u64 id, str name, str address,
+                              //   u8 PromptFlags, u16 secondsLeft, u16 connections}
+      MsgAccess = 6,          // u8 admin mode, u8 session mode, u8 allowRaise,
+                              //   u16 n, n x {u64 id, str name, str address} waiting for control
 
       // Agent (or a -connect / -disconnect process) to server
       MsgRefresh = 100,       // (empty) send Status and Clients again
       MsgDisconnectAll = 101, // (empty)
       MsgSetClients = 102,    // u8 acceptNew, u16 n, n x {u64 id, u8 ClientStatus}
-      MsgReverseConnect = 103 // str host[::port]
+      MsgReverseConnect = 103,// str host[::port]
+      MsgAnswer = 104,        // u64 prompt, u8 approve, u16 minutes (0: default)
+      MsgRaiseMode = 105,     // u8 mode: stricter than the admin's, for this session
+      MsgGiveControl = 106    // u64 id of a user waiting for control
     };
 
     enum PolicyFlags : uint32_t {
@@ -68,6 +76,12 @@ namespace winvnc {
       PolicyService = 4,
       // The organisation turned the toast, banner and blinking off (D20)
       PolicyIndicatorOff = 8
+    };
+
+    enum PromptFlags : uint8_t {
+      PromptRequire = 1,
+      PromptExpiring = 2,
+      PromptPaused = 4
     };
 
     // The same values as ListConnInfo's status
@@ -162,6 +176,22 @@ namespace winvnc {
     bool readClients(MessageReader& r, bool* acceptNew,
                      std::vector<ClientEntry>* clients,
                      bool withAddresses);
+
+    // The questions for the local user
+    void writePrompts(MessageWriter& w, int defaultMinutes,
+                      const std::vector<access::Prompt>& prompts);
+    bool readPrompts(MessageReader& r, int* defaultMinutes,
+                     std::vector<access::Prompt>* prompts);
+
+    // The access mode and who waits for control, for the tray
+    struct AccessState {
+      access::Mode admin = access::Mode::AllowUnlessRefused;
+      access::Mode session = access::Mode::AllowUnlessRefused;
+      bool allowRaise = false;
+      std::vector<std::pair<uint64_t, access::Identity>> waiting;
+    };
+    void writeAccess(MessageWriter& w, const AccessState& state);
+    bool readAccess(MessageReader& r, AccessState* state);
 
     // The connected remote users, for the notifications
     void writeSessions(MessageWriter& w, const std::vector<Session>& sessions);

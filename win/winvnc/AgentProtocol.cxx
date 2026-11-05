@@ -236,3 +236,91 @@ bool winvnc::agent::readSessions(MessageReader& r,
 
   return r.complete();
 }
+
+void winvnc::agent::writePrompts(MessageWriter& w, int defaultMinutes,
+                                 const std::vector<access::Prompt>& prompts)
+{
+  size_t n = prompts.size() < MaxClients ? prompts.size() : MaxClients;
+
+  w.u16(defaultMinutes);
+  w.u16(n);
+  for (size_t i = 0; i < n; i++) {
+    const access::Prompt& p = prompts[i];
+    w.u64(p.id);
+    w.str(p.who.user);
+    w.str(p.who.address);
+    w.u8((p.require ? PromptRequire : 0) | (p.expiring ? PromptExpiring : 0) |
+         (p.paused ? PromptPaused : 0));
+    w.u16(p.secondsLeft < 0 ? 0 : (p.secondsLeft > 65535 ? 65535 :
+                                   p.secondsLeft));
+    w.u16(p.connections);
+  }
+}
+
+bool winvnc::agent::readPrompts(MessageReader& r, int* defaultMinutes,
+                                std::vector<access::Prompt>* prompts)
+{
+  *defaultMinutes = r.u16();
+  uint16_t n = r.u16();
+  if (!r.ok() || (n > MaxClients))
+    return false;
+
+  prompts->clear();
+  for (uint16_t i = 0; i < n; i++) {
+    access::Prompt p;
+    p.id = r.u64();
+    p.who.user = r.str();
+    p.who.address = r.str();
+    uint8_t flags = r.u8();
+    p.require = flags & PromptRequire;
+    p.expiring = flags & PromptExpiring;
+    p.paused = flags & PromptPaused;
+    p.secondsLeft = r.u16();
+    p.connections = r.u16();
+    if (!r.ok())
+      return false;
+    prompts->push_back(p);
+  }
+
+  return r.complete();
+}
+
+void winvnc::agent::writeAccess(MessageWriter& w, const AccessState& state)
+{
+  size_t n = state.waiting.size() < MaxClients ? state.waiting.size() :
+             MaxClients;
+
+  w.u8((uint8_t)state.admin);
+  w.u8((uint8_t)state.session);
+  w.u8(state.allowRaise);
+  w.u16(n);
+  for (size_t i = 0; i < n; i++) {
+    w.u64(state.waiting[i].first);
+    w.str(state.waiting[i].second.user);
+    w.str(state.waiting[i].second.address);
+  }
+}
+
+bool winvnc::agent::readAccess(MessageReader& r, AccessState* state)
+{
+  uint8_t admin = r.u8(), session = r.u8();
+  state->allowRaise = r.u8() != 0;
+  uint16_t n = r.u16();
+  if (!r.ok() || (admin > (uint8_t)access::Mode::RequireReject) ||
+      (session > (uint8_t)access::Mode::RequireReject) || (n > MaxClients))
+    return false;
+  state->admin = (access::Mode)admin;
+  state->session = (access::Mode)session;
+
+  state->waiting.clear();
+  for (uint16_t i = 0; i < n; i++) {
+    uint64_t id = r.u64();
+    access::Identity who;
+    who.user = r.str();
+    who.address = r.str();
+    if (!r.ok())
+      return false;
+    state->waiting.push_back({id, who});
+  }
+  return r.complete();
+}

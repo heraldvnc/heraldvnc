@@ -18,6 +18,7 @@
 #define IDD_ABOUT                       113
 #define IDI_CONNECTED                   115
 #define IDD_DESKTOP                     116
+#define IDD_ACCESS                      130
 #define IDC_EDIT1                       1000
 #define IDC_PORT                        1000
 #define IDC_PASSWORD1                   1000
@@ -77,6 +78,17 @@
 #define IDC_LOAD_CERT                   1087
 #define IDC_LOAD_CERTKEY                1088
 #define IDC_RAW_KEYBOARD                1089
+#define IDC_ACCESS_MODE                 1090
+#define IDC_ALLOW_SECONDS               1091
+#define IDC_PROMPT_SECONDS              1092
+#define IDC_APPROVAL_MINUTES            1093
+#define IDC_COOLDOWN_SECONDS            1094
+#define IDC_REQUIRE_NAMED               1095
+#define IDC_REMOTE_SECURE               1096
+#define IDC_ALLOW_RAISE                 1097
+#define IDC_SHOW_BANNER                 1098
+#define IDC_NOTIFY_SECONDS              1099
+#define IDC_POLICY_NOTE                 1100
 #define ID_OPTIONS                      40001
 #define ID_CLOSE                        40002
 #define ID_ABOUT                        40003

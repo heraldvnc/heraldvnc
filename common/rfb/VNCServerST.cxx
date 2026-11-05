@@ -193,6 +193,9 @@ void VNCServerST::removeSocket(network::Socket* sock) {
 
       std::string peer((*ci)->getPeerEndpoint());
 
+      if ((*ci)->authenticated())
+        desktop->connectionClosed(*ci);
+
       // - Delete the per-Socket resources
       delete *ci;
 
@@ -771,7 +774,8 @@ void VNCServerST::queryConnection(VNCSConnectionST* client)
 
   // - Are we configured to do queries?
   if (!rfb::Server::queryConnect &&
-      !client->getSock()->requiresQuery()) {
+      !client->getSock()->requiresQuery() &&
+      !desktop->decidesAccess()) {
     approveConnection(client, true, nullptr);
     return;
   }

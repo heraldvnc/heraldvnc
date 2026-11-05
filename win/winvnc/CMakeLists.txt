@@ -3,6 +3,7 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
 endif()
 
 add_executable(winvnc4 WIN32
+  AccessController.cxx
   Agent.cxx
   AgentPipe.cxx
   AgentProtocol.cxx
@@ -10,8 +11,9 @@ add_executable(winvnc4 WIN32
   ManagedListener.cxx
   Notification.cxx
   Notifier.cxx
+  UiHelpers.cxx
   Policy.cxx
-  QueryConnectDialog.cxx
+  PromptWindow.cxx
   STrayIcon.cxx
   VNCServerService.cxx
   VNCServerWin32.cxx

@@ -1,0 +1,664 @@
+/* Copyright 2026 Mike Brady
+ *
+ * This is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; either version 2 of the License, or
+ * (at your option) any later version.
+ *
+ * This software is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this software; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
+ * USA.
+ */
+
+// -=- AccessController.cxx
+
+#ifdef HAVE_CONFIG_H
+#include <config.h>
+#endif
+
+#include <algorithm>
+
+#include <winvnc/AccessController.h>
+
+using namespace winvnc::access;
+
+static const char* modeNames[] = {
+  "Unattended", "NotifyOnly", "AllowUnlessRefused", "RequireViewOnly",
+  "RequireReject"
+};
+
+const char* winvnc::access::modeName(Mode mode)
+{
+  return modeNames[(int)mode];
+}
+
+bool winvnc::access::parseMode(const std::string& name, Mode* mode)
+{
+  for (int i = 0; i < 5; i++) {
+    if (name == modeNames[i]) {
+      *mode = (Mode)i;
+      return true;
+    }
+  }
+  return false;
+}
+
+static int clamp(int v, int lo, int hi)
+{
+  return v < lo ? lo : (v > hi ? hi : v);
+}
+
+Controller::Controller()
+  : raised(Mode::Unattended), haveRaised(false), local(Local::Active),
+    nextPromptId(1)
+{
+}
+
+void Controller::setConfig(const Config& config_)
+{
+  config = config_;
+  config.allowSeconds = clamp(config.allowSeconds, 3, 60);
+  config.promptSeconds = clamp(config.promptSeconds, 10, 120);
+  config.approvalMinutes = clamp(config.approvalMinutes, 1,
+                                 MaxApprovalMinutes);
+  config.cooldownSeconds = clamp(config.cooldownSeconds, 3, 600);
+}
+
+bool Controller::raiseMode(Mode mode)
+{
+  // Never below what the administrator set
+  if (mode < config.mode)
+    return false;
+  raised = mode;
+  haveRaised = true;
+  audit(std::string("The local user set the access mode to ") +
+        modeName(mode) + " for this session");
+  return true;
+}
+
+void Controller::clearRaisedMode()
+{
+  haveRaised = false;
+}
+
+Mode Controller::effectiveMode() const
+{
+  if (haveRaised && raised > config.mode)
+    return raised;
+  return config.mode;
+}
+
+void Controller::newSession()
+{
+  approvals.clear();
+  grace.clear();
+  cooldowns.clear();
+  haveRaised = false;
+}
+
+std::string Controller::userKey(const Identity& who)
+{
+  // Users without a name are never grouped (HV-APP-12)
+  if (who.user.empty())
+    return "";
+  return who.user + "\n" + who.address;
+}
+
+std::string Controller::cooldownKey(const Identity& who)
+{
+  if (who.user.empty())
+    return "address\n" + who.address;
+  return "user\n" + who.user + "\n" + who.address;
+}
+
+std::string Controller::describe(const Identity& who) const
+{
+  return (who.user.empty() ? std::string("Unknown Remote User") : who.user) +
+         " at " + who.address;
+}
+
+std::string Controller::describe(uint64_t id) const
+{
+  auto c = conns.find(id);
+  if (c == conns.end())
+    return "an unknown connection";
+  return describe(c->second.who);
+}
+
+void Controller::audit(const std::string& text)
+{
+  auditLog.push_back(text);
+}
+
+std::vector<std::string> Controller::takeAudit()
+{
+  std::vector<std::string> out;
+  out.swap(auditLog);
+  return out;
+}
+
+bool Controller::promptVisible() const
+{
+  // The lock and logon screens show the server's own prompt; a UAC
+  // prompt covers everything
+  return local != Local::SecureDesktop;
+}
+
+uint64_t Controller::newPrompt(uint64_t conn, const Identity& who,
+                               bool require, bool expiring, uint64_t now)
+{
+  uint64_t id = nextPromptId++;
+  PromptState& p = promptStates[id];
+  int seconds = require ? config.promptSeconds : config.allowSeconds;
+
+  p.who = who;
+  p.key = userKey(who);
+  p.require = require;
+  p.expiring = expiring;
+  p.conns.push_back(conn);
+  if (expiring) {
+    // Until the approval ends, whatever the desktop shows
+    p.deadline = conns[conn].approvedUntil;
+    p.paused = false;
+    p.remaining = 0;
+  } else if (promptVisible()) {
+    p.deadline = now + seconds * 1000;
+    p.paused = false;
+    p.remaining = 0;
+  } else {
+    p.deadline = 0;
+    p.paused = true;
+    p.remaining = seconds * 1000;
+  }
+  conns[conn].prompt = id;
+  return id;
+}
+
+void Controller::endPrompt(uint64_t prompt)
+{
+  auto p = promptStates.find(prompt);
+  if (p == promptStates.end())
+    return;
+  for (uint64_t id : p->second.conns) {
+    auto c = conns.find(id);
+    if ((c != conns.end()) && (c->second.prompt == prompt))
+      c->second.prompt = 0;
+  }
+  promptStates.erase(p);
+}
+
+void Controller::grant(uint64_t id, int periodMinutes, uint64_t now,
+                       std::vector<Action>* actions)
+{
+  auto it = conns.find(id);
+  if (it == conns.end())
+    return;
+  Conn& c = it->second;
+
+  if (effectiveMode() >= Mode::RequireViewOnly) {
+    int minutes = periodMinutes > 0 ?
+                  clamp(periodMinutes, 1, MaxApprovalMinutes) :
+                  config.approvalMinutes;
+    c.approvedUntil = now + (uint64_t)minutes * 60000;
+    std::string key = userKey(c.who);
+    if (!key.empty())
+      approvals[key] = c.approvedUntil;
+  }
+
+  if (c.state == State::Held)
+    actions->push_back({Action::Accept, id, ""});
+  else if (c.state == State::ViewOnly)
+    actions->push_back({Action::GrantControl, id, ""});
+  c.state = State::Control;
+  c.waiting = false;
+}
+
+void Controller::refuse(uint64_t id, const std::string& reason, uint64_t now,
+                        std::vector<Action>* actions)
+{
+  auto it = conns.find(id);
+  if (it == conns.end())
+    return;
+  Conn& c = it->second;
+
+  actions->push_back({c.state == State::Held ? Action::Reject :
+                      Action::Disconnect, id, reason});
+  c.state = State::Gone;
+
+  // Users without a name may share an address (all of Guacamole without
+  // the extension), so theirs is short (HV-APP-6)
+  int seconds = config.cooldownSeconds;
+  if (c.who.user.empty())
+    seconds = std::min(seconds, UnnamedCooldownCapSeconds);
+  cooldowns[cooldownKey(c.who)] = now + (uint64_t)seconds * 1000;
+}
+
+void Controller::notApproved(uint64_t id, const std::string& reason,
+                             std::vector<Action>* actions)
+{
+  auto it = conns.find(id);
+  if (it == conns.end())
+    return;
+  Conn& c = it->second;
+
+  c.approvedUntil = 0;
+  std::string key = userKey(c.who);
+  if (!key.empty())
+    approvals.erase(key);
+
+  if (effectiveMode() == Mode::RequireReject) {
+    actions->push_back({c.state == State::Held ? Action::Reject :
+                        Action::Disconnect, id, reason});
+    c.state = State::Gone;
+    return;
+  }
+
+  if (c.state == State::Control)
+    actions->push_back({Action::MakeViewOnly, id, reason});
+  c.state = State::ViewOnly;
+  c.waiting = true;
+}
+
+std::vector<Action> Controller::connected(uint64_t id, const Identity& who,
+                                          uint64_t now)
+{
+  std::vector<Action> actions;
+  Mode mode = effectiveMode();
+  std::string key = userKey(who);
+  Conn& c = conns[id];
+
+  c.who = who;
+  c.state = State::Gone;
+
+  if (config.requireUserName && who.user.empty()) {
+    audit("Refused " + describe(who) + ": no user name");
+    actions.push_back({Action::Reject, id,
+                       "This computer only accepts connections with a "
+                       "user name"});
+    return actions;
+  }
+
+  // Attempts during a cool-down don't extend it
+  auto cd = cooldowns.find(cooldownKey(who));
+  if ((cd != cooldowns.end()) && (cd->second > now)) {
+    int left = (cd->second - now + 999) / 1000;
+    audit("Refused " + describe(who) + " during the cool-down (" +
+          std::to_string(left) + " s left)");
+    actions.push_back({Action::Reject, id,
+                       "The local user refused the connection; try again in " +
+                       std::to_string(left) + " seconds"});
+    return actions;
+  }
+
+  if (mode <= Mode::NotifyOnly) {
+    audit(describe(who) + " connected with control (" + modeName(mode) + ")");
+    c.state = State::Control;
+    actions.push_back({Action::Accept, id, ""});
+    return actions;
+  }
+
+  // Back within a minute: keep what they had (R8)
+  auto g = grace.find(key);
+  if (!key.empty() && (g != grace.end()) && (g->second > now)) {
+    audit(describe(who) + " reconnected within the grace period");
+    c.state = State::Control;
+    auto a = approvals.find(key);
+    if ((a != approvals.end()) && (a->second > now))
+      c.approvedUntil = a->second;
+    actions.push_back({Action::Accept, id, ""});
+    return actions;
+  }
+
+  // Require: this user's approval is still running (HV-APP-4)
+  auto a = approvals.find(key);
+  if ((mode >= Mode::RequireViewOnly) && !key.empty() &&
+      (a != approvals.end()) && (a->second > now)) {
+    audit(describe(who) + " connected with control (approval running)");
+    c.state = State::Control;
+    c.approvedUntil = a->second;
+    actions.push_back({Action::Accept, id, ""});
+    return actions;
+  }
+
+  // Nobody to ask (HV-APP-14): Require doesn't prompt
+  bool nobody = (local == Local::Locked) || (local == Local::NobodySignedIn);
+  if (nobody && (mode >= Mode::RequireViewOnly)) {
+    if (mode == Mode::RequireReject) {
+      audit("Refused " + describe(who) + ": nobody to approve it");
+      actions.push_back({Action::Reject, id,
+                         "Nobody is at this computer to approve the "
+                         "connection"});
+      return actions;
+    }
+    audit(describe(who) + " connected view-only: nobody to approve it");
+    c.state = State::ViewOnly;
+    c.waiting = true;
+    actions.push_back({Action::AcceptViewOnly, id, ""});
+    return actions;
+  }
+
+  bool require = mode >= Mode::RequireViewOnly;
+
+  // The same user already waiting: one answer covers both
+  if (!key.empty()) {
+    for (auto& p : promptStates) {
+      if ((p.second.key == key) && !p.second.expiring) {
+        p.second.conns.push_back(id);
+        c.prompt = p.first;
+        audit(describe(who) + " connected again while waiting for an "
+              "answer");
+        if (mode == Mode::RequireReject) {
+          c.state = State::Held;
+        } else {
+          c.state = State::ViewOnly;
+          actions.push_back({Action::AcceptViewOnly, id, ""});
+        }
+        return actions;
+      }
+    }
+  }
+
+  int pending = 0;
+  for (const auto& p : promptStates) {
+    if (!p.second.expiring)
+      pending++;
+  }
+  if (pending >= MaxPending) {
+    audit("Refused " + describe(who) + ": too many requests waiting");
+    actions.push_back({Action::Reject, id,
+                       "Too many connection requests are waiting; try again "
+                       "later"});
+    return actions;
+  }
+
+  newPrompt(id, who, require, false, now);
+  if (mode == Mode::RequireReject) {
+    audit(describe(who) + " is waiting for approval");
+    c.state = State::Held;
+  } else {
+    audit(describe(who) + " connected view-only, waiting for " +
+          (require ? "approval" : "the timer or an answer"));
+    c.state = State::ViewOnly;
+    actions.push_back({Action::AcceptViewOnly, id, ""});
+  }
+  return actions;
+}
+
+void Controller::disconnected(uint64_t id, uint64_t now)
+{
+  auto it = conns.find(id);
+  if (it == conns.end())
+    return;
+  Conn& c = it->second;
+
+  std::string key = userKey(c.who);
+  if ((c.state == State::Control) && !key.empty())
+    grace[key] = now + (uint64_t)ReconnectGraceSeconds * 1000;
+
+  if (c.prompt) {
+    auto p = promptStates.find(c.prompt);
+    if (p != promptStates.end()) {
+      auto& v = p->second.conns;
+      v.erase(std::remove(v.begin(), v.end(), id), v.end());
+      if (v.empty())
+        promptStates.erase(p);
+    }
+  }
+
+  conns.erase(it);
+}
+
+std::vector<Action> Controller::answer(uint64_t promptId, bool approve,
+                                       int periodMinutes, uint64_t now)
+{
+  std::vector<Action> actions;
+  auto p = promptStates.find(promptId);
+  if (p == promptStates.end())
+    return actions;
+
+  std::vector<uint64_t> ids = p->second.conns;
+  bool expiring = p->second.expiring;
+  Identity who = p->second.who;
+  endPrompt(promptId);
+
+  if (approve) {
+    int minutes = periodMinutes > 0 ? periodMinutes : config.approvalMinutes;
+    audit("The local user approved " + describe(who) +
+          (effectiveMode() >= Mode::RequireViewOnly ?
+           " for " + std::to_string(minutes) + " minutes" : ""));
+    for (uint64_t id : ids)
+      grant(id, periodMinutes, now, &actions);
+  } else if (expiring) {
+    audit("The local user didn't renew the approval of " + describe(who));
+    for (uint64_t id : ids)
+      notApproved(id, "The local user ended the approval", &actions);
+  } else {
+    audit("The local user refused " + describe(who));
+    for (uint64_t id : ids)
+      refuse(id, "The local user refused the connection", now, &actions);
+  }
+  return actions;
+}
+
+std::vector<Action> Controller::approveWaiting(uint64_t id, int periodMinutes,
+                                               uint64_t now)
+{
+  std::vector<Action> actions;
+  auto it = conns.find(id);
+  if ((it == conns.end()) || !it->second.waiting)
+    return actions;
+  audit("The local user gave control to " + describe(id));
+  grant(id, periodMinutes, now, &actions);
+  return actions;
+}
+
+void Controller::pausePrompts(uint64_t now)
+{
+  for (auto& p : promptStates) {
+    if (p.second.paused || p.second.expiring)
+      continue;
+    p.second.remaining = p.second.deadline > now ?
+                         (int64_t)(p.second.deadline - now) : 0;
+    p.second.paused = true;
+  }
+}
+
+void Controller::resumePrompts(uint64_t now)
+{
+  for (auto& p : promptStates) {
+    if (!p.second.paused)
+      continue;
+    p.second.deadline = now + p.second.remaining;
+    p.second.paused = false;
+  }
+}
+
+std::vector<Action> Controller::setLocal(Local newLocal, uint64_t now)
+{
+  std::vector<Action> actions;
+  Local old = local;
+  local = newLocal;
+
+  if (newLocal == old)
+    return actions;
+
+  // A countdown nobody can see doesn't count (R4)
+  if (newLocal == Local::SecureDesktop)
+    pausePrompts(now);
+  else if (old == Local::SecureDesktop)
+    resumePrompts(now);
+
+  bool nobodyNow = (newLocal == Local::Locked) ||
+                   (newLocal == Local::NobodySignedIn);
+  bool nobodyBefore = (old == Local::Locked) ||
+                      (old == Local::NobodySignedIn);
+
+  // Require prompts can't be answered on the lock screen (HV-APP-14)
+  if (nobodyNow) {
+    std::vector<uint64_t> ended;
+    for (auto& p : promptStates) {
+      if (p.second.require && !p.second.expiring)
+        ended.push_back(p.first);
+    }
+    for (uint64_t pid : ended) {
+      std::vector<uint64_t> ids = promptStates[pid].conns;
+      audit("Nobody is at the computer to approve " +
+            describe(promptStates[pid].who));
+      endPrompt(pid);
+      for (uint64_t id : ids)
+        notApproved(id, "Nobody is at this computer to approve the "
+                    "connection", &actions);
+    }
+  }
+
+  // Someone is back: ask about whoever is waiting for control
+  if (!nobodyNow && nobodyBefore &&
+      (effectiveMode() >= Mode::RequireViewOnly)) {
+    for (auto& c : conns) {
+      if (c.second.waiting && (c.second.state == State::ViewOnly) &&
+          !c.second.prompt) {
+        std::string key = userKey(c.second.who);
+        bool joined = false;
+        for (auto& p : promptStates) {
+          if (!key.empty() && (p.second.key == key) && !p.second.expiring) {
+            p.second.conns.push_back(c.first);
+            c.second.prompt = p.first;
+            joined = true;
+            break;
+          }
+        }
+        if (!joined)
+          newPrompt(c.first, c.second.who, true, false, now);
+      }
+    }
+  }
+
+  return actions;
+}
+
+std::vector<Action> Controller::tick(uint64_t now)
+{
+  std::vector<Action> actions;
+
+  // Prompts whose time is up
+  std::vector<uint64_t> due;
+  for (const auto& p : promptStates) {
+    if (!p.second.paused && (p.second.deadline <= now))
+      due.push_back(p.first);
+  }
+  for (uint64_t pid : due) {
+    PromptState p = promptStates[pid];
+    endPrompt(pid);
+    if (!p.require) {
+      audit(describe(p.who) + " got control: the timer ran out");
+      for (uint64_t id : p.conns)
+        grant(id, 0, now, &actions);
+    } else if (p.expiring) {
+      audit("The approval of " + describe(p.who) + " expired");
+      for (uint64_t id : p.conns)
+        notApproved(id, "The approval has expired", &actions);
+    } else {
+      audit(describe(p.who) + " wasn't approved in time");
+      for (uint64_t id : p.conns)
+        notApproved(id, "The local user didn't approve the connection in "
+                    "time", &actions);
+    }
+  }
+
+  // Approvals that end soon get asked about again, and ones that have
+  // ended take control away
+  for (auto& c : conns) {
+    Conn& conn = c.second;
+    if ((conn.state != State::Control) || !conn.approvedUntil)
+      continue;
+    if (conn.approvedUntil <= now) {
+      audit("The approval of " + describe(conn.who) + " expired");
+      notApproved(c.first, "The approval has expired", &actions);
+    } else if (!conn.prompt &&
+               (conn.approvedUntil - now <=
+                (uint64_t)ExpiryWarningSeconds * 1000)) {
+      std::string key = userKey(conn.who);
+      bool joined = false;
+      for (auto& p : promptStates) {
+        if (!key.empty() && (p.second.key == key) && p.second.expiring) {
+          p.second.conns.push_back(c.first);
+          conn.prompt = p.first;
+          joined = true;
+          break;
+        }
+      }
+      if (!joined) {
+        audit("Asking whether " + describe(conn.who) + " may keep control");
+        newPrompt(c.first, conn.who, true, true, now);
+      }
+    }
+  }
+
+  // Forget what has run out
+  for (auto it = cooldowns.begin(); it != cooldowns.end();)
+    it = (it->second <= now) ? cooldowns.erase(it) : std::next(it);
+  for (auto it = grace.begin(); it != grace.end();)
+    it = (it->second <= now) ? grace.erase(it) : std::next(it);
+  for (auto it = approvals.begin(); it != approvals.end();)
+    it = (it->second <= now) ? approvals.erase(it) : std::next(it);
+
+  // Connections we've ended are gone as far as we're concerned
+  for (auto it = conns.begin(); it != conns.end();)
+    it = (it->second.state == State::Gone) ? conns.erase(it) : std::next(it);
+
+  return actions;
+}
+
+uint64_t Controller::nextDeadline() const
+{
+  uint64_t next = 0;
+  auto consider = [&next](uint64_t t) {
+    if (t && (!next || t < next))
+      next = t;
+  };
+
+  for (const auto& p : promptStates) {
+    if (!p.second.paused)
+      consider(p.second.deadline);
+  }
+  for (const auto& c : conns) {
+    if ((c.second.state == State::Control) && c.second.approvedUntil) {
+      uint64_t warn = c.second.approvedUntil >
+                      (uint64_t)ExpiryWarningSeconds * 1000 ?
+                      c.second.approvedUntil - ExpiryWarningSeconds * 1000 : 1;
+      consider(c.second.prompt ? c.second.approvedUntil : warn);
+    }
+  }
+  return next;
+}
+
+std::vector<Prompt> Controller::prompts(uint64_t now) const
+{
+  std::vector<Prompt> out;
+  for (const auto& p : promptStates) {
+    int64_t ms = p.second.paused ? p.second.remaining :
+                 (p.second.deadline > now ?
+                  (int64_t)(p.second.deadline - now) : 0);
+    out.push_back({p.first, p.second.who, (int)p.second.conns.size(),
+                   p.second.require, p.second.expiring,
+                   (int)((ms + 999) / 1000), p.second.paused});
+  }
+  return out;
+}
+
+std::vector<std::pair<uint64_t, Identity>> Controller::waiting() const
+{
+  std::vector<std::pair<uint64_t, Identity>> out;
+  for (const auto& c : conns) {
+    if (c.second.waiting && (c.second.state == State::ViewOnly) &&
+        !c.second.prompt)
+      out.push_back({c.first, c.second.who});
+  }
+  return out;
+}

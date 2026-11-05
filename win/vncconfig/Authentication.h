@@ -39,9 +39,6 @@
 #include <rfb/SSecurityTLS.h>
 #endif
 
-static core::BoolParameter queryOnlyIfLoggedOn("QueryOnlyIfLoggedOn",
-  _("Only prompt for a local user to accept incoming connections if there is a user logged on"), false);
-
 namespace rfb {
 
   namespace win32 {
@@ -56,8 +53,6 @@ namespace rfb {
       void initDialog() override {
         SecurityPage::initDialog();
 
-        setItemChecked(IDC_QUERY_CONNECT, rfb::Server::queryConnect);
-        setItemChecked(IDC_QUERY_LOGGED_ON, queryOnlyIfLoggedOn);
         onCommand(IDC_AUTH_NONE, 0);
       }
 
@@ -95,8 +90,6 @@ namespace rfb {
           filter += '\0';
           showFileChooser(regKey, _("X.509 key"),
                           filter.c_str(), handle);
-        } else if (id == IDC_QUERY_LOGGED_ON) {
-          enableItem(IDC_QUERY_LOGGED_ON, enableQueryOnlyIfLoggedOn());
         }
 
         return true;
@@ -124,16 +117,11 @@ namespace rfb {
 #endif
 
         regKey.setString("SecurityTypes", security->ToString());
-        regKey.setBool("QueryConnect", isItemChecked(IDC_QUERY_CONNECT));
-        regKey.setBool("QueryOnlyIfLoggedOn", isItemChecked(IDC_QUERY_LOGGED_ON));
 
         return true;
       }
       void setWarnPasswdInsecure(bool warn) {
         registryInsecure = warn;
-      }
-      bool enableQueryOnlyIfLoggedOn() {
-        return isItemChecked(IDC_QUERY_CONNECT);
       }
 
 

@@ -27,6 +27,8 @@
 #include <core/i18n.h>
 #include <core/string.h>
 
+#include <string.h>
+
 #include <rfb_win32/Service.h>
 #include <rfb_win32/MsgWindow.h>
 #include <rfb_win32/ModuleFileName.h>
@@ -254,6 +256,21 @@ rfb::win32::changeDesktop() {
   return selectInputDesktop();
 }
 
+bool
+rfb::win32::inputDesktopIsDefault() {
+  HDESK input = OpenInputDesktop(0, FALSE, DESKTOP_READOBJECTS);
+  if (!input)
+    return false;
+
+  char name[256];
+  DWORD size;
+  bool isDefault = GetUserObjectInformation(input, UOI_NAME, name,
+                                            sizeof(name), &size) &&
+                   (strcasecmp(name, "Default") == 0);
+  CloseDesktop(input);
+  return isDefault;
+}
+
 
 // -=- Ctrl-Alt-Del emulation
 
@@ -296,6 +313,17 @@ protected:
 };
 
 static Logger_EventLog* logger = nullptr;
+
+void rfb::win32::reportEvent(const char* srcname, WORD type,
+                             const char* name, const char* message) {
+  HANDLE eventlog = RegisterEventSource(nullptr, srcname);
+  if (!eventlog)
+    return;
+  const char* strings[] = {name, message};
+  ReportEvent(eventlog, type, 0, VNC4LogMessage, nullptr, 2, 0, strings,
+              nullptr);
+  DeregisterEventSource(eventlog);
+}
 
 bool rfb::win32::initEventLogLogger(const char* srcname) {
   if (logger)

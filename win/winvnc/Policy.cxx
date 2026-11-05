@@ -29,18 +29,45 @@
 
 static const char* PolicyKey = "SOFTWARE\\Policies\\HeraldVNC\\Server";
 
-bool winvnc::indicatorDisabledByPolicy()
+bool winvnc::policyDword(const char* name, unsigned long* value)
 {
-  DWORD value = 0, size = sizeof(value), type;
+  DWORD v = 0, size = sizeof(v), type;
   HKEY key;
+  bool found;
 
   if (RegOpenKeyExA(HKEY_LOCAL_MACHINE, PolicyKey, 0,
                     KEY_READ | KEY_WOW64_64KEY, &key) != ERROR_SUCCESS)
     return false;
-  if ((RegQueryValueExA(key, "DisableIndicator", nullptr, &type,
-                        (BYTE*)&value, &size) != ERROR_SUCCESS) ||
-      (type != REG_DWORD))
-    value = 0;
+  found = (RegQueryValueExA(key, name, nullptr, &type, (BYTE*)&v,
+                            &size) == ERROR_SUCCESS) && (type == REG_DWORD);
   RegCloseKey(key);
-  return value != 0;
+  if (found)
+    *value = v;
+  return found;
+}
+
+bool winvnc::policyString(const char* name, std::string* value)
+{
+  char buf[256];
+  DWORD size = sizeof(buf) - 1, type;
+  HKEY key;
+  bool found;
+
+  if (RegOpenKeyExA(HKEY_LOCAL_MACHINE, PolicyKey, 0,
+                    KEY_READ | KEY_WOW64_64KEY, &key) != ERROR_SUCCESS)
+    return false;
+  found = (RegQueryValueExA(key, name, nullptr, &type, (BYTE*)buf,
+                            &size) == ERROR_SUCCESS) && (type == REG_SZ);
+  RegCloseKey(key);
+  if (found) {
+    buf[size < sizeof(buf) ? size : sizeof(buf) - 1] = '\0';
+    *value = buf;
+  }
+  return found;
+}
+
+bool winvnc::indicatorDisabledByPolicy()
+{
+  unsigned long value = 0;
+  return policyDword("DisableIndicator", &value) && value != 0;
 }

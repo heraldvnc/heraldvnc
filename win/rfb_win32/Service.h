@@ -88,11 +88,21 @@ namespace rfb {
 
     bool changeDesktop();
 
+    // True if the input desktop is a signed-in user's own ("Default"),
+    // false for the secure desktop (UAC, lock and logon screens) or if
+    // we may not look
+    bool inputDesktopIsDefault();
+
     // -=- Routines used by the SInput Keyboard class to emulate Ctrl-Alt-Del
     bool emulateCtrlAltDel();
 
     // -=- Routines to initialise the Event Log target Logger
     bool initEventLogLogger(const char* srcname);
+
+    // Writes straight to the Application event log as srcname, whatever
+    // the Log setting says (type: EVENTLOG_WARNING_TYPE etc.)
+    void reportEvent(const char* srcname, WORD type, const char* name,
+                     const char* message);
 
     // -=- Routines to register/unregister the service
     //     These routines also take care of registering the required

@@ -243,3 +243,62 @@ TEST(AgentProtocol, sessions)
   ASSERT_TRUE(b2.next(&r));
   EXPECT_FALSE(readSessions(r, &out));
 }
+
+TEST(AgentProtocol, prompts)
+{
+  std::vector<winvnc::access::Prompt> in = {
+    {3, {"alice", "192.0.2.1"}, 2, true, false, 25, false},
+    {4, {"", "198.51.100.7"}, 1, false, false, 7, true},
+  };
+  MessageWriter w(MsgPrompts);
+  writePrompts(w, 60, in);
+
+  MessageBuffer b;
+  MessageReader r;
+  b.feed(w.data().data(), w.data().size());
+  ASSERT_TRUE(b.next(&r));
+
+  int minutes;
+  std::vector<winvnc::access::Prompt> out;
+  ASSERT_TRUE(readPrompts(r, &minutes, &out));
+  EXPECT_EQ(minutes, 60);
+  ASSERT_EQ(out.size(), 2u);
+  EXPECT_EQ(out[0].id, 3u);
+  EXPECT_EQ(out[0].who.user, "alice");
+  EXPECT_EQ(out[0].connections, 2);
+  EXPECT_TRUE(out[0].require);
+  EXPECT_EQ(out[1].secondsLeft, 7);
+  EXPECT_TRUE(out[1].paused);
+  EXPECT_FALSE(out[1].require);
+}
+
+TEST(AgentProtocol, access)
+{
+  AccessState in;
+  in.admin = winvnc::access::Mode::AllowUnlessRefused;
+  in.session = winvnc::access::Mode::RequireReject;
+  in.allowRaise = true;
+  in.waiting.push_back({9, {"alice", "192.0.2.1"}});
+  MessageWriter w(MsgAccess);
+  writeAccess(w, in);
+
+  MessageBuffer b;
+  MessageReader r;
+  b.feed(w.data().data(), w.data().size());
+  ASSERT_TRUE(b.next(&r));
+  AccessState out;
+  ASSERT_TRUE(readAccess(r, &out));
+  EXPECT_EQ(out.admin, in.admin);
+  EXPECT_EQ(out.session, in.session);
+  EXPECT_TRUE(out.allowRaise);
+  ASSERT_EQ(out.waiting.size(), 1u);
+  EXPECT_EQ(out.waiting[0].first, 9u);
+  EXPECT_EQ(out.waiting[0].second.user, "alice");
+
+  // A mode that doesn't exist
+  std::vector<uint8_t> f = frame(2 + 5, MsgAccess, {9, 2, 1, 0, 0});
+  MessageBuffer b2;
+  b2.feed(f.data(), f.size());
+  ASSERT_TRUE(b2.next(&r));
+  EXPECT_FALSE(readAccess(r, &out));
+}

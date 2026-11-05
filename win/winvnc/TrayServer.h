@@ -25,6 +25,8 @@
 #ifndef __WINVNC_TRAY_SERVER_H__
 #define __WINVNC_TRAY_SERVER_H__
 
+#include <winvnc/AgentProtocol.h>
+
 namespace winvnc {
 
   struct ListConnInfo;
@@ -52,6 +54,12 @@ namespace winvnc {
     // The organisation turned the indicator off (D20): the tray shows
     // that someone is connected, but doesn't blink
     virtual bool indicatorDisabled() const = 0;
+
+    // The access mode for the tray's menu: the session's mode, a stricter
+    // one if allowed (HV-APP-9), and users waiting for control (R10)
+    virtual agent::AccessState accessState() const = 0;
+    virtual void raiseMode(access::Mode mode) = 0;
+    virtual void giveControl(uint64_t id) = 0;
   };
 
 };

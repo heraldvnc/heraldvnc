@@ -78,6 +78,14 @@ namespace rfb {
     // or reject the client.
     virtual void queryConnection(rfb::SConnection* conn) = 0;
 
+    // decidesAccess() is true if the desktop wants queryConnection() for
+    // every connection, whatever the QueryConnect setting says
+    virtual bool decidesAccess() const { return false; }
+
+    // connectionClosed() is called when a connection that has been
+    // through queryConnection() is gone, just before it's deleted
+    virtual void connectionClosed(rfb::SConnection* /*conn*/) {}
+
     // terminate() is called by the server when it wishes to terminate
     // itself, e.g. because it was configured to terminate when no one is
     // using it.

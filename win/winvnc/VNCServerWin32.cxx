@@ -27,6 +27,7 @@
 #include "ListConnInfo.h"
 #include "STrayIcon.h"
 #include "Policy.h"
+#include "VNCServerService.h"
 
 #include <core/LogWriter.h>
 #include <core/i18n.h>
@@ -62,9 +63,35 @@ static StringParameter hosts("Hosts",
 static BoolParameter localHost("LocalHost",
   _("Only allow connections from localhost"),
   false);
-static BoolParameter queryOnlyIfLoggedOn("QueryOnlyIfLoggedOn",
-  _("Only prompt for a local user to accept incoming connections if there is a user logged on"),
-  false);
+
+// The access mode (D21, D36). Each can also be set by policy, under
+// HKLM\SOFTWARE\Policies\HeraldVNC\Server, which wins.
+static StringParameter accessModeParam("AccessMode",
+  _("Who decides whether a remote user gets control: Unattended, "
+    "NotifyOnly, AllowUnlessRefused, RequireViewOnly or RequireReject"),
+  "AllowUnlessRefused");
+static IntParameter allowSecondsParam("AllowSeconds",
+  _("Allow Unless Refused: seconds until a remote user gets control"),
+  10, 3, 60);
+static IntParameter promptSecondsParam("PromptSeconds",
+  _("Require Authorization: seconds the local user has to answer"),
+  30, 10, 120);
+static IntParameter approvalMinutesParam("ApprovalMinutes",
+  _("Require Authorization: how long an approval lasts by default, in "
+    "minutes"), 60, 1, 1440);
+static IntParameter cooldownSecondsParam("CooldownSeconds",
+  _("Seconds after a refusal before the same remote user may try again"),
+  10, 3, 600);
+static BoolParameter requireUserNameParam("RequireNamedUsers",
+  _("Only accept logins that carry a user name"), false);
+static BoolParameter allowRaiseModeParam("AllowRaiseMode",
+  _("Let the local user make the access mode stricter for their session"),
+  true);
+static BoolParameter remoteSecureDesktopParam("RemoteSecureDesktop",
+  _("Let remote users use the secure desktop: UAC prompts, the lock and "
+    "logon screens"), true);
+
+static LogWriter accessLog("Access");
 static BoolParameter showTrayIcon("ShowTrayIcon",
   _("Show the configuration applet in the system tray"), true);
 
@@ -121,7 +148,8 @@ VNCServerWin32::VNCServerWin32()
     sessionsTimer(this, &VNCServerWin32::checkSessions),
     notifier(nullptr),
     reverseEvent(CreateEvent(nullptr, TRUE, FALSE, nullptr)),
-    queryConnectDialog(nullptr)
+    localState(access::Local::Active), promptUi(nullptr),
+    answerEvent(CreateEvent(nullptr, TRUE, FALSE, nullptr))
 {
   // Initialise the desktop
   desktop.setStatusLocation(&isDesktopStarted);
@@ -134,6 +162,7 @@ VNCServerWin32::VNCServerWin32()
   // Register the queued command event to be handled
   sockMgr.addEvent(commandEvent, this);
   sockMgr.addEvent(reverseEvent, this);
+  sockMgr.addEvent(answerEvent, this);
   if (sessionEvent)
     sockMgr.addEvent(sessionEvent, this);
 }
@@ -151,12 +180,10 @@ VNCServerWin32::~VNCServerWin32() {
   for (network::Socket* s : reverseSockets)
     delete s;
 
+  delete promptUi;
+
   // Stop the SDisplay from updating our state
   desktop.setStatusLocation(nullptr);
-
-  // Join the Accept/Reject dialog thread
-  if (queryConnectDialog)
-    delete queryConnectDialog;
 }
 
 
@@ -201,6 +228,13 @@ void VNCServerWin32::regConfigChanged() {
   // -=- Update the tray icon tooltip text with IP addresses
   processAddressChange();
 
+  // -=- The access mode (for new connections)
+  accessCfg = accessConfig();
+  accessControl.setConfig(accessCfg);
+  unsigned long v;
+  desktop.setRemoteSecureDesktop(policyDword("RemoteSecureDesktop", &v) ?
+                                 v != 0 : (bool)remoteSecureDesktopParam);
+
   // -=- The notification settings may have changed too
   if (notifier)
     notifier->setSettings(notifierSettings());
@@ -215,10 +249,11 @@ int VNCServerWin32::run() {
     runServer = true;
   }
 
-  // - Without the service, the notifications are ours to show
+  // - Without the service, the notifications and prompts are ours to show
   if (!isServiceProcess()) {
     notifier = new Notifier(this);
     notifier->setSettings(notifierSettings());
+    promptUi = new PromptWindow(this, false);
   }
 
   // - Create the tray icon (if possible). The service's tray is in
@@ -326,20 +361,257 @@ bool VNCServerWin32::setClientsStatus(ListConnInfo* LCInfo) {
 
 void VNCServerWin32::queryConnection(rfb::SConnection* conn)
 {
-  if (queryOnlyIfLoggedOn && CurrentUserToken().noUserLoggedOn()) {
-    vncServer.approveConnection(conn, true, nullptr);
-    return;
-  }
-  if (queryConnectDialog) {
-    vncServer.approveConnection(conn, false, _("Another connection is currently being queried."));
-    return;
-  }
-  queryConnectDialog = new QueryConnectDialog(conn, this);
-  queryConnectDialog->startDialog();
+  uint64_t id = (uint64_t)(uintptr_t)conn->getSock();
+  access::Identity who = {conn->getUserName(),
+                          conn->getSock()->getPeerAddress()};
+
+  // Control means whatever the security type allows
+  fullRights[id] = conn->getAccessRights();
+  applyAccess(accessControl.connected(id, who, GetTickCount64()));
+  checkAccess();
 }
 
-void VNCServerWin32::queryConnectionComplete() {
-  queueCommand(QueryConnectionComplete, nullptr, 0, false);
+void VNCServerWin32::connectionClosed(rfb::SConnection* conn)
+{
+  uint64_t id = (uint64_t)(uintptr_t)conn->getSock();
+  accessControl.disconnected(id, GetTickCount64());
+  fullRights.erase(id);
+}
+
+access::Config VNCServerWin32::accessConfig()
+{
+  access::Config c;
+  std::string mode = (const char*)accessModeParam;
+  unsigned long v;
+
+  policyString("AccessMode", &mode);
+  if (!access::parseMode(mode, &c.mode)) {
+    vlog.error(_("Unknown AccessMode \"%s\", using AllowUnlessRefused"),
+               mode.c_str());
+    c.mode = access::Mode::AllowUnlessRefused;
+  }
+  c.allowSeconds = policyDword("AllowSeconds", &v) ? (int)v :
+                   (int)allowSecondsParam;
+  c.promptSeconds = policyDword("PromptSeconds", &v) ? (int)v :
+                    (int)promptSecondsParam;
+  c.approvalMinutes = policyDword("ApprovalMinutes", &v) ? (int)v :
+                      (int)approvalMinutesParam;
+  c.cooldownSeconds = policyDword("CooldownSeconds", &v) ? (int)v :
+                      (int)cooldownSecondsParam;
+  c.requireUserName = policyDword("RequireNamedUsers", &v) ? v != 0 :
+                      (bool)requireUserNameParam;
+  return c;
+}
+
+access::Local VNCServerWin32::detectLocal()
+{
+  DWORD session;
+  WTSINFOEXW* info = nullptr;
+  DWORD bytes;
+  bool locked = false;
+
+  if (isServiceProcess() && agentServer.user().empty())
+    return access::Local::NobodySignedIn;
+
+  if (ProcessIdToSessionId(GetCurrentProcessId(), &session) &&
+      WTSQuerySessionInformationW(WTS_CURRENT_SERVER_HANDLE, session,
+                                  WTSSessionInfoEx, (LPWSTR*)&info,
+                                  &bytes) && info) {
+    locked = (info->Level == 1) &&
+             (info->Data.WTSInfoExLevel1.SessionFlags ==
+              WTS_SESSIONSTATE_LOCK);
+    WTSFreeMemory(info);
+  }
+  if (locked)
+    return access::Local::Locked;
+
+  if (!rfb::win32::inputDesktopIsDefault())
+    return access::Local::SecureDesktop;
+  return access::Local::Active;
+}
+
+void VNCServerWin32::applyAccess(const std::vector<access::Action>& actions)
+{
+  for (const access::Action& a : actions) {
+    network::Socket* sock = (network::Socket*)(uintptr_t)a.id;
+    rfb::SConnection* conn = vncServer.getConnection(sock);
+    if (!conn)
+      continue;
+
+    auto f = fullRights.find(a.id);
+    rfb::AccessRights full = f != fullRights.end() ? f->second :
+                             conn->getAccessRights();
+    // Watching only: no input, no clipboard either way, no resizing (R9)
+    rfb::AccessRights viewOnly = full & (rfb::AccessView |
+                                         rfb::AccessNonShared);
+
+    switch (a.kind) {
+    case access::Action::Accept:
+      conn->setAccessRights(full);
+      vncServer.approveConnection(conn, true, nullptr);
+      break;
+    case access::Action::AcceptViewOnly:
+      conn->setAccessRights(viewOnly);
+      vncServer.approveConnection(conn, true, nullptr);
+      break;
+    case access::Action::Reject:
+      vncServer.approveConnection(conn, false, a.reason.c_str());
+      break;
+    case access::Action::GrantControl:
+      conn->setAccessRights(full);
+      break;
+    case access::Action::MakeViewOnly:
+      conn->setAccessRights(viewOnly);
+      break;
+    case access::Action::Disconnect:
+      conn->close(a.reason.c_str());
+      break;
+    }
+  }
+
+  // Every decision, wherever the Log setting sends things (HV-APP-13)
+  for (const std::string& line : accessControl.takeAudit()) {
+    accessLog.info("%s", line.c_str());
+    rfb::win32::reportEvent(VNCServerService::Name,
+                            EVENTLOG_INFORMATION_TYPE, "Access",
+                            line.c_str());
+  }
+}
+
+void VNCServerWin32::checkAccess()
+{
+  uint64_t now = GetTickCount64();
+  access::Local local = detectLocal();
+
+  if (local != localState) {
+    localState = local;
+    applyAccess(accessControl.setLocal(local, now));
+  }
+  applyAccess(accessControl.tick(now));
+
+  // The tray's view: the mode and who waits for control
+  agent::AccessState st = currentAccess();
+  bool accessChanged;
+  {
+    const std::lock_guard<std::mutex> a(accessLock);
+    accessChanged = (st.admin != accessShown.admin) ||
+                    (st.session != accessShown.session) ||
+                    (st.allowRaise != accessShown.allowRaise) ||
+                    (st.waiting.size() != accessShown.waiting.size());
+    for (size_t i = 0; !accessChanged && i < st.waiting.size(); i++)
+      accessChanged = st.waiting[i].first != accessShown.waiting[i].first;
+    accessShown = st;
+  }
+  if (accessChanged)
+    sendAccess(-1);
+
+  std::vector<access::Prompt> now_prompts = accessControl.prompts(now);
+  bool changed = now_prompts.size() != prompts.size();
+  for (size_t i = 0; !changed && i < prompts.size(); i++) {
+    const access::Prompt& a = prompts[i];
+    const access::Prompt& b = now_prompts[i];
+    changed = (a.id != b.id) || (a.secondsLeft != b.secondsLeft) ||
+              (a.paused != b.paused) || (a.connections != b.connections) ||
+              (a.expiring != b.expiring);
+  }
+  if (!changed)
+    return;
+  prompts = now_prompts;
+
+  // The agent (or our own window without the service) asks while the
+  // user's desktop is there; on the lock and logon screens the SYSTEM
+  // server asks itself
+  bool userDesktop = (localState == access::Local::Active) ||
+                     (localState == access::Local::SecureDesktop);
+  std::vector<access::Prompt> none;
+  if (isServiceProcess()) {
+    sendPrompts(-1);
+    bool onLockScreen = !userDesktop && !prompts.empty();
+    if (onLockScreen && !promptUi)
+      promptUi = new PromptWindow(this, true);
+    else if (!onLockScreen && promptUi) {
+      delete promptUi;
+      promptUi = nullptr;
+    }
+    if (promptUi)
+      promptUi->update(accessCfg.approvalMinutes, prompts);
+  } else if (promptUi) {
+    promptUi->update(accessCfg.approvalMinutes, userDesktop ? prompts : none);
+  }
+}
+
+void VNCServerWin32::sendPrompts(int client)
+{
+  bool userDesktop = (localState == access::Local::Active) ||
+                     (localState == access::Local::SecureDesktop);
+  agent::MessageWriter msg(agent::MsgPrompts);
+  agent::writePrompts(msg, accessCfg.approvalMinutes,
+                      userDesktop ? prompts :
+                      std::vector<access::Prompt>());
+  agentServer.send(client, msg);
+}
+
+void VNCServerWin32::answerPrompt(uint64_t id, bool approve, int minutes)
+{
+  const std::lock_guard<std::mutex> a(answersLock);
+  answers.push_back({Answer::Prompt, id, approve, minutes,
+                     access::Mode::Unattended});
+  SetEvent(answerEvent);
+}
+
+void VNCServerWin32::raiseMode(access::Mode mode)
+{
+  const std::lock_guard<std::mutex> a(answersLock);
+  answers.push_back({Answer::Raise, 0, false, 0, mode});
+  SetEvent(answerEvent);
+}
+
+void VNCServerWin32::giveControl(uint64_t id)
+{
+  const std::lock_guard<std::mutex> a(answersLock);
+  answers.push_back({Answer::Give, id, false, 0, access::Mode::Unattended});
+  SetEvent(answerEvent);
+}
+
+agent::AccessState VNCServerWin32::accessState() const
+{
+  const std::lock_guard<std::mutex> a(accessLock);
+  return accessShown;
+}
+
+agent::AccessState VNCServerWin32::currentAccess()
+{
+  agent::AccessState st;
+  unsigned long v;
+  st.admin = accessCfg.mode;
+  st.session = accessControl.effectiveMode();
+  st.allowRaise = policyDword("AllowRaiseMode", &v) ? v != 0 :
+                  (bool)allowRaiseModeParam;
+  st.waiting = accessControl.waiting();
+  return st;
+}
+
+void VNCServerWin32::sendAccess(int client)
+{
+  agent::MessageWriter msg(agent::MsgAccess);
+  agent::writeAccess(msg, currentAccess());
+  agentServer.send(client, msg);
+}
+
+void VNCServerWin32::doRaiseMode(access::Mode mode)
+{
+  if (!currentAccess().allowRaise) {
+    vlog.error(_("The local user may not change the access mode"));
+    return;
+  }
+  if (!accessControl.raiseMode(mode))
+    return;
+  applyAccess({});
+  // Unattended has no toast; a stricter mode has
+  if (notifier)
+    notifier->setSettings(notifierSettings());
+  sendHello(-1);
+  checkAccess();
 }
 
 
@@ -389,16 +661,6 @@ void VNCServerWin32::processEvent(HANDLE event_) {
     setConnStatus((ListConnInfo*)commandData);
     break;
 
-    case QueryConnectionComplete:
-      // The Accept/Reject dialog has completed
-      // Get the result, then clean it up
-      vncServer.approveConnection(queryConnectDialog->getConn(),
-                                  queryConnectDialog->isAccepted(),
-                                  _("Connection rejected by local user"));
-      delete queryConnectDialog;
-      queryConnectDialog = nullptr;
-      break;
-
     default:
       vlog.error(_("Unknown command %d queued"), command);
     };
@@ -409,6 +671,23 @@ void VNCServerWin32::processEvent(HANDLE event_) {
       command = NoCommand;
       commandSig.notify_one();
     }
+  } else if (event_ == answerEvent.h) {
+    // The local user answered a prompt in this process
+    std::vector<Answer> todo;
+    {
+      const std::lock_guard<std::mutex> a(answersLock);
+      todo.swap(answers);
+    }
+    for (const Answer& a : todo) {
+      if (a.kind == Answer::Prompt)
+        applyAccess(accessControl.answer(a.id, a.approve, a.minutes,
+                                         GetTickCount64()));
+      else if (a.kind == Answer::Raise)
+        doRaiseMode(a.mode);
+      else
+        applyAccess(accessControl.approveWaiting(a.id, 0, GetTickCount64()));
+    }
+    checkAccess();
   } else if (event_ == reverseEvent.h) {
     // Reverse connections that came through the agent pipe
     std::vector<network::Socket*> socks;
@@ -431,6 +710,9 @@ void VNCServerWin32::checkAgent(core::Timer* /*t*/)
   // Someone signed in or out: only the new user may use the pipe, and
   // the old user's agent loses its connection and quits
   if (!agentServer.isRunning() || (user != agentServer.user())) {
+    // Approvals, cool-downs and a raised mode were for the last user (R12)
+    if (user != agentServer.user())
+      accessControl.newSession();
     // Keeps trying (whoever has the name may let go); AgentServer
     // reports a failure once
     agentServer.start(user);
@@ -485,6 +767,8 @@ void VNCServerWin32::agentConnected(int client)
   sendStatus(client);
   sendClients(client);
   sendSessions(client);
+  sendPrompts(client);
+  sendAccess(client);
 }
 
 void VNCServerWin32::sendHello(int client)
@@ -503,7 +787,7 @@ void VNCServerWin32::sendHello(int client)
   agent::MessageWriter hello(agent::MsgHello);
   hello.u16(agent::ProtocolVersion);
   hello.u32(policy);
-  hello.u8(notificationSeconds);
+  hello.u8(notifierSettings().toastSeconds);
   hello.u8(showBanner);
   agentServer.send(client, hello);
 }
@@ -511,7 +795,9 @@ void VNCServerWin32::sendHello(int client)
 Notifier::Settings VNCServerWin32::notifierSettings()
 {
   Notifier::Settings s;
-  s.toastSeconds = notificationSeconds;
+  // Unattended PC: nobody to read it (R3); the banner and tray stay
+  s.toastSeconds = accessControl.effectiveMode() == access::Mode::Unattended ?
+                   0 : (int)notificationSeconds;
   s.banner = showBanner;
   s.indicatorOff = indicatorDisabledByPolicy();
   return s;
@@ -537,6 +823,8 @@ std::vector<Session> VNCServerWin32::currentSessions()
 
 void VNCServerWin32::checkSessions(core::Timer* /*t*/)
 {
+  checkAccess();
+
   std::vector<Session> now = currentSessions();
 
   if (now != sessions) {
@@ -650,6 +938,38 @@ void VNCServerWin32::agentMessage(int client, agent::MessageReader& msg)
       }
       sendStatus(client);
       sendClients(client);
+      return;
+    }
+
+  case agent::MsgAnswer:
+    {
+      uint64_t id = msg.u64();
+      bool approve = msg.u8() != 0;
+      int minutes = msg.u16();
+      if (!msg.complete())
+        break;
+      applyAccess(accessControl.answer(id, approve, minutes,
+                                       GetTickCount64()));
+      checkAccess();
+      return;
+    }
+
+  case agent::MsgRaiseMode:
+    {
+      uint8_t mode = msg.u8();
+      if (!msg.complete() || (mode > (uint8_t)access::Mode::RequireReject))
+        break;
+      doRaiseMode((access::Mode)mode);
+      return;
+    }
+
+  case agent::MsgGiveControl:
+    {
+      uint64_t id = msg.u64();
+      if (!msg.complete())
+        break;
+      applyAccess(accessControl.approveWaiting(id, 0, GetTickCount64()));
+      checkAccess();
       return;
     }
 

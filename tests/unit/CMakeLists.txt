@@ -67,10 +67,16 @@ endif()
 
 if(WIN32 AND BUILD_WINVNC)
   add_executable(agentprotocol agentprotocol.cxx ../../win/winvnc/AgentProtocol.cxx
-                 ../../win/winvnc/Notification.cxx)
+                 ../../win/winvnc/Notification.cxx
+                 ../../win/winvnc/AccessController.cxx)
   target_include_directories(agentprotocol PRIVATE ${CMAKE_SOURCE_DIR}/win)
   target_link_libraries(agentprotocol PRIVATE GTest::gtest_main)
   gtest_discover_tests(agentprotocol)
+
+  add_executable(accesscontroller accesscontroller.cxx ../../win/winvnc/AccessController.cxx)
+  target_include_directories(accesscontroller PRIVATE ${CMAKE_SOURCE_DIR}/win)
+  target_link_libraries(accesscontroller PRIVATE GTest::gtest_main)
+  gtest_discover_tests(accesscontroller)
 
   add_executable(notification notification.cxx ../../win/winvnc/Notification.cxx)
   target_include_directories(notification PRIVATE ${CMAKE_SOURCE_DIR}/win)

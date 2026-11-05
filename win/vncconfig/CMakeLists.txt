@@ -3,6 +3,8 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
 endif()
 
 add_executable(vncconfig WIN32
+  ../winvnc/AccessController.cxx
+  ../winvnc/Policy.cxx
   Legacy.cxx
   PasswordDialog.cxx
   vncconfig.cxx

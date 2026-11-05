@@ -1,0 +1,222 @@
+/* Copyright 2026 Mike Brady
+ *
+ * This is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; either version 2 of the License, or
+ * (at your option) any later version.
+ *
+ * This software is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this software; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307,
+ * USA.
+ */
+
+// -=- AccessController.h
+//
+// Decides who gets in and what they may do (D21, D36; HV-APP-1...18):
+//
+//   Unattended PC        everyone gets control, no prompts
+//   Notify Only          everyone gets control, the notifications say so
+//   Allow Unless Refused view-only at once, control when the local user
+//                        approves or the timer runs out; Refuse disconnects
+//   Require (view-only)  view-only until the local user approves
+//   Require (reject)     no connection until the local user approves
+//
+// in that order of strictness. It knows nothing about sockets or windows:
+// the server tells it what happens (connections, answers, the local
+// session's state, time passing) and carries out the actions it returns.
+// Times are milliseconds from any steady clock that keeps running while
+// the computer sleeps.
+
+#ifndef __WINVNC_ACCESS_CONTROLLER_H__
+#define __WINVNC_ACCESS_CONTROLLER_H__
+
+#include <stdint.h>
+
+#include <map>
+#include <string>
+#include <vector>
+
+namespace winvnc {
+  namespace access {
+
+    // In order of strictness
+    enum class Mode {
+      Unattended = 0,
+      NotifyOnly = 1,
+      AllowUnlessRefused = 2,
+      RequireViewOnly = 3,
+      RequireReject = 4
+    };
+
+    const char* modeName(Mode mode);
+    // Accepts the names modeName() gives; false for anything else
+    bool parseMode(const std::string& name, Mode* mode);
+
+    struct Config {
+      Mode mode = Mode::AllowUnlessRefused;
+      int allowSeconds = 10;      // Allow Unless Refused timer, 3-60
+      int promptSeconds = 30;     // Require prompt, 10-120
+      int approvalMinutes = 60;   // the drop-down's default, up to 24 h
+      int cooldownSeconds = 10;   // after a refusal, 3 s - 10 min
+      bool requireUserName = false;
+    };
+
+    // The local session
+    enum class Local {
+      Active,          // a user is signed in and their desktop is showing
+      Locked,          // the lock screen
+      NobodySignedIn,  // the logon screen
+      SecureDesktop    // a UAC prompt over the user's desktop
+    };
+
+    struct Identity {
+      std::string user;     // empty if unknown
+      std::string address;  // the remote user's address
+    };
+
+    struct Action {
+      enum Kind {
+        Accept,          // let a held connection in, with control
+        AcceptViewOnly,  // let a held connection in, view-only
+        Reject,          // refuse a held connection
+        GrantControl,    // a connected view-only user gets control
+        MakeViewOnly,    // a connected user loses control
+        Disconnect       // end a connection
+      };
+      Kind kind;
+      uint64_t id;
+      std::string reason;  // for Reject and Disconnect, shown remotely
+    };
+
+    // One prompt for the local user; several connections of the same
+    // user share one
+    struct Prompt {
+      uint64_t id;          // answer() with this
+      Identity who;
+      int connections;
+      bool require;         // offer the approval period drop-down
+      bool expiring;        // asking again before an approval ends
+      int secondsLeft;
+      bool paused;          // the prompt can't be seen right now
+    };
+
+    class Controller {
+    public:
+      Controller();
+
+      // The administrator's settings, and a stricter mode the local
+      // user picked for their session (never less strict, HV-APP-9)
+      void setConfig(const Config& config);
+      bool raiseMode(Mode mode);
+      void clearRaisedMode();
+      Mode effectiveMode() const;
+
+      // The local session changed. A switch to another user (or sign-out)
+      // must call newSession() first: approvals, cool-downs and the
+      // raised mode belong to the session that made them (R12).
+      std::vector<Action> setLocal(Local local, uint64_t now);
+      void newSession();
+
+      // A connection has authenticated. The first action is about this
+      // connection (Accept, AcceptViewOnly or Reject), unless it is
+      // held until the local user answers.
+      std::vector<Action> connected(uint64_t id, const Identity& who,
+                                    uint64_t now);
+      // The connection is gone (whoever ended it)
+      void disconnected(uint64_t id, uint64_t now);
+
+      // The local user's answer to a prompt. periodMinutes is the chosen
+      // approval period (Require); 0 means the default.
+      std::vector<Action> answer(uint64_t promptId, bool approve,
+                                 int periodMinutes, uint64_t now);
+
+      // Lets a view-only user who wasn't approved in time have control
+      // after all (from the tray, R10)
+      std::vector<Action> approveWaiting(uint64_t id, int periodMinutes,
+                                         uint64_t now);
+
+      // Time passes: timers, approval ends
+      std::vector<Action> tick(uint64_t now);
+      // When tick() next needs to run, or 0 if nothing is waiting
+      uint64_t nextDeadline() const;
+
+      std::vector<Prompt> prompts(uint64_t now) const;
+      // View-only users who weren't approved and could be (R10)
+      std::vector<std::pair<uint64_t, Identity>> waiting() const;
+
+      // What happened, for the audit log (HV-APP-13), oldest first
+      std::vector<std::string> takeAudit();
+
+    private:
+      enum class State { Held, ViewOnly, Control, Gone };
+
+      struct Conn {
+        Identity who;
+        State state;
+        uint64_t prompt = 0;          // the prompt it waits on, or 0
+        uint64_t approvedUntil = 0;   // Require: end of the approval
+        bool waiting = false;         // view-only, not approved in time
+      };
+
+      struct PromptState {
+        Identity who;
+        std::string key;              // empty: this one connection only
+        bool require;
+        bool expiring;
+        uint64_t deadline;            // when running
+        int64_t remaining;            // when paused
+        bool paused;
+        std::vector<uint64_t> conns;
+      };
+
+      static std::string userKey(const Identity& who);
+      static std::string cooldownKey(const Identity& who);
+      std::string describe(uint64_t id) const;
+      std::string describe(const Identity& who) const;
+      bool promptVisible() const;
+      void audit(const std::string& text);
+
+      uint64_t newPrompt(uint64_t conn, const Identity& who, bool require,
+                         bool expiring, uint64_t now);
+      void endPrompt(uint64_t prompt);
+      void grant(uint64_t id, int periodMinutes, uint64_t now,
+                 std::vector<Action>* actions);
+      void refuse(uint64_t id, const std::string& reason, uint64_t now,
+                  std::vector<Action>* actions);
+      void notApproved(uint64_t id, const std::string& reason,
+                       std::vector<Action>* actions);
+      void pausePrompts(uint64_t now);
+      void resumePrompts(uint64_t now);
+
+      Config config;
+      Mode raised;
+      bool haveRaised;
+      Local local;
+      uint64_t nextPromptId;
+      std::map<uint64_t, Conn> conns;
+      std::map<uint64_t, PromptState> promptStates;
+      // Same-user approvals and reconnect grace, by userKey()
+      std::map<std::string, uint64_t> approvals;
+      std::map<std::string, uint64_t> grace;
+      // Refusal cool-downs, by cooldownKey()
+      std::map<std::string, uint64_t> cooldowns;
+      std::vector<std::string> auditLog;
+    };
+
+    // Limits from the requirements
+    const int MaxPending = 5;
+    const int ReconnectGraceSeconds = 60;
+    const int UnnamedCooldownCapSeconds = 60;
+    const int ExpiryWarningSeconds = 120;
+    const int MaxApprovalMinutes = 24 * 60;
+
+  };
+};
+
+#endif

@@ -389,6 +389,8 @@ void SDisplay::handleClipboardData(const char* data) {
 
 
 void SDisplay::pointerEvent(const Point& pos, uint16_t buttonmask) {
+  if (!remoteSecureDesktop && !inputDesktopIsDefault())
+    return;
   if (pb && pb->getRect().contains(pos)) {
     Point screenPos = pos.translate(screenRect.tl);
     // - Check that the SDesktop doesn't need restarting
@@ -400,6 +402,8 @@ void SDisplay::pointerEvent(const Point& pos, uint16_t buttonmask) {
 }
 
 void SDisplay::keyEvent(uint32_t keysym, uint32_t keycode, bool down) {
+  if (!remoteSecureDesktop && !inputDesktopIsDefault())
+    return;
   // - Check that the SDesktop doesn't need restarting
   if (isRestartRequired())
     restartCore();

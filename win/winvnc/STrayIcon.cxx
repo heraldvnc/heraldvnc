@@ -29,6 +29,7 @@
 #include <core/Configuration.h>
 #include <core/LogWriter.h>
 #include <core/i18n.h>
+#include <core/string.h>
 
 #include <rfb_win32/LaunchProcess.h>
 #include <rfb_win32/TrayIcon.h>
@@ -77,6 +78,28 @@ const UINT WM_SET_TOOLTIP = WM_USER + 1;
 const UINT_PTR TIMER_STATUS = 1;
 const UINT_PTR TIMER_BLINK = 2;
 const UINT BLINK_INTERVAL = 750;
+
+// The tray menu's own items for the access mode (HV-APP-9) and for users
+// waiting for control (R10)
+const UINT ID_MODE_FIRST = 41000;
+const UINT ID_GIVE_FIRST = 41100;
+const size_t MaxGiveItems = 20;
+
+static const char* modeLabel(winvnc::access::Mode mode) {
+  switch (mode) {
+  case winvnc::access::Mode::Unattended:
+    return _("Unattended (no questions)");
+  case winvnc::access::Mode::NotifyOnly:
+    return _("Notify only");
+  case winvnc::access::Mode::AllowUnlessRefused:
+    return _("Allow unless I refuse");
+  case winvnc::access::Mode::RequireViewOnly:
+    return _("Ask me first (view-only until then)");
+  case winvnc::access::Mode::RequireReject:
+    return _("Ask me first (no access until then)");
+  }
+  return "";
+}
 
 namespace winvnc {
 
@@ -157,6 +180,30 @@ public:
           thread.server.getClientsInfo(&LCInfo);
           CheckMenuItem(trayMenu, ID_DISABLE_NEW_CLIENTS, (LCInfo.getDisable() ? MF_CHECKED : MF_UNCHECKED) | MF_BYCOMMAND);
 
+          // At the top: who may get control, and who waits for it
+          access = thread.server.accessState();
+          UINT item = 0;
+          for (size_t i = 0; (i < access.waiting.size()) && (i < MaxGiveItems); i++) {
+            const access::Identity& who = access.waiting[i].second;
+            std::string text = format(_("Give control to %s at %s"),
+                                      who.user.empty() ? _("Unknown Remote User") : who.user.c_str(),
+                                      who.address.c_str());
+            InsertMenu(trayMenu, item++, MF_BYPOSITION | MF_STRING,
+                       ID_GIVE_FIRST + i, text.c_str());
+          }
+          HMENU modes = CreatePopupMenu();
+          for (int m = (int)access.admin; m <= (int)access::Mode::RequireReject; m++) {
+            UINT flags = MF_STRING;
+            if (m == (int)access.session)
+              flags |= MF_CHECKED;
+            if (!access.allowRaise)
+              flags |= MF_GRAYED;
+            AppendMenu(modes, flags, ID_MODE_FIRST + m, modeLabel((access::Mode)m));
+          }
+          InsertMenu(trayMenu, item++, MF_BYPOSITION | MF_POPUP, (UINT_PTR)modes,
+                     _("Remote access for this session"));
+          InsertMenu(trayMenu, item++, MF_BYPOSITION | MF_SEPARATOR, 0, nullptr);
+
           // SetForegroundWindow is required, otherwise Windows ignores the
           // TrackPopupMenu because the window isn't the foreground one, on
           // some older Windows versions...
@@ -212,6 +259,16 @@ public:
         break;
       case ID_ABOUT:
         AboutDialog::instance.showDialog();
+        break;
+      default:
+        {
+          UINT id = LOWORD(wParam);
+          if ((id >= ID_MODE_FIRST) && (id <= ID_MODE_FIRST + (UINT)access::Mode::RequireReject))
+            thread.server.raiseMode((access::Mode)(id - ID_MODE_FIRST));
+          else if ((id >= ID_GIVE_FIRST) && (id < ID_GIVE_FIRST + MaxGiveItems) &&
+                   (id - ID_GIVE_FIRST < access.waiting.size()))
+            thread.server.giveControl(access.waiting[id - ID_GIVE_FIRST].first);
+        }
         break;
       }
       return 0;
@@ -291,6 +348,8 @@ protected:
   STrayIconThread& thread;
   ControlPanel * CPanel;
   ListConnInfo LCInfo;
+  // What the menu showed, so that its items mean what they said
+  agent::AccessState access;
   bool inUse = false;
   bool blinkOn = false;
 };
