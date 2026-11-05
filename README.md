@@ -56,6 +56,10 @@ before it starts the server again.
 The Windows server captures the screen with DXGI Desktop Duplication
 (`UpdateMethod 3`, the default), which reports changes as Windows draws them. If
 duplication isn't available it falls back to polling with GDI (`UpdateMethod 0`).
+Updates are sent at most as often as the fastest monitor refreshes, and never more
+often than `FrameRate`. While someone is connected, the server runs at above-normal
+priority and keeps the display from turning off; both go back to normal when the
+last client leaves.
 
 To see where update time goes, set `LatencyStats` to a number of seconds (e.g.
 `-LatencyStats 5`, with a `Log` level of at least 30 for the file). Every that
