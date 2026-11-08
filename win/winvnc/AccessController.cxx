@@ -22,6 +22,9 @@
 #include <config.h>
 #endif
 
+#include <ctype.h>
+#include <string.h>
+
 #include <algorithm>
 
 #include <winvnc/AccessController.h>
@@ -40,8 +43,23 @@ const char* winvnc::access::modeName(Mode mode)
 
 bool winvnc::access::parseMode(const std::string& name, Mode* mode)
 {
+  std::string s(name);
+
+  // "requirereject " is still clearly RequireReject; anything else
+  // unknown is left to the caller, who must not pick a weaker mode
+  s.erase(0, s.find_first_not_of(" \t"));
+  s.erase(s.find_last_not_of(" \t") + 1);
   for (int i = 0; i < 5; i++) {
-    if (name == modeNames[i]) {
+    const char* n = modeNames[i];
+    size_t j;
+
+    if (s.size() != strlen(n))
+      continue;
+    for (j = 0; j < s.size(); j++) {
+      if (tolower((unsigned char)s[j]) != tolower((unsigned char)n[j]))
+        break;
+    }
+    if (j == s.size()) {
       *mode = (Mode)i;
       return true;
     }

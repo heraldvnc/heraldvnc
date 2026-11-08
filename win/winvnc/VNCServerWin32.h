@@ -146,7 +146,12 @@ namespace winvnc {
     void disconnectAllSessions() override;
 
     // The access mode
+    // These never fall back to something weaker than what was set: a
+    // setting that can't be used gives the strictest value (and an
+    // Event Log error)
     access::Config accessConfig();
+    bool remoteSecureDesktop();
+    void configError(const std::string& message);
     access::Local detectLocal();
     void applyAccess(const std::vector<access::Action>& actions);
     void checkAccess();

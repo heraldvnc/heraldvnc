@@ -59,6 +59,14 @@ TEST(AccessController, modeNames)
     EXPECT_EQ((int)m, i);
   }
   EXPECT_FALSE(parseMode("Anything", &m));
+  EXPECT_FALSE(parseMode("", &m));
+  EXPECT_FALSE(parseMode("Require", &m));
+
+  // Case and surrounding spaces don't change what was meant
+  ASSERT_TRUE(parseMode("requirereject", &m));
+  EXPECT_EQ(m, Mode::RequireReject);
+  ASSERT_TRUE(parseMode(" NOTIFYONLY\t", &m));
+  EXPECT_EQ(m, Mode::NotifyOnly);
 }
 
 TEST(AccessController, notifyOnlyAndUnattendedAccept)
