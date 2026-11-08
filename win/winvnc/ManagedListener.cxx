@@ -21,6 +21,7 @@
 #endif
 
 #include <core/LogWriter.h>
+#include <core/i18n.h>
 
 #include "ManagedListener.h"
 
@@ -33,7 +34,9 @@ static LogWriter vlog("ManagedListener");
 
 
 ManagedListener::ManagedListener(SocketManager* mgr)
-: filter(nullptr), manager(mgr), addrChangeNotifier(nullptr), server(nullptr), port(0), localOnly(false) {
+: filter(new network::TcpFilter("-")), manager(mgr), addrChangeNotifier(nullptr), server(nullptr), port(0), localOnly(false) {
+  // Refuse everyone until the real filter is known: listeners opened
+  // before setFilter() must not accept every address
 }
 
 ManagedListener::~ManagedListener() {
@@ -64,15 +67,34 @@ void ManagedListener::setPort(int port_, bool localOnly_) {
   refresh();
 }
 
-void ManagedListener::setFilter(const char* filterStr) {
+bool ManagedListener::setFilter(const char* filterStr, std::string* error) {
+  network::TcpFilter* newFilter;
+  bool ok = true;
+
   vlog.debug("Set filter to %s", filterStr);
-  delete filter;
-  filter = new network::TcpFilter(filterStr);
+
+  // Parse first: the old filter stays in use (and alive) until the new
+  // one is complete
+  try {
+    newFilter = new network::TcpFilter(filterStr);
+  } catch (std::exception& e) {
+    vlog.error(_("Invalid Hosts filter, refusing all new connections: %s"),
+               e.what());
+    if (error)
+      *error = e.what();
+    newFilter = new network::TcpFilter("-");
+    ok = false;
+  }
+
   if (!sockets.empty() && !localOnly) {
     std::list<network::SocketListener*>::iterator iter;
     for (iter = sockets.begin(); iter != sockets.end(); ++iter)
-      (*iter)->setFilter(filter);
+      (*iter)->setFilter(newFilter);
   }
+  delete filter;
+  filter = newFilter;
+
+  return ok;
 }
 
 void ManagedListener::setAddressChangeNotifier(SocketManager::AddressChangeNotifier* acn) {

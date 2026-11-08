@@ -31,6 +31,7 @@
 
 #include <core/LogWriter.h>
 #include <core/i18n.h>
+#include <core/string.h>
 
 #include <network/TcpSocket.h>
 
@@ -218,22 +219,31 @@ void VNCServerWin32::processAddressChange() {
 }
 
 void VNCServerWin32::regConfigChanged() {
-  // -=- Make sure we're listening on the right ports.
-  rfbSock.setServer(&vncServer);
-  rfbSock.setPort(port_number, localHost);
+  std::string error;
 
-  // -=- Update the TCP address filter for both ports, if open.
-  rfbSock.setFilter(hosts);
+  // -=- The access mode (for new connections) and the secure desktop
+  //     come first, so nothing that fails below can leave them unset
+  accessCfg = accessConfig();
+  accessControl.setConfig(accessCfg);
+  desktop.setRemoteSecureDesktop(remoteSecureDesktop());
+
+  // -=- The TCP address filter, before any listener is opened with it.
+  //     One that can't be used refuses every new connection.
+  if (!rfbSock.setFilter(hosts, &error))
+    configError(format(_("The Hosts setting can't be used, so no new "
+                         "connections are accepted: %s"), error.c_str()));
+
+  // -=- Make sure we're listening on the right ports.
+  try {
+    rfbSock.setServer(&vncServer);
+    rfbSock.setPort(port_number, localHost);
+  } catch (std::exception& e) {
+    configError(format(_("Unable to listen on port %d: %s"),
+                       (int)port_number, e.what()));
+  }
 
   // -=- Update the tray icon tooltip text with IP addresses
   processAddressChange();
-
-  // -=- The access mode (for new connections)
-  accessCfg = accessConfig();
-  accessControl.setConfig(accessCfg);
-  unsigned long v;
-  desktop.setRemoteSecureDesktop(policyDword("RemoteSecureDesktop", &v) ?
-                                 v != 0 : (bool)remoteSecureDesktopParam);
 
   // -=- The notification settings may have changed too
   if (notifier)
@@ -378,17 +388,29 @@ void VNCServerWin32::connectionClosed(rfb::SConnection* conn)
   fullRights.erase(id);
 }
 
+void VNCServerWin32::configError(const std::string& message)
+{
+  vlog.error("%s", message.c_str());
+  rfb::win32::reportEvent(VNCServerService::Name, EVENTLOG_ERROR_TYPE,
+                          "Config", message.c_str());
+}
+
 access::Config VNCServerWin32::accessConfig()
 {
   access::Config c;
   std::string mode = (const char*)accessModeParam;
   unsigned long v;
 
-  policyString("AccessMode", &mode);
-  if (!access::parseMode(mode, &c.mode)) {
-    vlog.error(_("Unknown AccessMode \"%s\", using AllowUnlessRefused"),
-               mode.c_str());
-    c.mode = access::Mode::AllowUnlessRefused;
+  // A typo or a policy of the wrong type gets the strictest mode, never
+  // the default: the administrator meant something at least as strict
+  if (readPolicyString("AccessMode", &mode) == PolicyRead::Invalid) {
+    configError(_("The AccessMode policy isn't a string, so remote users "
+                  "need approval (RequireReject)"));
+    c.mode = access::Mode::RequireReject;
+  } else if (!access::parseMode(mode, &c.mode)) {
+    configError(format(_("Unknown AccessMode \"%s\", so remote users "
+                         "need approval (RequireReject)"), mode.c_str()));
+    c.mode = access::Mode::RequireReject;
   }
   c.allowSeconds = policyDword("AllowSeconds", &v) ? (int)v :
                    (int)allowSecondsParam;
@@ -398,9 +420,36 @@ access::Config VNCServerWin32::accessConfig()
                       (int)approvalMinutesParam;
   c.cooldownSeconds = policyDword("CooldownSeconds", &v) ? (int)v :
                       (int)cooldownSecondsParam;
-  c.requireUserName = policyDword("RequireNamedUsers", &v) ? v != 0 :
-                      (bool)requireUserNameParam;
+  switch (readPolicyDword("RequireNamedUsers", &v)) {
+  case PolicyRead::Found:
+    c.requireUserName = v != 0;
+    break;
+  case PolicyRead::Invalid:
+    configError(_("The RequireNamedUsers policy isn't a REG_DWORD, so "
+                  "only logins with a user name are accepted"));
+    c.requireUserName = true;
+    break;
+  default:
+    c.requireUserName = requireUserNameParam;
+    break;
+  }
   return c;
+}
+
+bool VNCServerWin32::remoteSecureDesktop()
+{
+  unsigned long v;
+
+  switch (readPolicyDword("RemoteSecureDesktop", &v)) {
+  case PolicyRead::Found:
+    return v != 0;
+  case PolicyRead::Invalid:
+    configError(_("The RemoteSecureDesktop policy isn't a REG_DWORD, so "
+                  "remote users can't use the secure desktop"));
+    return false;
+  default:
+    return remoteSecureDesktopParam;
+  }
 }
 
 access::Local VNCServerWin32::detectLocal()

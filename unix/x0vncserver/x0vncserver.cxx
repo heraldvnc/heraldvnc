@@ -225,12 +225,24 @@ protected:
       // Remove all the rules from the parent class
       filter.clear();
 
-      // Parse the file contents adding rules to the parent class
-      char buf[32];
-      while (readLine(buf, 32, fp)) {
-        if (buf[0] && strchr("+-?", buf[0])) {
-          filter.push_back(parsePattern(buf));
+      // Parse the file contents adding rules to the parent class. A line
+      // that is too long or can't be parsed fails the whole file (the
+      // caller then rejects everyone): a cut or skipped rule could let
+      // in an address it was meant to keep out.
+      char buf[256];
+      bool tooLong;
+      try {
+        while (readLine(buf, sizeof(buf), fp, &tooLong)) {
+          if (tooLong)
+            throw std::runtime_error(_("Line too long"));
+          if (buf[0] && strchr("+-?", buf[0])) {
+            filter.push_back(parsePattern(buf));
+          }
         }
+      } catch (std::exception& e) {
+        vlog.error(_("Invalid rule in %s: %s"), fileName, e.what());
+        fclose(fp);
+        return false;
       }
 
       fclose(fp);
@@ -247,11 +259,13 @@ protected:
 private:
 
   //
-  // NOTE: we silently truncate long lines in this function.
+  // A line longer than the buffer is cut, and *tooLong says so.
   //
 
-  bool readLine(char *buf, int bufSize, FILE *fp)
+  bool readLine(char *buf, int bufSize, FILE *fp, bool *tooLong)
   {
+    *tooLong = false;
+
     if (fp == nullptr || buf == nullptr || bufSize == 0)
       return false;
 
@@ -263,6 +277,7 @@ private:
       *ptr = '\0';              // remove newline at the end
     } else {
       if (!feof(fp)) {
+        *tooLong = true;
         int c;
         do {                    // skip the rest of a long line
           c = getc(fp);

@@ -20,6 +20,9 @@
 #define __VNCSERVER_MANAGED_LISTENER_H__
 
 #include <winsock2.h>
+
+#include <string>
+
 #include <network/TcpSocket.h>
 #include <rfb_win32/SocketManager.h>
 
@@ -38,7 +41,9 @@ namespace winvnc {
     
     void setServer(rfb::VNCServer* svr);
     void setPort(int port, bool localOnly=false);
-    void setFilter(const char* filter);
+    // An entry that can't be parsed leaves new connections refused
+    // (never accepted unfiltered); false and the reason, then
+    bool setFilter(const char* filter, std::string* error=nullptr);
     void setAddressChangeNotifier(rfb::win32::SocketManager::AddressChangeNotifier* acn);
 
     bool isListening();
