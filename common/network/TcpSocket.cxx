@@ -694,19 +694,45 @@ TcpFilter::verifyConnection(Socket* s) {
 }
 
 
-TcpFilter::Pattern TcpFilter::parsePattern(const char* p) {
+TcpFilter::Pattern TcpFilter::parsePattern(const char* s) {
   TcpFilter::Pattern pattern;
 
   std::vector<std::string> parts;
+  std::string p;
+  bool bracketed;
   int family;
 
   initSockets();
 
-  parts = core::split(&p[1], '/');
+  // Spaces around an entry ("+a, -b") aren't part of it
+  p = s;
+  p.erase(0, p.find_first_not_of(" \t"));
+  p.erase(p.find_last_not_of(" \t\r\n") + 1);
+
+  // Every entry starts with what to do with it. Guessing at anything
+  // else could let in an address the entry was meant to keep out.
+  if (p.empty() || !strchr("+-?", p[0]))
+    throw std::runtime_error(
+      core::format(_("Invalid filter \"%s\": it must start with +, - or ?"),
+                   s));
+
+  switch (p[0]) {
+  case '+': pattern.action = TcpFilter::Accept; break;
+  case '-': pattern.action = TcpFilter::Reject; break;
+  default:  pattern.action = TcpFilter::Query; break;
+  }
+
+  parts = core::split(p.c_str() + 1, '/');
   if (parts.size() > 2)
-    throw std::runtime_error(_("Invalid filter specified"));
+    throw std::runtime_error(
+      core::format(_("Invalid filter \"%s\""), s));
 
   if (parts.empty() || parts[0].empty()) {
+    if (parts.size() > 1)
+      throw std::runtime_error(
+        core::format(_("Invalid filter \"%s\": a prefix length needs an "
+                       "address"), s));
+
     // Match any address
     memset (&pattern.address, 0, sizeof (pattern.address));
     pattern.address.u.sa.sa_family = AF_UNSPEC;
@@ -719,11 +745,13 @@ TcpFilter::Pattern TcpFilter::parsePattern(const char* p) {
     hints.ai_family = AF_UNSPEC;
     hints.ai_flags = AI_NUMERICHOST;
 
-    // Take out brackets, if present
-    if (parts[0][0] == '[') {
-      parts[0].erase(0, 1);
-      if (!parts[0].empty() && parts[0][parts.size()-1] == ']')
-        parts[0].erase(parts.size()-1, 1);
+    // Take out brackets, which is how IPv6 entries are written
+    bracketed = parts[0][0] == '[';
+    if (bracketed) {
+      if ((parts[0].size() < 3) || (parts[0].back() != ']'))
+        throw std::runtime_error(
+          core::format(_("Invalid filter \"%s\""), s));
+      parts[0] = parts[0].substr(1, parts[0].size() - 2);
     }
 
     if ((result = getaddrinfo (parts[0].c_str(), nullptr, &hints, &ai)) != 0) {
@@ -736,6 +764,11 @@ TcpFilter::Pattern TcpFilter::parsePattern(const char* p) {
 
     family = pattern.address.u.sa.sa_family;
 
+    if (bracketed && (family != AF_INET6))
+      throw std::runtime_error(
+        core::format(_("Invalid filter \"%s\": only IPv6 addresses go in "
+                       "brackets"), s));
+
     if (parts.size() > 1) {
       if (family == AF_INET &&
           (parts[1].find('.') != std::string::npos)) {
@@ -743,6 +776,13 @@ TcpFilter::Pattern TcpFilter::parsePattern(const char* p) {
           _("A mask is no longer supported for filters, use a prefix "
             "instead"));
       }
+
+      // Digits only: atoi() would read "24x" as 24 and "x" as 0 (any)
+      if (parts[1].empty() || (parts[1].size() > 3) ||
+          (parts[1].find_first_not_of("0123456789") != std::string::npos))
+        throw std::runtime_error(
+          core::format(_("Invalid prefix length for filter: %s"),
+                       parts[1].c_str()));
 
       pattern.prefixlen = (unsigned int) atoi(parts[1].c_str());
     } else {
@@ -773,7 +813,7 @@ TcpFilter::Pattern TcpFilter::parsePattern(const char* p) {
   case AF_INET:
     mask = 0;
     for (unsigned int i=0; i<pattern.prefixlen; i++)
-      mask |= 1<<(31-i);
+      mask |= 1UL<<(31-i);
     pattern.mask.u.sin.sin_addr.s_addr = htonl(mask);
     break;
 
@@ -796,12 +836,6 @@ TcpFilter::Pattern TcpFilter::parsePattern(const char* p) {
   default:
     ; /* not reached */
   }
-
-  switch(p[0]) {
-  case '+': pattern.action = TcpFilter::Accept; break;
-  case '-': pattern.action = TcpFilter::Reject; break;
-  case '?': pattern.action = TcpFilter::Query; break;
-  };
 
   return pattern;
 }
