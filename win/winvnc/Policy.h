@@ -28,7 +28,16 @@
 
 namespace winvnc {
 
-  // A policy value, if the organisation set one
+  // Missing: not set. Invalid: set, but of the wrong type or size (e.g.
+  // REG_SZ "1" for a DWORD policy, or a 2-byte REG_DWORD), so it must
+  // not quietly count as "not set" where that would be weaker.
+  enum class PolicyRead { Missing, Found, Invalid };
+
+  PolicyRead readPolicyString(const char* name, std::string* value);
+  PolicyRead readPolicyDword(const char* name, unsigned long* value);
+
+  // A usable policy value, if the organisation set one. An invalid one is
+  // logged and counts as not set.
   bool policyString(const char* name, std::string* value);
   bool policyDword(const char* name, unsigned long* value);
 
