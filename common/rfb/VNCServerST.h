@@ -127,6 +127,9 @@ namespace rfb {
     void keyEvent(uint32_t keysym, uint32_t keycode, bool down);
     void pointerEvent(VNCSConnectionST* client,
                       const core::Point& pos, uint16_t buttonMask);
+    // releasePointer() lets go of the buttons the client is holding
+    // down, if it is the one using the pointer
+    void releasePointer(VNCSConnectionST* client);
 
     void handleClipboardRequest(VNCSConnectionST* client);
     void handleClipboardAnnounce(VNCSConnectionST* client, bool available);

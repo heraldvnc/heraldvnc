@@ -182,11 +182,7 @@ void VNCServerST::removeSocket(network::Socket* sock) {
   for (ci = clients.begin(); ci != clients.end(); ci++) {
     if ((*ci)->getSock() == sock) {
       // - Remove any references to it
-      if (pointerClient == *ci) {
-        // Release the mouse buttons the client have pressed
-        desktop->pointerEvent(cursorPos, 0);
-        pointerClient = nullptr;
-      }
+      releasePointer(*ci);
       if (clipboardClient == *ci)
         handleClipboardAnnounce(*ci, false);
       clipboardRequestors.remove(*ci);
@@ -582,6 +578,16 @@ void VNCServerST::pointerEvent(VNCSConnectionST* client,
     pointerClient = nullptr;
 
   desktop->pointerEvent(pos, buttonMask);
+}
+
+void VNCServerST::releasePointer(VNCSConnectionST* client)
+{
+  if (pointerClient != client)
+    return;
+
+  // Release the mouse buttons the client have pressed
+  desktop->pointerEvent(cursorPos, 0);
+  pointerClient = nullptr;
 }
 
 void VNCServerST::handleClipboardRequest(VNCSConnectionST* client)

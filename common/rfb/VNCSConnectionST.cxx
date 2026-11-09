@@ -83,6 +83,13 @@ VNCSConnectionST::~VNCSConnectionST()
               closeReason.c_str());
 
   // Release any keys the client still had pressed
+  releaseKeys("on client disconnect");
+
+  delete [] fenceData;
+}
+
+void VNCSConnectionST::releaseKeys(const char* why)
+{
   while (!pressedKeys.empty()) {
     uint32_t keysym, keycode;
 
@@ -90,16 +97,26 @@ VNCSConnectionST::~VNCSConnectionST()
     keycode = pressedKeys.begin()->first;
     pressedKeys.erase(pressedKeys.begin());
 
-    vlog.debug("Releasing key 0x%04x / XK_%s (0x%04x) on client disconnect",
-               keycode, KeySymName(keysym), keysym);
+    vlog.debug("Releasing key 0x%04x / XK_%s (0x%04x) %s",
+               keycode, KeySymName(keysym), keysym, why);
     server->keyEvent(keysym, keycode, false);
   }
-
-  delete [] fenceData;
 }
 
 
 // SConnection methods
+
+void VNCSConnectionST::setAccessRights(AccessRights ar)
+{
+  SConnection::setAccessRights(ar);
+
+  // The key-up and button-up events that follow would be dropped, and
+  // the local desktop would act as if they were still held
+  if (!(ar & AccessKeyEvents))
+    releaseKeys("on losing control");
+  if (!(ar & AccessPtrEvents))
+    server->releasePointer(this);
+}
 
 bool VNCSConnectionST::accessCheck(AccessRights ar) const
 {

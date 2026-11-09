@@ -49,6 +49,8 @@ namespace rfb {
     // SConnection methods
 
     bool accessCheck(AccessRights ar) const override;
+    // Losing key or pointer rights also lets go of what is held down
+    void setAccessRights(AccessRights ar) override;
     void close(const char* reason) override;
 
     // Methods called from VNCServerST.  None of these methods ever knowingly
@@ -156,6 +158,7 @@ namespace rfb {
     // Internal methods
 
     bool isShiftPressed();
+    void releaseKeys(const char* why);
 
     // Congestion control
     void writeRTTPing();
