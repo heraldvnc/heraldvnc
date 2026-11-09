@@ -526,6 +526,28 @@ void VNCServerWin32::applyAccess(const std::vector<access::Action>& actions)
   }
 }
 
+void VNCServerWin32::disconnectLocally(rfb::SConnection* conn,
+                                       const char* reason)
+{
+  accessControl.localDisconnect(conn->getId(), GetTickCount64());
+  // VNCSConnectionST keeps the reason in a std::string: never null
+  conn->close(reason ? reason : "");
+  checkAccess();
+}
+
+void VNCServerWin32::disconnectAllLocally(const char* reason)
+{
+  std::list<network::Socket*> sockets;
+
+  vncServer.getSockets(&sockets);
+  for (network::Socket* sock : sockets) {
+    rfb::SConnection* conn = vncServer.getConnection(sock);
+    // Ones already on their way out weren't the local user's doing
+    if (conn && (conn->state() != rfb::SConnection::RFBSTATE_CLOSING))
+      disconnectLocally(conn, reason);
+  }
+}
+
 void VNCServerWin32::checkAccess()
 {
   uint64_t now = GetTickCount64();
@@ -695,7 +717,7 @@ void VNCServerWin32::processEvent(HANDLE event_) {
 
     case DisconnectClients:
       // Disconnect all currently active VNC viewers
-      vncServer.closeClients((const char*)commandData);
+      disconnectAllLocally((const char*)commandData);
       break;
 
     case AddClient:
@@ -964,7 +986,7 @@ void VNCServerWin32::agentMessage(int client, agent::MessageReader& msg)
     if (!msg.complete())
       break;
     vlog.info(_("Disconnecting all clients for the local user"));
-    vncServer.closeClients(_("Disconnected by the local user"));
+    disconnectAllLocally(_("Disconnected by the local user"));
     return;
 
   case agent::MsgSetClients:
@@ -1104,8 +1126,7 @@ void VNCServerWin32::setConnStatus(ListConnInfo* listConn)
 
     status = listConn->iGetStatus();
     if (status == 3) {
-      // VNCSConnectionST keeps the reason in a std::string: never null
-      conn->close(_("Disconnected by the local user"));
+      disconnectLocally(conn, _("Disconnected by the local user"));
     } else {
       rfb::AccessRights ar;
 
