@@ -35,6 +35,10 @@ add_executable(hostport hostport.cxx)
 target_link_libraries(hostport PRIVATE network GTest::gtest_main)
 gtest_discover_tests(hostport)
 
+add_executable(socketlistener socketlistener.cxx)
+target_link_libraries(socketlistener PRIVATE network GTest::gtest_main)
+gtest_discover_tests(socketlistener)
+
 add_executable(tcpfilter tcpfilter.cxx)
 target_link_libraries(tcpfilter PRIVATE network GTest::gtest_main)
 gtest_discover_tests(tcpfilter)
