@@ -99,6 +99,10 @@ if(WIN32 AND BUILD_WINVNC)
   target_link_libraries(cursorshape PRIVATE rfb_win32 core GTest::gtest_main)
   gtest_discover_tests(cursorshape)
 
+  add_executable(socketmanager socketmanager.cxx)
+  target_link_libraries(socketmanager PRIVATE rfb_win32 rfbserver rfb network rdr core GTest::gtest_main)
+  gtest_discover_tests(socketmanager)
+
   add_executable(sdisplay sdisplay.cxx)
   target_link_libraries(sdisplay PRIVATE rfb_win32 rfbserver rfb network rdr core GTest::gtest_main)
   gtest_discover_tests(sdisplay)

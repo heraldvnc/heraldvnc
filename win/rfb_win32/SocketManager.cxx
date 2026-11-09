@@ -95,6 +95,7 @@ void SocketManager::addListener(network::SocketListener* sock_,
   li.server = srvr;
   li.notifier = acn;
   li.disable = false;
+  li.retry = false;
   listeners[event] = li;
 }
 
@@ -195,8 +196,13 @@ int SocketManager::checkTimeouts() {
       long eventMask = FD_READ | FD_CLOSE;
       if (j->second.sock->outStream().hasBufferedData())
         eventMask |= FD_WRITE;
-      if (WSAEventSelect(j->second.sock->getFd(), j->first, eventMask) == SOCKET_ERROR)
-        throw core::socket_error(_("Unable to adjust socket event mask"), WSAGetLastError());
+      if (WSAEventSelect(j->second.sock->getFd(), j->first, eventMask) == SOCKET_ERROR) {
+        // That connection is lost, not the server
+        vlog.error("%s", core::socket_error(_("Unable to adjust socket event mask"),
+                                            WSAGetLastError()).what());
+        shutdownSocks.push_back(j->second.sock);
+        continue;
+      }
       // See SocketManager::processEvent()
       if (j->second.sock->outStream().hasBufferedData()) {
         try {
@@ -213,7 +219,45 @@ int SocketManager::checkTimeouts() {
   for (k=shutdownSocks.begin(); k!=shutdownSocks.end(); k++)
     remSocket(*k);
 
+  // Listeners resting after running out of resources
+  std::list<HANDLE> retry;
+  for (auto& l : listeners) {
+    if (!l.second.retry)
+      continue;
+    int left = l.second.sock->pauseRemaining();
+    if (!left)
+      retry.push_back(l.first);
+    else if (timeout < 0 || left < timeout)
+      timeout = left;
+  }
+  for (HANDLE event : retry) {
+    listeners[event].retry = false;
+    acceptConnection(event);
+    if (listeners[event].retry) {
+      int left = listeners[event].sock->pauseRemaining();
+      if (timeout < 0 || left < timeout)
+        timeout = left;
+    }
+  }
+
   return timeout;
+}
+
+void SocketManager::acceptConnection(HANDLE event) {
+  ListenInfo& li = listeners[event];
+
+  // Never throws: a failure here mustn't end the server
+  network::Socket* new_sock = li.sock->tryAccept();
+  if (!new_sock) {
+    if (li.sock->pauseRemaining())
+      li.retry = true;
+    return;
+  }
+  if (li.disable) {
+    delete new_sock;
+    return;
+  }
+  addSocket(new_sock, li.server, false);
 }
 
 
@@ -224,25 +268,31 @@ void SocketManager::processEvent(HANDLE event) {
     // Accept an incoming connection
     vlog.debug("Accepting incoming connection");
 
-    // What kind of event is this?
-    WSANETWORKEVENTS network_events;
-    WSAEnumNetworkEvents(li.sock->getFd(), event, &network_events);
-    if (network_events.lNetworkEvents & FD_ACCEPT) {
-      network::Socket* new_sock = li.sock->accept();
-      if (new_sock && li.disable) {
-        delete new_sock;
-        new_sock = nullptr;
+    // Whatever goes wrong with a listener, the server and its other
+    // connections carry on
+    try {
+      // What kind of event is this?
+      WSANETWORKEVENTS network_events;
+      if (WSAEnumNetworkEvents(li.sock->getFd(), event,
+                               &network_events) == SOCKET_ERROR) {
+        DWORD err = WSAGetLastError();
+        // Or the event stays set and we'd be back here at once
+        WSAResetEvent(event);
+        throw core::socket_error(_("Unable to get socket events"), err);
       }
-      if (new_sock)
-        addSocket(new_sock, li.server, false);
-    } else if (network_events.lNetworkEvents & FD_CLOSE) {
-      vlog.info(_("Deleting listening socket"));
-      remListener(li.sock);
-    } else if (network_events.lNetworkEvents & FD_ADDRESS_LIST_CHANGE) {
-      li.notifier->processAddressChange();
-      requestAddressChangeEvents(li.sock);
-    } else {
-      vlog.error(_("Unknown socket event: %lx"), network_events.lNetworkEvents);
+      if (network_events.lNetworkEvents & FD_ACCEPT) {
+        acceptConnection(event);
+      } else if (network_events.lNetworkEvents & FD_CLOSE) {
+        vlog.info(_("Deleting listening socket"));
+        remListener(li.sock);
+      } else if (network_events.lNetworkEvents & FD_ADDRESS_LIST_CHANGE) {
+        li.notifier->processAddressChange();
+        requestAddressChangeEvents(li.sock);
+      } else {
+        vlog.error(_("Unknown socket event: %lx"), network_events.lNetworkEvents);
+      }
+    } catch (std::exception& e) {
+      vlog.error("%s", e.what());
     }
   } else if (connections.count(event)) {
     ConnInfo ci = connections[event];

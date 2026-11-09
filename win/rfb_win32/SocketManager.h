@@ -78,6 +78,7 @@ namespace rfb {
       int checkTimeouts() override;
       void processEvent(HANDLE event) override;
       virtual void remSocket(network::Socket* sock);
+      void acceptConnection(HANDLE event);
 
       struct ConnInfo {
         network::Socket* sock;
@@ -88,6 +89,9 @@ namespace rfb {
         VNCServer* server;
         AddressChangeNotifier* notifier;
         bool disable;
+        // The listener paused with a connection still waiting: nothing
+        // signals it again, so try once the pause is over
+        bool retry;
       };
       std::map<HANDLE, ListenInfo> listeners;
       std::map<HANDLE, ConnInfo> connections;
