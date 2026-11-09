@@ -26,6 +26,8 @@
 
 #include <sys/time.h>
 
+#include <set>
+
 #include <core/Timer.h>
 
 #include <rfb/VNCServer.h>
@@ -204,6 +206,9 @@ namespace rfb {
     VNCSConnectionST* pointerClient;
     VNCSConnectionST* clipboardClient;
     std::list<VNCSConnectionST*> clipboardRequestors;
+    // The ones SDesktop::queryConnection() has seen, which it must hear
+    // about again when they close, whatever their state by then
+    std::set<VNCSConnectionST*> queriedClients;
 
     time_t pointerClientTime;
 

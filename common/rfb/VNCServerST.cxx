@@ -193,7 +193,9 @@ void VNCServerST::removeSocket(network::Socket* sock) {
 
       std::string peer((*ci)->getPeerEndpoint());
 
-      if ((*ci)->authenticated())
+      // close() has already moved it to RFBSTATE_CLOSING, so
+      // authenticated() is false by now
+      if (queriedClients.erase(*ci))
         desktop->connectionClosed(*ci);
 
       // - Delete the per-Socket resources
@@ -795,6 +797,7 @@ void VNCServerST::queryConnection(VNCSConnectionST* client)
     return;
   }
 
+  queriedClients.insert(client);
   desktop->queryConnection(client);
 }
 
