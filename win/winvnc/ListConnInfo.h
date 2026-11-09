@@ -20,6 +20,8 @@
 #ifndef __RFB_LISTCONNINFO_INCLUDED__
 #define __RFB_LISTCONNINFO_INCLUDED__
 
+#include <stdint.h>
+
 #include <list>
 #include <string>
 
@@ -50,7 +52,8 @@ namespace winvnc {
       si++;
     }
 
-    void addInfo(void* Conn, const char* IP, int Status) {
+    // Conn is the connection's SConnection::getId()
+    void addInfo(uint64_t Conn, const char* IP, int Status) {
       conn.push_back(Conn);
       IP_address.push_back(IP);
       status.push_back(Status);
@@ -73,7 +76,7 @@ namespace winvnc {
       }
     }
 
-    void* iGetConn() { return *ci;}
+    uint64_t iGetConn() { return *ci;}
 
     int iGetStatus() { return *si;}
 
@@ -105,10 +108,10 @@ namespace winvnc {
     }
 
   private:
-    std::list<void*> conn;
+    std::list<uint64_t> conn;
     std::list<std::string> IP_address;
     std::list<int> status;
-    std::list<void*>::iterator ci;
+    std::list<uint64_t>::iterator ci;
     std::list<std::string>::iterator Ii;
     std::list<int>::iterator si;
     bool disableClients;
