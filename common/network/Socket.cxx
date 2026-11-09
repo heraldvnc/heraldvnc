@@ -211,10 +211,21 @@ Socket* SocketListener::accept() {
                              errorNumber);
 
   // Create the socket object & check connection is allowed
-  Socket* s = createSocket(new_sock);
-  if (filter && !filter->verifyConnection(s)) {
+  Socket* s;
+  try {
+    s = createSocket(new_sock);
+  } catch (std::exception&) {
+    closesocket(new_sock);
+    throw;
+  }
+  try {
+    if (filter && !filter->verifyConnection(s)) {
+      delete s;
+      return nullptr;
+    }
+  } catch (std::exception&) {
     delete s;
-    return nullptr;
+    throw;
   }
 
   return s;
