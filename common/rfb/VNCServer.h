@@ -23,6 +23,8 @@
 #ifndef __RFB_VNCSERVER_H__
 #define __RFB_VNCSERVER_H__
 
+#include <stdint.h>
+
 #include <list>
 
 #include <rfb/AccessRights.h>
@@ -137,6 +139,9 @@ namespace rfb {
     // getConnection() gets the SConnection for a particular Socket.  If
     // the Socket is not recognised then null is returned.
     virtual SConnection* getConnection(network::Socket* sock) = 0;
+
+    // getConnectionById() is the same for SConnection::getId()
+    virtual SConnection* getConnectionById(uint64_t id) = 0;
 
     // setCursor() tells the server that the cursor has changed.  The
     // cursorData argument contains width*height rgba quadruplets with

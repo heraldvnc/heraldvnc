@@ -205,7 +205,7 @@ void Agent::handle(MessageReader& msg)
       clients.Clear();
       clients.setDisable(!acceptNew);
       for (const ClientEntry& e : entries)
-        clients.addInfo((void*)(uintptr_t)e.id, e.address.c_str(), e.status);
+        clients.addInfo(e.id, e.address.c_str(), e.status);
       return;
     }
 
@@ -239,7 +239,7 @@ bool Agent::setClientsStatus(ListConnInfo* info)
 
   if (!info->Empty()) {
     for (info->iBegin(); !info->iEnd(); info->iNext())
-      entries.push_back({(uint64_t)(uintptr_t)info->iGetConn(), "",
+      entries.push_back({info->iGetConn(), "",
                          (uint8_t)info->iGetStatus()});
   }
 

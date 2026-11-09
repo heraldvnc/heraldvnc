@@ -371,7 +371,7 @@ bool VNCServerWin32::setClientsStatus(ListConnInfo* LCInfo) {
 
 void VNCServerWin32::queryConnection(rfb::SConnection* conn)
 {
-  uint64_t id = (uint64_t)(uintptr_t)conn->getSock();
+  uint64_t id = conn->getId();
   access::Identity who = {conn->getUserName(),
                           conn->getSock()->getPeerAddress()};
 
@@ -383,7 +383,7 @@ void VNCServerWin32::queryConnection(rfb::SConnection* conn)
 
 void VNCServerWin32::connectionClosed(rfb::SConnection* conn)
 {
-  uint64_t id = (uint64_t)(uintptr_t)conn->getSock();
+  uint64_t id = conn->getId();
   accessControl.disconnected(id, GetTickCount64());
   fullRights.erase(id);
 }
@@ -482,8 +482,7 @@ access::Local VNCServerWin32::detectLocal()
 void VNCServerWin32::applyAccess(const std::vector<access::Action>& actions)
 {
   for (const access::Action& a : actions) {
-    network::Socket* sock = (network::Socket*)(uintptr_t)a.id;
-    rfb::SConnection* conn = vncServer.getConnection(sock);
+    rfb::SConnection* conn = vncServer.getConnectionById(a.id);
     if (!conn)
       continue;
 
@@ -524,6 +523,28 @@ void VNCServerWin32::applyAccess(const std::vector<access::Action>& actions)
     rfb::win32::reportEvent(VNCServerService::Name,
                             EVENTLOG_INFORMATION_TYPE, "Access",
                             line.c_str());
+  }
+}
+
+void VNCServerWin32::disconnectLocally(rfb::SConnection* conn,
+                                       const char* reason)
+{
+  accessControl.localDisconnect(conn->getId(), GetTickCount64());
+  // VNCSConnectionST keeps the reason in a std::string: never null
+  conn->close(reason ? reason : "");
+  checkAccess();
+}
+
+void VNCServerWin32::disconnectAllLocally(const char* reason)
+{
+  std::list<network::Socket*> sockets;
+
+  vncServer.getSockets(&sockets);
+  for (network::Socket* sock : sockets) {
+    rfb::SConnection* conn = vncServer.getConnection(sock);
+    // Ones already on their way out weren't the local user's doing
+    if (conn && (conn->state() != rfb::SConnection::RFBSTATE_CLOSING))
+      disconnectLocally(conn, reason);
   }
 }
 
@@ -696,7 +717,7 @@ void VNCServerWin32::processEvent(HANDLE event_) {
 
     case DisconnectClients:
       // Disconnect all currently active VNC viewers
-      vncServer.closeClients((const char*)commandData);
+      disconnectAllLocally((const char*)commandData);
       break;
 
     case AddClient:
@@ -862,7 +883,7 @@ std::vector<Session> VNCServerWin32::currentSessions()
     rfb::SConnection* conn = vncServer.getConnection(sock);
     if (!conn || !conn->authenticated())
       continue;
-    result.push_back({(uint64_t)(uintptr_t)sock, conn->getUserName(),
+    result.push_back({conn->getId(), conn->getUserName(),
                       sock->getPeerAddress(),
                       conn->accessCheck(rfb::AccessPtrEvents |
                                         rfb::AccessKeyEvents)});
@@ -899,7 +920,7 @@ void VNCServerWin32::disconnectSession(uint64_t id)
 
   getClientsInfo(&current);
   info.setDisable(current.getDisable());
-  info.addInfo((void*)(uintptr_t)id, "", agent::ClientDisconnect);
+  info.addInfo(id, "", agent::ClientDisconnect);
   vlog.info(_("Disconnecting a client for the local user"));
   setClientsStatus(&info);
 }
@@ -941,7 +962,7 @@ void VNCServerWin32::sendClients(int client)
     for (info.iBegin(); !info.iEnd(); info.iNext()) {
       const char* text[2];
       info.iGetCharInfo(text);
-      entries.push_back({(uint64_t)(uintptr_t)info.iGetConn(), text[0],
+      entries.push_back({info.iGetConn(), text[0],
                          (uint8_t)info.iGetStatus()});
     }
   }
@@ -965,7 +986,7 @@ void VNCServerWin32::agentMessage(int client, agent::MessageReader& msg)
     if (!msg.complete())
       break;
     vlog.info(_("Disconnecting all clients for the local user"));
-    vncServer.closeClients(_("Disconnected by the local user"));
+    disconnectAllLocally(_("Disconnected by the local user"));
     return;
 
   case agent::MsgSetClients:
@@ -976,10 +997,10 @@ void VNCServerWin32::agentMessage(int client, agent::MessageReader& msg)
 
       if (!agent::readClients(msg, &acceptNew, &entries, false))
         break;
-      // The ids are only ever compared with our own sockets
+      // Ids we never handed out match no connection
       info.setDisable(!acceptNew);
       for (const agent::ClientEntry& e : entries)
-        info.addInfo((void*)(uintptr_t)e.id, "", e.status);
+        info.addInfo(e.id, "", e.status);
       try {
         setConnStatus(&info);
       } catch (std::exception& e) {
@@ -1084,7 +1105,7 @@ void VNCServerWin32::getConnInfo(ListConnInfo * listConn)
     else
       status = 2;
 
-    listConn->addInfo((void*)(*i), (*i)->getPeerAddress(), status);
+    listConn->addInfo(conn->getId(), (*i)->getPeerAddress(), status);
   }
 }
 
@@ -1096,20 +1117,16 @@ void VNCServerWin32::setConnStatus(ListConnInfo* listConn)
     return;
 
   for (listConn->iBegin(); !listConn->iEnd(); listConn->iNext()) {
-    network::Socket* sock;
     rfb::SConnection* conn;
     int status;
 
-    sock = (network::Socket*)listConn->iGetConn();
-
-    conn = vncServer.getConnection(sock);
+    conn = vncServer.getConnectionById(listConn->iGetConn());
     if (!conn)
       continue;
 
     status = listConn->iGetStatus();
     if (status == 3) {
-      // VNCSConnectionST keeps the reason in a std::string: never null
-      conn->close(_("Disconnected by the local user"));
+      disconnectLocally(conn, _("Disconnected by the local user"));
     } else {
       rfb::AccessRights ar;
 

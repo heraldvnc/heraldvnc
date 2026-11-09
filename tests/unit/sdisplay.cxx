@@ -134,6 +134,7 @@ public:
   SConnection* getConnection(network::Socket*) override {
     return nullptr;
   }
+  SConnection* getConnectionById(uint64_t) override { return nullptr; }
   void setCursor(int, int, const core::Point&, const uint8_t*) override {}
   void setCursorPos(const core::Point&, bool) override {}
   void setName(const char*) override {}

@@ -182,18 +182,16 @@ void VNCServerST::removeSocket(network::Socket* sock) {
   for (ci = clients.begin(); ci != clients.end(); ci++) {
     if ((*ci)->getSock() == sock) {
       // - Remove any references to it
-      if (pointerClient == *ci) {
-        // Release the mouse buttons the client have pressed
-        desktop->pointerEvent(cursorPos, 0);
-        pointerClient = nullptr;
-      }
+      releasePointer(*ci);
       if (clipboardClient == *ci)
         handleClipboardAnnounce(*ci, false);
       clipboardRequestors.remove(*ci);
 
       std::string peer((*ci)->getPeerEndpoint());
 
-      if ((*ci)->authenticated())
+      // close() has already moved it to RFBSTATE_CLOSING, so
+      // authenticated() is false by now
+      if (queriedClients.erase(*ci))
         desktop->connectionClosed(*ci);
 
       // - Delete the per-Socket resources
@@ -582,6 +580,16 @@ void VNCServerST::pointerEvent(VNCSConnectionST* client,
   desktop->pointerEvent(pos, buttonMask);
 }
 
+void VNCServerST::releasePointer(VNCSConnectionST* client)
+{
+  if (pointerClient != client)
+    return;
+
+  // Release the mouse buttons the client have pressed
+  desktop->pointerEvent(cursorPos, 0);
+  pointerClient = nullptr;
+}
+
 void VNCServerST::handleClipboardRequest(VNCSConnectionST* client)
 {
   clipboardRequestors.push_back(client);
@@ -706,6 +714,14 @@ SConnection* VNCServerST::getConnection(network::Socket* sock) {
   return nullptr;
 }
 
+SConnection* VNCServerST::getConnectionById(uint64_t id) {
+  for (VNCSConnectionST* client : clients) {
+    if (client->getId() == id)
+      return client;
+  }
+  return nullptr;
+}
+
 void VNCServerST::handleTimeout(core::Timer* t)
 {
   if (t == &frameTimer) {
@@ -787,6 +803,7 @@ void VNCServerST::queryConnection(VNCSConnectionST* client)
     return;
   }
 
+  queriedClients.insert(client);
   desktop->queryConnection(client);
 }
 

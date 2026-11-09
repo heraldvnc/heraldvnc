@@ -24,6 +24,8 @@
 #ifndef __RFB_SCONNECTION_H__
 #define __RFB_SCONNECTION_H__
 
+#include <stdint.h>
+
 #include <string>
 
 #include <core/Timer.h>
@@ -131,6 +133,10 @@ namespace rfb {
     virtual const char* getUserName() const;
 
     network::Socket* getSock() { return sock; }
+
+    // getId() is unique to this connection and never reused while the
+    // process runs, unlike the object's address
+    uint64_t getId() const { return id; }
 
     const char* getPeerEndpoint() const {return peerEndpoint.c_str();}
 
@@ -303,6 +309,7 @@ namespace rfb {
     std::string authFailureMsg;
 
     stateEnum state_;
+    uint64_t id;
     int32_t preferredEncoding;
     AccessRights accessRights;
     std::string userName;

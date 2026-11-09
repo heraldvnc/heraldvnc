@@ -310,6 +310,82 @@ TEST(AccessController, reconnectGrace)
   EXPECT_TRUE(has(c.connected(5, nobody1, 12 * S), Action::AcceptViewOnly, 5));
 }
 
+TEST(AccessController, noGraceAfterLocalDisconnect)
+{
+  // The local user's Disconnect must stick
+  Controller c = make(Mode::AllowUnlessRefused);
+  c.connected(1, alice, 0);
+  c.tick(10 * S);
+  c.localDisconnect(1, 20 * S);
+  c.disconnected(1, 20 * S);
+  // A cool-down first, as after a refusal
+  EXPECT_TRUE(has(c.connected(2, alice, 21 * S), Action::Reject, 2));
+  c.disconnected(2, 21 * S);
+  // Then asked again like anyone new, though within the grace minute
+  EXPECT_TRUE(has(c.connected(3, alice, 31 * S), Action::AcceptViewOnly, 3));
+  EXPECT_EQ(c.prompts(31 * S).size(), 1u);
+}
+
+TEST(AccessController, localDisconnectOfAWaitingConnection)
+{
+  // Disconnected while its prompt runs: the timer must not give the
+  // connection (or the same id, if it came back) control
+  Controller c = make(Mode::AllowUnlessRefused);
+  c.connected(1, alice, 0);
+  c.localDisconnect(1, 1 * S);
+  EXPECT_TRUE(c.prompts(1 * S).empty());
+  EXPECT_TRUE(c.tick(10 * S).empty());
+  c.disconnected(1, 11 * S);
+  EXPECT_TRUE(c.waiting().empty());
+}
+
+TEST(AccessController, noGraceIntoAStricterMode)
+{
+  Controller c = make(Mode::AllowUnlessRefused);
+  c.connected(1, alice, 0);
+  c.tick(10 * S);
+  c.disconnected(1, 20 * S);
+  ASSERT_TRUE(c.raiseMode(Mode::RequireViewOnly));
+  EXPECT_TRUE(has(c.connected(2, alice, 30 * S), Action::AcceptViewOnly, 2));
+  EXPECT_TRUE(c.prompts(30 * S)[0].require);
+}
+
+TEST(AccessController, noGraceUnderRequire)
+{
+  // Under Require only a running approval gives control: grace used to
+  // give it with no end at all
+  Controller c = make(Mode::RequireViewOnly);
+  c.connected(1, alice, 0);
+  c.answer(c.prompts(0)[0].id, true, 1, 1 * S);
+  c.disconnected(1, 50 * S);
+  // Still approved: control
+  EXPECT_TRUE(has(c.connected(2, alice, 55 * S), Action::Accept, 2));
+  c.disconnected(2, 56 * S);
+  // The approval ended at 61 s, the grace would have run to 116 s
+  EXPECT_TRUE(has(c.connected(3, alice, 70 * S), Action::AcceptViewOnly, 3));
+}
+
+TEST(AccessController, disconnectedLeavesNothingBehind)
+{
+  // What a connection leaves must not act on later ones
+  Controller c = make(Mode::RequireViewOnly);
+  c.connected(1, alice, 0);
+  c.tick(30 * S);
+  ASSERT_EQ(c.waiting().size(), 1u);
+  c.disconnected(1, 31 * S);
+  EXPECT_TRUE(c.waiting().empty());
+
+  c.connected(2, bob, 40 * S);
+  c.disconnected(2, 41 * S);
+  EXPECT_TRUE(c.prompts(41 * S).empty());
+  EXPECT_EQ(c.nextDeadline(), 0u);
+  // A new connection of the same user gets its own prompt
+  c.connected(3, bob, 42 * S);
+  std::vector<Prompt> p = c.prompts(42 * S);
+  ASSERT_EQ(p.size(), 1u);
+  EXPECT_EQ(p[0].connections, 1);
+}
+
 TEST(AccessController, requireUserName)
 {
   Controller c;

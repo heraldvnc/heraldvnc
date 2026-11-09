@@ -128,8 +128,14 @@ namespace winvnc {
       // held until the local user answers.
       std::vector<Action> connected(uint64_t id, const Identity& who,
                                     uint64_t now);
-      // The connection is gone (whoever ended it)
+      // The connection is gone, whoever ended it. If it had control and
+      // dropped on its own, the same user may come back to it for a
+      // while (R8).
       void disconnected(uint64_t id, uint64_t now);
+      // The local user is ending the connection: no way back to control
+      // without asking, and a cool-down as after a refusal. The server
+      // still calls disconnected() once it has closed.
+      void localDisconnect(uint64_t id, uint64_t now);
 
       // The local user's answer to a prompt. periodMinutes is the chosen
       // approval period (Require); 0 means the default.
@@ -181,6 +187,8 @@ namespace winvnc {
       std::string describe(const Identity& who) const;
       bool promptVisible() const;
       void audit(const std::string& text);
+      void startCooldown(const Identity& who, uint64_t now);
+      void leavePrompt(uint64_t id);
 
       uint64_t newPrompt(uint64_t conn, const Identity& who, bool require,
                          bool expiring, uint64_t now);
@@ -202,8 +210,12 @@ namespace winvnc {
       std::map<uint64_t, Conn> conns;
       std::map<uint64_t, PromptState> promptStates;
       // Same-user approvals and reconnect grace, by userKey()
+      struct Grace {
+        uint64_t until;
+        Mode mode;                    // the mode control was had under
+      };
       std::map<std::string, uint64_t> approvals;
-      std::map<std::string, uint64_t> grace;
+      std::map<std::string, Grace> grace;
       // Refusal cool-downs, by cooldownKey()
       std::map<std::string, uint64_t> cooldowns;
       std::vector<std::string> auditLog;

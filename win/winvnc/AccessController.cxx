@@ -215,7 +215,7 @@ void Controller::grant(uint64_t id, int periodMinutes, uint64_t now,
                        std::vector<Action>* actions)
 {
   auto it = conns.find(id);
-  if (it == conns.end())
+  if ((it == conns.end()) || (it->second.state == State::Gone))
     return;
   Conn& c = it->second;
 
@@ -248,20 +248,24 @@ void Controller::refuse(uint64_t id, const std::string& reason, uint64_t now,
   actions->push_back({c.state == State::Held ? Action::Reject :
                       Action::Disconnect, id, reason});
   c.state = State::Gone;
+  startCooldown(c.who, now);
+}
 
+void Controller::startCooldown(const Identity& who, uint64_t now)
+{
   // Users without a name may share an address (all of Guacamole without
   // the extension), so theirs is short (HV-APP-6)
   int seconds = config.cooldownSeconds;
-  if (c.who.user.empty())
+  if (who.user.empty())
     seconds = std::min(seconds, UnnamedCooldownCapSeconds);
-  cooldowns[cooldownKey(c.who)] = now + (uint64_t)seconds * 1000;
+  cooldowns[cooldownKey(who)] = now + (uint64_t)seconds * 1000;
 }
 
 void Controller::notApproved(uint64_t id, const std::string& reason,
                              std::vector<Action>* actions)
 {
   auto it = conns.find(id);
-  if (it == conns.end())
+  if ((it == conns.end()) || (it->second.state == State::Gone))
     return;
   Conn& c = it->second;
 
@@ -321,14 +325,14 @@ std::vector<Action> Controller::connected(uint64_t id, const Identity& who,
     return actions;
   }
 
-  // Back within a minute: keep what they had (R8)
+  // Back within a minute: keep what they had (R8). Not if the mode is
+  // stricter now than when they had control, and not under Require,
+  // where only a running approval gives control (below).
   auto g = grace.find(key);
-  if (!key.empty() && (g != grace.end()) && (g->second > now)) {
+  if (!key.empty() && (g != grace.end()) && (g->second.until > now) &&
+      (mode <= g->second.mode) && (mode < Mode::RequireViewOnly)) {
     audit(describe(who) + " reconnected within the grace period");
     c.state = State::Control;
-    auto a = approvals.find(key);
-    if ((a != approvals.end()) && (a->second > now))
-      c.approvedUntil = a->second;
     actions.push_back({Action::Accept, id, ""});
     return actions;
   }
@@ -417,19 +421,47 @@ void Controller::disconnected(uint64_t id, uint64_t now)
 
   std::string key = userKey(c.who);
   if ((c.state == State::Control) && !key.empty())
-    grace[key] = now + (uint64_t)ReconnectGraceSeconds * 1000;
+    grace[key] = {now + (uint64_t)ReconnectGraceSeconds * 1000,
+                  effectiveMode()};
 
-  if (c.prompt) {
-    auto p = promptStates.find(c.prompt);
-    if (p != promptStates.end()) {
-      auto& v = p->second.conns;
-      v.erase(std::remove(v.begin(), v.end(), id), v.end());
-      if (v.empty())
-        promptStates.erase(p);
-    }
-  }
-
+  leavePrompt(id);
   conns.erase(it);
+}
+
+void Controller::localDisconnect(uint64_t id, uint64_t now)
+{
+  auto it = conns.find(id);
+  if ((it == conns.end()) || (it->second.state == State::Gone))
+    return;
+  Conn& c = it->second;
+
+  audit("The local user disconnected " + describe(c.who));
+  leavePrompt(id);
+  c.state = State::Gone;
+  c.waiting = false;
+  startCooldown(c.who, now);
+
+  // Other connections of the same user keep control they have, but a
+  // later reconnection doesn't get it back without asking
+  std::string key = userKey(c.who);
+  if (!key.empty())
+    grace.erase(key);
+}
+
+void Controller::leavePrompt(uint64_t id)
+{
+  auto it = conns.find(id);
+  if ((it == conns.end()) || !it->second.prompt)
+    return;
+
+  auto p = promptStates.find(it->second.prompt);
+  it->second.prompt = 0;
+  if (p == promptStates.end())
+    return;
+  auto& v = p->second.conns;
+  v.erase(std::remove(v.begin(), v.end(), id), v.end());
+  if (v.empty())
+    promptStates.erase(p);
 }
 
 std::vector<Action> Controller::answer(uint64_t promptId, bool approve,
@@ -622,7 +654,7 @@ std::vector<Action> Controller::tick(uint64_t now)
   for (auto it = cooldowns.begin(); it != cooldowns.end();)
     it = (it->second <= now) ? cooldowns.erase(it) : std::next(it);
   for (auto it = grace.begin(); it != grace.end();)
-    it = (it->second <= now) ? grace.erase(it) : std::next(it);
+    it = (it->second.until <= now) ? grace.erase(it) : std::next(it);
   for (auto it = approvals.begin(); it != approvals.end();)
     it = (it->second <= now) ? approvals.erase(it) : std::next(it);
 

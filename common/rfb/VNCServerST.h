@@ -26,6 +26,8 @@
 
 #include <sys/time.h>
 
+#include <set>
+
 #include <core/Timer.h>
 
 #include <rfb/VNCServer.h>
@@ -97,6 +99,7 @@ namespace rfb {
                            const char* reason) override;
     void closeClients(const char* reason) override {closeClients(reason, nullptr);}
     SConnection* getConnection(network::Socket* sock) override;
+    SConnection* getConnectionById(uint64_t id) override;
 
     void add_changed(const core::Region& region) override;
     void add_copied(const core::Region& dest,
@@ -124,6 +127,9 @@ namespace rfb {
     void keyEvent(uint32_t keysym, uint32_t keycode, bool down);
     void pointerEvent(VNCSConnectionST* client,
                       const core::Point& pos, uint16_t buttonMask);
+    // releasePointer() lets go of the buttons the client is holding
+    // down, if it is the one using the pointer
+    void releasePointer(VNCSConnectionST* client);
 
     void handleClipboardRequest(VNCSConnectionST* client);
     void handleClipboardAnnounce(VNCSConnectionST* client, bool available);
@@ -203,6 +209,9 @@ namespace rfb {
     VNCSConnectionST* pointerClient;
     VNCSConnectionST* clipboardClient;
     std::list<VNCSConnectionST*> clipboardRequestors;
+    // The ones SDesktop::queryConnection() has seen, which it must hear
+    // about again when they close, whatever their state by then
+    std::set<VNCSConnectionST*> queriedClients;
 
     time_t pointerClientTime;
 

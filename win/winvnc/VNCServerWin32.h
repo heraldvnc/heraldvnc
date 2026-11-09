@@ -155,6 +155,10 @@ namespace winvnc {
     access::Local detectLocal();
     void applyAccess(const std::vector<access::Action>& actions);
     void checkAccess();
+    // The local user ends connections (toast, tray, Disconnect all): no
+    // reconnect grace for them, and a cool-down
+    void disconnectLocally(rfb::SConnection* conn, const char* reason);
+    void disconnectAllLocally(const char* reason);
     void sendPrompts(int client);
     void sendAccess(int client);
     agent::AccessState currentAccess();
