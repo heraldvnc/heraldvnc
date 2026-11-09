@@ -39,6 +39,10 @@ add_executable(tcpfilter tcpfilter.cxx)
 target_link_libraries(tcpfilter PRIVATE network GTest::gtest_main)
 gtest_discover_tests(tcpfilter)
 
+add_executable(connlifecycle connlifecycle.cxx)
+target_link_libraries(connlifecycle PRIVATE rfbserver rfb network rdr core GTest::gtest_main)
+gtest_discover_tests(connlifecycle)
+
 add_executable(latencystats latencystats.cxx)
 target_link_libraries(latencystats PRIVATE rfb GTest::gtest_main)
 gtest_discover_tests(latencystats)
