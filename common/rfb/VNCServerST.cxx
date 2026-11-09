@@ -706,6 +706,14 @@ SConnection* VNCServerST::getConnection(network::Socket* sock) {
   return nullptr;
 }
 
+SConnection* VNCServerST::getConnectionById(uint64_t id) {
+  for (VNCSConnectionST* client : clients) {
+    if (client->getId() == id)
+      return client;
+  }
+  return nullptr;
+}
+
 void VNCServerST::handleTimeout(core::Timer* t)
 {
   if (t == &frameTimer) {

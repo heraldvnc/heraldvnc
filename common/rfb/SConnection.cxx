@@ -25,6 +25,7 @@
 #include <string.h>
 
 #include <algorithm>
+#include <atomic>
 
 #include <core/LogWriter.h>
 #include <core/i18n.h>
@@ -58,13 +59,16 @@ static const unsigned CLOSE_GRACE_TIME = 5;
 
 static core::LogWriter vlog("SConnection");
 
+static std::atomic<uint64_t> nextConnectionId(1);
+
 SConnection::SConnection(network::Socket* s, AccessRights accessRights_)
   : readyForSetColourMapEntries(false), sock(s),
     socketTimer(this, &SConnection::handleSocketTimeout),
     is(nullptr), os(nullptr),
     reader_(nullptr), writer_(nullptr), ssecurity(nullptr),
     authFailureTimer(this, &SConnection::handleAuthFailureTimeout),
-    state_(RFBSTATE_UNINITIALISED), preferredEncoding(encodingRaw),
+    state_(RFBSTATE_UNINITIALISED), id(nextConnectionId++),
+    preferredEncoding(encodingRaw),
     accessRights(accessRights_), hasRemoteClipboard(false),
     hasLocalClipboard(false),
     unsolicitedClipboardAttempt(false)

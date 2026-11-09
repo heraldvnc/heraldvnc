@@ -97,6 +97,7 @@ namespace rfb {
                            const char* reason) override;
     void closeClients(const char* reason) override {closeClients(reason, nullptr);}
     SConnection* getConnection(network::Socket* sock) override;
+    SConnection* getConnectionById(uint64_t id) override;
 
     void add_changed(const core::Region& region) override;
     void add_copied(const core::Region& dest,
