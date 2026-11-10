@@ -345,8 +345,11 @@ bool SSecurityRSAAES::readPublicKey()
   rsa_public_key_init(&clientKey);
   nettle_mpz_set_str_256_u(clientKey.n, size, clientKeyN);
   nettle_mpz_set_str_256_u(clientKey.e, size, clientKeyE);
-  if (!rsa_public_key_prepare(&clientKey))
+  if (!rsa_public_key_prepare(&clientKey)) {
+    // cleanup() only frees a key that was prepared
+    rsa_public_key_clear(&clientKey);
     throw protocol_error(_("Client encryption key is invalid"));
+  }
   return true;
 }
 
