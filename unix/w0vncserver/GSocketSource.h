@@ -42,6 +42,7 @@ private:
   int prepare(int* timeout);
   int dispatch();
   int handleListenerReady(ListenerReadyEvent* event);
+  static void watchListener(ListenerReadyEvent* event);
 
 private:
   GSource* source;

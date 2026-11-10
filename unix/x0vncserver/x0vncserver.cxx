@@ -459,8 +459,18 @@ int main(int argc, char** argv)
       FD_ZERO(&wfds);
 
       FD_SET(ConnectionNumber(dpy), &rfds);
-      for (network::SocketListener* listener : listeners)
+      // A listener resting after running out of resources still has the
+      // connection waiting, so select() would return at once
+      int pause_ms = -1;
+      for (network::SocketListener* listener : listeners) {
+        int left = listener->pauseRemaining();
+        if (left) {
+          if (pause_ms < 0 || left < pause_ms)
+            pause_ms = left;
+          continue;
+        }
         FD_SET(listener->getFd(), &rfds);
+      }
 
       server.getSockets(&sockets);
       int clients_connected = 0;
@@ -494,6 +504,8 @@ int main(int argc, char** argv)
       nextTimeout = core::Timer::checkTimeouts();
       if (nextTimeout >= 0 && (wait_ms == -1 || nextTimeout < wait_ms))
         wait_ms = nextTimeout;
+      if (pause_ms >= 0 && (wait_ms == -1 || pause_ms < wait_ms))
+        wait_ms = pause_ms;
 
       tv.tv_sec = wait_ms / 1000;
       tv.tv_usec = (wait_ms % 1000) * 1000;
@@ -516,11 +528,13 @@ int main(int argc, char** argv)
       // Accept new VNC connections
       for (network::SocketListener* listener : listeners) {
         if (FD_ISSET(listener->getFd(), &rfds)) {
-          network::Socket* sock = listener->accept();
+          bool refused;
+          // A failure must not end the server
+          network::Socket* sock = listener->tryAccept(&refused);
           if (sock) {
             if (!server.addSocket(sock))
               delete sock;
-          } else {
+          } else if (refused) {
             vlog.info(_("Client connection rejected"));
           }
         }

@@ -175,13 +175,13 @@ void Socket::setFd(int fd)
 }
 
 SocketListener::SocketListener(int fd_)
-  : fd(fd_), filter(nullptr)
+  : fd(fd_), filter(nullptr), paused(false), logged(false), unlogged(0)
 {
   initSockets();
 }
 
 SocketListener::SocketListener()
-  : fd(-1), filter(nullptr)
+  : fd(-1), filter(nullptr), paused(false), logged(false), unlogged(0)
 {
   initSockets();
 }
@@ -211,13 +211,95 @@ Socket* SocketListener::accept() {
                              errorNumber);
 
   // Create the socket object & check connection is allowed
-  Socket* s = createSocket(new_sock);
-  if (filter && !filter->verifyConnection(s)) {
+  Socket* s;
+  try {
+    s = createSocket(new_sock);
+  } catch (std::exception&) {
+    closesocket(new_sock);
+    throw;
+  }
+  try {
+    if (filter && !filter->verifyConnection(s)) {
+      delete s;
+      return nullptr;
+    }
+  } catch (std::exception&) {
     delete s;
-    return nullptr;
+    throw;
   }
 
   return s;
+}
+
+// How long a listener rests after running out of resources: long enough
+// not to spin, short enough not to matter once they're back
+static const int AcceptPauseMs = 100;
+
+Socket* SocketListener::tryAccept(bool* refused)
+{
+  if (refused)
+    *refused = false;
+  if (pauseRemaining())
+    return nullptr;
+
+  try {
+    Socket* s = accept();
+    if (!s && refused)
+      *refused = true;
+    return s;
+  } catch (core::socket_error& e) {
+    acceptFailed(e.what(), e.err);
+  } catch (std::exception& e) {
+    acceptFailed(e.what(), 0);
+  }
+  return nullptr;
+}
+
+int SocketListener::pauseRemaining()
+{
+  if (!paused)
+    return 0;
+
+  auto left = std::chrono::duration_cast<std::chrono::microseconds>(
+    pausedUntil - std::chrono::steady_clock::now()).count();
+  if (left <= 0) {
+    paused = false;
+    return 0;
+  }
+  // Round up, or a caller would wait 0 ms and spin
+  return (int)((left + 999) / 1000);
+}
+
+void SocketListener::acceptFailed(const char* what, int err)
+{
+  auto now = std::chrono::steady_clock::now();
+  bool resources;
+
+#ifdef WIN32
+  resources = (err == WSAEMFILE) || (err == WSAENOBUFS);
+#else
+  resources = (err == EMFILE) || (err == ENFILE) ||
+              (err == ENOBUFS) || (err == ENOMEM);
+#endif
+
+  if (resources) {
+    paused = true;
+    pausedUntil = now + std::chrono::milliseconds(AcceptPauseMs);
+  }
+
+  // A peer can cause these as often as it likes, so don't let it fill
+  // the log
+  if (logged && (now - lastLog < std::chrono::seconds(1))) {
+    unlogged++;
+    return;
+  }
+  if (unlogged)
+    vlog.error(_("%s (and %u more since the last report)"), what, unlogged);
+  else
+    vlog.error("%s", what);
+  logged = true;
+  lastLog = now;
+  unlogged = 0;
 }
 
 void SocketListener::listen(int sock)

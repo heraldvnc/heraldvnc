@@ -49,7 +49,9 @@ struct SocketState {
 struct ListenerReadyEvent {
   GSocketSource* instance;
   network::SocketListener* listener;
+  GIOChannel* channel;
   GIOCondition condition;
+  guint resume;  // the timeout that watches it again after a pause, or 0
 };
 
 GSourceFuncs GSocketSource::sourceFuncs {
@@ -84,8 +86,11 @@ GSocketSource::~GSocketSource()
   for (GIOChannel* channel : channels)
     g_io_channel_unref(channel);
 
-  for (ListenerReadyEvent* event : listenerEvents)
+  for (ListenerReadyEvent* event : listenerEvents) {
+    if (event->resume)
+      g_source_remove(event->resume);
     delete event;
+  }
 
   server->getSockets(&sockets);
   for (network::Socket* sock : sockets) {
@@ -123,21 +128,28 @@ void GSocketSource::listen()
     event = new ListenerReadyEvent();
     event->instance = this;
     event->listener = listener;
+    event->channel = channel;
+    event->resume = 0;
 
     listenerEvents.push_back(event);
 
-    g_io_add_watch(
-      channel,
-      static_cast<GIOCondition>((G_IO_IN | G_IO_ERR | G_IO_HUP)),
-      [](GIOChannel*, GIOCondition condition, void* data) {
-        ListenerReadyEvent* event_;
-
-        event_ = static_cast<ListenerReadyEvent*>(data);
-        event_->condition = condition;
-        return event_->instance->handleListenerReady(event_);
-      },
-      event);
+    watchListener(event);
   }
+}
+
+void GSocketSource::watchListener(ListenerReadyEvent* event)
+{
+  g_io_add_watch(
+    event->channel,
+    static_cast<GIOCondition>((G_IO_IN | G_IO_ERR | G_IO_HUP)),
+    [](GIOChannel*, GIOCondition condition, void* data) {
+      ListenerReadyEvent* event_;
+
+      event_ = static_cast<ListenerReadyEvent*>(data);
+      event_->condition = condition;
+      return event_->instance->handleListenerReady(event_);
+    },
+    event);
 }
 
 int GSocketSource::prepare(int* timeout)
@@ -235,9 +247,28 @@ int GSocketSource::handleListenerReady(ListenerReadyEvent* event)
     return G_SOURCE_CONTINUE;
   }
 
-  sock = listener->accept();
+  // An exception mustn't unwind through GLib, and a failure must not
+  // end the server
+  bool refused;
+  sock = listener->tryAccept(&refused);
   if (!sock) {
-    vlog.error(_("Client connection rejected"));
+    if (refused)
+      vlog.error(_("Client connection rejected"));
+
+    // Out of resources: the connection is still waiting, so watching the
+    // listener now would call us straight back. Rest, then watch again.
+    int pause = listener->pauseRemaining();
+    if (pause) {
+      event->resume = g_timeout_add(pause, [](void* data) {
+        ListenerReadyEvent* event_;
+
+        event_ = static_cast<ListenerReadyEvent*>(data);
+        event_->resume = 0;
+        watchListener(event_);
+        return G_SOURCE_REMOVE;
+      }, event);
+      return G_SOURCE_REMOVE;
+    }
     return G_SOURCE_CONTINUE;
   }
 

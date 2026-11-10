@@ -21,6 +21,7 @@
 #ifndef __NETWORK_SOCKET_H__
 #define __NETWORK_SOCKET_H__
 
+#include <chrono>
 #include <list>
 
 #include <limits.h>
@@ -91,6 +92,19 @@ namespace network {
     // if one is installed.  Otherwise, returns 0.
     Socket* accept();
 
+    // tryAccept() is accept() for a server's main loop: it never throws,
+    // whatever a peer or the system does. Null means nothing was
+    // accepted: refused (set if the filter turned the connection down)
+    // or a failure, which is logged (at most once a second). If it was
+    // for lack of resources (too
+    // many open files, no buffers) the connection is still waiting, so
+    // the listener pauses: until pauseRemaining() is 0, tryAccept() gives
+    // null at once and the caller shouldn't wait on the listener, or the
+    // loop would spin.
+    Socket* tryAccept(bool* refused = nullptr);
+    // Milliseconds until tryAccept() will try again, or 0
+    int pauseRemaining();
+
     virtual int getMyPort() = 0;
 
     // setFilter() applies the specified filter to all new connections
@@ -109,6 +123,15 @@ namespace network {
   protected:
     int fd;
     ConnectionFilter* filter;
+
+  private:
+    void acceptFailed(const char* what, int err);
+
+    bool paused;
+    std::chrono::steady_clock::time_point pausedUntil;
+    bool logged;
+    std::chrono::steady_clock::time_point lastLog;
+    unsigned unlogged;
   };
 
 }
