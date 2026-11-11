@@ -244,6 +244,31 @@ static void processParams(int argc, char** argv) {
 // -=- main
 //
 
+// Process-wide hardening that costs nothing at run time. Each policy is
+// best effort: one Windows refuses is logged, and the server still runs.
+static void applyMitigations() {
+  PROCESS_MITIGATION_IMAGE_LOAD_POLICY image = {};
+  // No DLLs from network shares or from files marked low integrity, and
+  // a DLL that System32 has is taken from there, not from our folder
+  image.NoRemoteImages = 1;
+  image.NoLowMandatoryLabelImages = 1;
+  image.PreferSystem32Images = 1;
+  if (!SetProcessMitigationPolicy(ProcessImageLoadPolicy, &image,
+                                  sizeof(image)))
+    vlog.error(_("Unable to restrict where DLLs are loaded from: %lu"),
+               GetLastError());
+
+  PROCESS_MITIGATION_STRICT_HANDLE_CHECK_POLICY handles = {};
+  // Using a handle that isn't open is a bug: stop there and write a dump,
+  // rather than carry on with whatever the number refers to later
+  handles.RaiseExceptionOnInvalidHandleReference = 1;
+  handles.HandleExceptionsPermanentlyEnabled = 1;
+  if (!SetProcessMitigationPolicy(ProcessStrictHandleCheckPolicy, &handles,
+                                  sizeof(handles)))
+    vlog.error(_("Unable to enable strict handle checks: %lu"),
+               GetLastError());
+}
+
 int WINAPI WinMain(HINSTANCE /*inst*/, HINSTANCE /*prevInst*/, char* /*cmdLine*/, int /*cmdShow*/) {
   int result = 0;
 
@@ -290,6 +315,8 @@ int WINAPI WinMain(HINSTANCE /*inst*/, HINSTANCE /*prevInst*/, char* /*cmdLine*/
 	logParams.setParam("*:stderr:0");
 #endif
     rfb::win32::initEventLogLogger(VNCServerService::Name);
+
+    applyMitigations();
 
     // - By default, just log errors to stderr
     
