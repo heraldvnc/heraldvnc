@@ -58,7 +58,8 @@ VNCServerService::VNCServerService()
   , sessionEvent(CreateEvent(nullptr, FALSE, FALSE, "Global\\SessionEventHeraldVNC"))
   , sessionEventCad(CreateEvent(nullptr, FALSE, FALSE, "Global\\SessionEventHeraldVNCCad")) {
   if (sasLibrary == nullptr) {
-    sasLibrary = LoadLibrary("sas.dll");
+    sasLibrary = LoadLibraryEx("sas.dll", nullptr,
+                               LOAD_LIBRARY_SEARCH_SYSTEM32);
     if (sasLibrary != nullptr)
       _SendSAS = (SendSAS_proto)(void*)GetProcAddress(sasLibrary, "SendSAS");
   }

@@ -54,7 +54,8 @@ UINT winvnc::ui::windowDpi(HWND hwnd)
 UINT winvnc::ui::monitorDpi(HMONITOR monitor)
 {
   typedef HRESULT (WINAPI *Fn)(HMONITOR, int, UINT*, UINT*);
-  static HMODULE shcore = LoadLibraryA("shcore.dll");
+  static HMODULE shcore = LoadLibraryExA("shcore.dll", nullptr,
+                                         LOAD_LIBRARY_SEARCH_SYSTEM32);
   static Fn fn = shcore ? (Fn)(void*)GetProcAddress(shcore,
                                                     "GetDpiForMonitor")
                         : nullptr;
