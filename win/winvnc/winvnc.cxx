@@ -126,7 +126,7 @@ static void processParams(int argc, char** argv) {
 
       if (strcasecmp(argv[i], "-connect") == 0) {
         runServer = false;
-        const char *host = nullptr;
+        std::string host;
         if (i+1 < argc) {
           host = argv[i+1];
           i++;
@@ -135,7 +135,7 @@ static void processParams(int argc, char** argv) {
           if (ancd.showDialog())
             host = ancd.getHostName();
         }
-        if (host != nullptr) {
+        if (!host.empty()) {
           printf(_("Sending connect request to VNC Server...\n"));
           agent::MessageWriter msg(agent::MsgReverseConnect);
           msg.str(host);

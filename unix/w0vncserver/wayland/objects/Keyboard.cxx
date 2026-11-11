@@ -224,7 +224,8 @@ uint32_t Keyboard::rfbcodeToKeycode(uint32_t rfbcode)
 {
   if (!context)
     return XKB_KEYCODE_INVALID;
-  if (rfbcode >= sizeof(codeMapQnumToKeyCode))
+  if (rfbcode >= sizeof(codeMapQnumToKeyCode) /
+                 sizeof(codeMapQnumToKeyCode[0]))
     return XKB_KEYCODE_INVALID;
   if (codeMapQnumToKeyCode[rfbcode] == 0)
     return XKB_KEYCODE_INVALID;

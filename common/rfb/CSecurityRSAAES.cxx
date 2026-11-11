@@ -213,8 +213,11 @@ bool CSecurityRSAAES::readPublicKey()
   rsa_public_key_init(&serverKey);
   nettle_mpz_set_str_256_u(serverKey.n, size, serverKeyN);
   nettle_mpz_set_str_256_u(serverKey.e, size, serverKeyE);
-  if (!rsa_public_key_prepare(&serverKey))
+  if (!rsa_public_key_prepare(&serverKey)) {
+    // cleanup() only frees a key that was prepared
+    rsa_public_key_clear(&serverKey);
     throw protocol_error(_("Server encryption key is invalid"));
+  }
   return true;
 }
 
