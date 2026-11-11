@@ -88,6 +88,11 @@ processParams(int argc, char* argv[]) {
 
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE /*prev*/, char* /*cmdLine*/, int /*cmdShow*/) {
 
+  // DLLs come from System32 or this program's folder, never from the
+  // current folder or PATH
+  SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32 |
+                           LOAD_LIBRARY_SEARCH_APPLICATION_DIR);
+
   // Configure debugging output
 #ifdef _DEBUG
   AllocConsole();

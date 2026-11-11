@@ -71,7 +71,10 @@ static void LoadHooks()
   if (hooksLibrary != nullptr)
     return;
 
-  hooksLibrary = LoadLibrary("wm_hooks.dll");
+  // Ships next to the server; its imports come from System32
+  hooksLibrary = LoadLibraryEx("wm_hooks.dll", nullptr,
+                               LOAD_LIBRARY_SEARCH_APPLICATION_DIR |
+                               LOAD_LIBRARY_SEARCH_SYSTEM32);
   if (hooksLibrary == nullptr)
     return;
 

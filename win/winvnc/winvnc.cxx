@@ -247,6 +247,11 @@ static void processParams(int argc, char** argv) {
 int WINAPI WinMain(HINSTANCE /*inst*/, HINSTANCE /*prevInst*/, char* /*cmdLine*/, int /*cmdShow*/) {
   int result = 0;
 
+  // DLLs come from System32 or this program's folder, never from the
+  // current folder or PATH
+  SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32 |
+                           LOAD_LIBRARY_SEARCH_APPLICATION_DIR);
+
   try {
     // - Find the folder for the log file and crash dumps
     //   (%ProgramData% when running as SYSTEM, else %LOCALAPPDATA%)
