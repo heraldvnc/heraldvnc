@@ -638,6 +638,32 @@ void VNCServerWin32::raiseMode(access::Mode mode)
   SetEvent(answerEvent);
 }
 
+void VNCServerWin32::reverseConnect(const std::string& host)
+{
+  startReverseConnect(host);
+}
+
+void VNCServerWin32::startReverseConnect(const std::string& host)
+{
+  vlog.info(_("Reverse connection to %s for the local user"), host.c_str());
+  // From the tray's thread too
+  const std::lock_guard<std::mutex> a(reverseLock);
+  reverseConnects.emplace_back([this, host]() {
+    try {
+      std::string hostname;
+      int port;
+      getHostAndPort(host.c_str(), &hostname, &port, 5500);
+      network::Socket* sock = new TcpSocket(hostname.c_str(), port);
+      const std::lock_guard<std::mutex> b(reverseLock);
+      reverseSockets.push_back(sock);
+      SetEvent(reverseEvent);
+    } catch (std::exception& e) {
+      vlog.error(_("Reverse connection to %s failed: %s"), host.c_str(),
+                 e.what());
+    }
+  });
+}
+
 void VNCServerWin32::giveControl(uint64_t id)
 {
   const std::lock_guard<std::mutex> a(answersLock);
@@ -785,9 +811,11 @@ void VNCServerWin32::checkAgent(core::Timer* /*t*/)
     // Approvals, cool-downs and a raised mode were for the last user (R12)
     if (user != agentServer.user())
       accessControl.newSession();
-    // Keeps trying (whoever has the name may let go); AgentServer
-    // reports a failure once
     agentServer.start(user);
+  } else {
+    // Keeps trying for the command pipe (whoever has the name may let
+    // go); AgentServer reports a failure once. The agent doesn't need it.
+    agentServer.retry();
   }
 
   if (isServiceProcess() && showTrayIcon && !user.empty() &&
@@ -821,15 +849,31 @@ void VNCServerWin32::launchAgent()
     return;
   }
 
+  // Its private channel: the agent gets one end and nothing else
+  HANDLE channel = agentServer.openChannel();
+  if (channel == INVALID_HANDLE_VALUE) {
+    vlog.error(_("Unable to start the agent: no channel for it"));
+    CloseHandle(token);
+    return;
+  }
+
   try {
+    char arg[32];
     // On the user's own desktop, whatever is showing right now
     agentProcess.desktop = "WinSta0\\Default";
     agentProcess.waitForIdle = false;
+    agentProcess.inheritHandles = {channel};
+    snprintf(arg, sizeof(arg), "-channel %llx",
+             (unsigned long long)(uintptr_t)channel);
+    agentProcess.extraParams = arg;
     agentProcess.start(token);
     vlog.info(_("Started the agent for the signed-in user"));
   } catch (std::exception& e) {
     vlog.error(_("Unable to start the agent: %s"), e.what());
   }
+  // The agent has its copy; ours would keep the channel open
+  CloseHandle(channel);
+  agentProcess.inheritHandles.clear();
   CloseHandle(token);
 }
 
@@ -978,8 +1022,29 @@ void VNCServerWin32::sendClients(int client)
   agentServer.send(client, msg);
 }
 
-void VNCServerWin32::agentMessage(int client, agent::MessageReader& msg)
+void VNCServerWin32::agentMessage(int client, const Sender& from,
+                                  agent::MessageReader& msg)
 {
+  // With the service, commands on the named pipe may ask for the
+  // state, disconnect everyone and (as an administrator) connect out.
+  // Everything that grants or changes access comes from the agent's
+  // private channel only. A server running as the user is itself one
+  // of the user's processes, so there's nothing to keep from them.
+  switch (msg.type()) {
+  case agent::MsgRefresh:
+  case agent::MsgDisconnectAll:
+  case agent::MsgReverseConnect:
+    break;
+  default:
+    if (isServiceProcess() && !from.agent) {
+      vlog.error(_("Refused message %u from a command: only the agent "
+                   "may send it"), (unsigned)msg.type());
+      agentServer.disconnect(client);
+      return;
+    }
+    break;
+  }
+
   switch (msg.type()) {
   case agent::MsgRefresh:
     if (!msg.complete())
@@ -1054,22 +1119,15 @@ void VNCServerWin32::agentMessage(int client, agent::MessageReader& msg)
       std::string host = msg.str();
       if (!msg.complete() || host.empty())
         break;
-      vlog.info(_("Reverse connection to %s for the local user"),
-                host.c_str());
-      reverseConnects.emplace_back([this, host]() {
-        try {
-          std::string hostname;
-          int port;
-          getHostAndPort(host.c_str(), &hostname, &port, 5500);
-          network::Socket* sock = new TcpSocket(hostname.c_str(), port);
-          const std::lock_guard<std::mutex> a(reverseLock);
-          reverseSockets.push_back(sock);
-          SetEvent(reverseEvent);
-        } catch (std::exception& e) {
-          vlog.error(_("Reverse connection to %s failed: %s"), host.c_str(),
-                     e.what());
-        }
-      });
+      // From a command: only an administrator may make the server
+      // connect out, unless the server is the user's own
+      if (!from.agent && !from.admin && isServiceProcess()) {
+        vlog.error(_("Refused a reverse connection to %s: only an "
+                     "administrator, or the tray, can ask for one"),
+                   host.c_str());
+        return;
+      }
+      startReverseConnect(host);
       return;
     }
 

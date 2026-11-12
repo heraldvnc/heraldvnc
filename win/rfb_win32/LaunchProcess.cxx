@@ -65,10 +65,34 @@ void LaunchProcess::start(HANDLE userToken, bool createConsole) {
   }
 
   // - Create storage for the process startup information
-  STARTUPINFO sinfo;
-  memset(&sinfo, 0, sizeof(sinfo));
+  STARTUPINFOEX sinfoEx;
+  STARTUPINFO& sinfo = sinfoEx.StartupInfo;
+  std::vector<char> attributes;
+  memset(&sinfoEx, 0, sizeof(sinfoEx));
   sinfo.cb = sizeof(sinfo);
   sinfo.lpDesktop = desktopName;
+
+  // - Inherit exactly the handles asked for
+  DWORD extraFlags = 0;
+  BOOL inherit = FALSE;
+  if (!inheritHandles.empty()) {
+    SIZE_T attrSize = 0;
+    InitializeProcThreadAttributeList(nullptr, 1, 0, &attrSize);
+    attributes.resize(attrSize);
+    sinfoEx.lpAttributeList =
+      (LPPROC_THREAD_ATTRIBUTE_LIST)attributes.data();
+    if (!InitializeProcThreadAttributeList(sinfoEx.lpAttributeList, 1, 0,
+                                           &attrSize) ||
+        !UpdateProcThreadAttribute(sinfoEx.lpAttributeList, 0,
+                                   PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+                                   inheritHandles.data(),
+                                   inheritHandles.size() * sizeof(HANDLE),
+                                   nullptr, nullptr))
+      throw core::win32_error("Unable to launch process", GetLastError());
+    sinfo.cb = sizeof(sinfoEx);
+    extraFlags = EXTENDED_STARTUPINFO_PRESENT;
+    inherit = TRUE;
+  }
 
   // - Concoct a suitable command-line
   std::string exePath;
@@ -88,6 +112,8 @@ void LaunchProcess::start(HANDLE userToken, bool createConsole) {
   //       because CreateProcess doesn't make ApplicationName argv[0] in C programs.
   std::string cmdLine;
   cmdLine = (std::string)"\"" + exeName + "\" " + params;
+  if (!extraParams.empty())
+    cmdLine += " " + extraParams;
   DWORD flags = createConsole ? CREATE_NEW_CONSOLE : CREATE_NO_WINDOW;
   BOOL success;
   if (userToken != INVALID_HANDLE_VALUE) {
@@ -97,20 +123,24 @@ void LaunchProcess::start(HANDLE userToken, bool createConsole) {
       throw core::win32_error("Unable to create environment", GetLastError());
     success = CreateProcessAsUser(userToken, exePath.c_str(),
                                   (char*)cmdLine.c_str(),
-                                  nullptr, nullptr, FALSE,
-                                  flags | CREATE_UNICODE_ENVIRONMENT,
+                                  nullptr, nullptr, inherit,
+                                  flags | extraFlags |
+                                  CREATE_UNICODE_ENVIRONMENT,
                                   env, nullptr, &sinfo, &procInfo);
     DWORD err = GetLastError();
     DestroyEnvironmentBlock(env);
     SetLastError(err);
   } else {
     success = CreateProcess(exePath.c_str(), (char*)cmdLine.c_str(),
-                            nullptr, nullptr, FALSE,
-                            flags, nullptr, nullptr,
+                            nullptr, nullptr, inherit,
+                            flags | extraFlags, nullptr, nullptr,
                             &sinfo, &procInfo);
   }
+  DWORD launchError = GetLastError();
+  if (sinfoEx.lpAttributeList)
+    DeleteProcThreadAttributeList(sinfoEx.lpAttributeList);
   if (!success)
-    throw core::win32_error("Unable to launch process", GetLastError());
+    throw core::win32_error("Unable to launch process", launchError);
 
   // Wait for it to finish initialising
   if (waitForIdle)

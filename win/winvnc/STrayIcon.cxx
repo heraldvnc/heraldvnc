@@ -23,6 +23,7 @@
 #endif
 
 #include "STrayIcon.h"
+#include "AddNewClientDialog.h"
 #include "TrayVisibility.h"
 #include "VNCServerService.h"
 #include "resource.h"
@@ -141,7 +142,6 @@ class STrayIcon : public TrayIcon {
 public:
   STrayIcon(STrayIconThread& t) :
     vncConfig("heraldvnc-config.exe", t.server.isService() ? "-noconsole -service" : "-noconsole"),
-    vncConnect("heraldvnc-server.exe", "-noconsole -connect"),
     vncStop("heraldvnc-server.exe", "-noconsole -stop"), thread(t) {
 
     SetTimer(getHandle(), TIMER_STATUS, 3000, nullptr);
@@ -238,7 +238,17 @@ public:
         launchAsUser(vncConfig);
         break;
       case ID_CONNECT:
-        launchAsUser(vncConnect);
+        {
+          // Asked here and sent by us, not by a separate -connect
+          // process: the command pipe doesn't take connections from
+          // the user (D46)
+          AddNewClientDialog dialog;
+          if (dialog.showDialog()) {
+            std::string host = dialog.getHostName();
+            if (!host.empty())
+              thread.server.reverseConnect(host);
+          }
+        }
         break;
       case ID_DISCONNECT:
         thread.server.disconnectClients("tray menu disconnect");
@@ -347,7 +357,6 @@ protected:
   }
 
   LaunchProcess vncConfig;
-  LaunchProcess vncConnect;
   LaunchProcess vncStop;
   STrayIconThread& thread;
   ControlPanel * CPanel;
