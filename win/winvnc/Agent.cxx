@@ -135,6 +135,12 @@ void Agent::handle(MessageReader& msg)
       uint32_t flags = msg.u32();
       settings.toastSeconds = msg.u8();
       settings.banner = msg.u8() != 0;
+      // Added later: an older server leaves it out
+      if (!msg.complete()) {
+        uint8_t size = msg.u8();
+        if (size <= (uint8_t)Notifier::BannerSize::Large)
+          settings.bannerSize = (Notifier::BannerSize)size;
+      }
       // A newer server may add fields at the end
       if (!msg.ok())
         break;

@@ -36,6 +36,7 @@
 
 #include <condition_variable>
 #include <mutex>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -53,9 +54,24 @@ namespace winvnc {
       virtual void disconnectAllSessions() = 0;
     };
 
+    enum class BannerSize { Small, Medium, Large };
+
+    // "Small", "Medium" or "Large", any case; false if it's none of them
+    static bool parseBannerSize(const std::string& name, BannerSize* size) {
+      static const char* names[] = {"Small", "Medium", "Large"};
+      for (int i = 0; i < 3; i++) {
+        if (_stricmp(name.c_str(), names[i]) == 0) {
+          *size = (BannerSize)i;
+          return true;
+        }
+      }
+      return false;
+    }
+
     struct Settings {
       int toastSeconds = 5;      // 3-10, or 0 for no toast
       bool banner = true;
+      BannerSize bannerSize = BannerSize::Medium;
       bool indicatorOff = false; // by policy (D20): no toast, no banner
     };
 
