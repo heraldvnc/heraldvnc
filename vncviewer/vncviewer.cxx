@@ -91,11 +91,11 @@ static const char *about_text()
   // encodings, so we need to make sure we get a fresh string every
   // time.
   snprintf(buffer, sizeof(buffer),
-           _("TigerVNC v%s\n"
+           _("HeraldVNC Viewer v%s (based on TigerVNC %s)\n"
              "Built on: %s\n"
              "Copyright (C) 1999-%d TigerVNC team and many others (see README.rst)\n"
              "See https://www.tigervnc.org for information on TigerVNC."),
-           PACKAGE_VERSION, BUILD_TIMESTAMP, 2026);
+           HERALDVNC_VERSION, PACKAGE_VERSION, BUILD_TIMESTAMP, 2026);
 
   return buffer;
 }
@@ -155,7 +155,7 @@ void disconnect()
 
 void about_vncviewer()
 {
-  fl_message_title(_("About TigerVNC"));
+  fl_message_title(_("About HeraldVNC Viewer"));
   fl_message("%s", about_text());
 }
 
@@ -248,7 +248,7 @@ static void CleanupSignalHandler(int sig)
 {
   // CleanupSignalHandler allows C++ object cleanup to happen because it calls
   // exit() rather than the default which is to abort.
-  vlog.info(_("Termination signal %d has been received. TigerVNC will now exit."), sig);
+  vlog.info(_("Termination signal %d has been received. HeraldVNC Viewer will now exit."), sig);
   exit(1);
 }
 
@@ -259,7 +259,7 @@ static void init_fltk()
 
   // Proper Gnome Shell integration requires that we set a sensible
   // WM_CLASS for the window.
-  Fl_Window::default_xclass("vncviewer");
+  Fl_Window::default_xclass("heraldvnc-viewer");
 
   // Set the default icon for all windows.
 #ifdef WIN32
@@ -278,7 +278,7 @@ static void init_fltk()
 
   Fl_Window::default_icons(lg, sm);
 #elif ! defined(__APPLE__)
-  const int icon_sizes[] = {128, 64, 48, 32, 24, 22, 16};
+  const int icon_sizes[] = {256, 128, 64, 48, 32, 24, 16};
 
   Fl_PNG_Image *icons[sizeof(icon_sizes)/sizeof(icon_sizes[0])];
   int count;
@@ -290,7 +290,7 @@ static void init_fltk()
       char icon_path[PATH_MAX];
       bool exists;
 
-      sprintf(icon_path, "%s/icons/hicolor/%dx%d/apps/tigervnc.png",
+      sprintf(icon_path, "%s/icons/hicolor/%dx%d/apps/heraldvnc.png",
               CMAKE_INSTALL_FULL_DATADIR, icon_size, icon_size);
 
       struct stat st;
@@ -322,7 +322,7 @@ static void init_fltk()
   fl_message_hotspot(false);
 
   // Avoid empty titles for popups
-  fl_message_title_default("TigerVNC");
+  fl_message_title_default("HeraldVNC Viewer");
 
   // FLTK exposes these so that we can translate them.
   fl_no     = _("No");
@@ -353,13 +353,13 @@ static void init_fltk()
   Fl_File_Chooser::hidden_label = _("Show hidden files");
 
 #ifdef __APPLE__
-  Fl_Mac_App_Menu::about = _("About TigerVNC");
+  Fl_Mac_App_Menu::about = _("About HeraldVNC Viewer");
   Fl_Mac_App_Menu::print = ""; // Don't want the print item
   Fl_Mac_App_Menu::services = _("Services");
-  Fl_Mac_App_Menu::hide = _("Hide TigerVNC");
+  Fl_Mac_App_Menu::hide = _("Hide HeraldVNC Viewer");
   Fl_Mac_App_Menu::hide_others = _("Hide others");
   Fl_Mac_App_Menu::show = _("Show all");
-  Fl_Mac_App_Menu::quit = _("Quit TigerVNC");
+  Fl_Mac_App_Menu::quit = _("Quit HeraldVNC Viewer");
 
   fl_mac_set_about(about_callback, nullptr);
 
@@ -415,7 +415,7 @@ static void usage(const char *programName)
   fprintf(stderr, _("\n"
           "Options:\n\n"
           "  -display Xdisplay  - Specifies the X display for the viewer window\n"
-          "  -geometry geometry - Initial position of the main TigerVNC window. See the\n"
+          "  -geometry geometry - Initial position of the main HeraldVNC window. See the\n"
           "                       man page for details.\n"));
 #endif
 

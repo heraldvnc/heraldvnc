@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+<title>HeraldVNC</title>
+<rect x="8" y="8" width="240" height="240" rx="52" fill="#14213D"/>
+<g transform="translate(43.09 135.08) scale(0.91)">
+<path fill="#F6F0E1" d="M32.6 -10.23 L108.68 -34.95 L108.68 76.77 L70.64 52.77 L32.6 76.77 Z"/>
+<rect x="55.64" y="8.86" width="30" height="20" rx="3" fill="none" stroke="#14213D" stroke-width="4.5"/>
+<path d="M63.64 35.86 H77.64" stroke="#14213D" stroke-width="4.5" stroke-linecap="round"/>
+<g transform="rotate(-18)" fill="#E0A93B">
+<path d="M0 -11 H4 L14 -7 V7 L4 11 H0 Z"/>
+<rect x="12" y="-7" width="116" height="14"/>
+<rect x="63.0" y="-12" width="14" height="24" rx="4"/>
+<path d="M126 -7 C157.0 -7 176.84 -19.8 188 -36 V36 C176.84 19.8 157.0 7 126 7 Z"/>
+<ellipse cx="188" cy="0" rx="5" ry="36" fill="#F4C96B"/>
+</g></g>
+</svg>

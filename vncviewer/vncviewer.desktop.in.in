@@ -1,10 +1,10 @@
 [Desktop Entry]
-Name=TigerVNC
+Name=HeraldVNC Viewer
 GenericName=Remote desktop viewer
 Comment=Connect to VNC server and display remote desktop
-Exec=@CMAKE_INSTALL_FULL_BINDIR@/vncviewer
-Icon=tigervnc
+Exec=@CMAKE_INSTALL_FULL_BINDIR@/heraldvnc-viewer
+Icon=heraldvnc
 Terminal=false
 Type=Application
-StartupWMClass=vncviewer
+StartupWMClass=heraldvnc-viewer
 Categories=Network;RemoteAccess;
