@@ -37,7 +37,7 @@ namespace rfb {
   class auth_cancelled : public std::runtime_error {
   public:
     auth_cancelled() noexcept
-      : std::runtime_error("Authentication cancelled") {}
+      : std::runtime_error("Authentication canceled") {}
   };
 }
 #endif

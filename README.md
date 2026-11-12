@@ -93,10 +93,10 @@ own session from the tray menu ("Remote access for this session", until they
 sign out; `AllowRaiseMode`, on), and give control to a remote user who wasn't
 approved in time. The settings are on the Access page of `heraldvnc-config`;
 each can also be set by policy under `HKLM\SOFTWARE\Policies\HeraldVNC\Server`,
-which wins and shows the setting greyed out. Every decision is written to the
+which wins and shows the setting grayed out. Every decision is written to the
 Application event log.
 
-Only the organisation can turn this off, with the policy value `DisableIndicator`
+Only the organization can turn this off, with the policy value `DisableIndicator`
 (DWORD 1) under `HKLM\SOFTWARE\Policies\HeraldVNC\Server`, e.g. for kiosks and
 signage. Then there's no notification, banner or blinking, but the tray still
 shows the connected state, connections are still logged, and the service writes a

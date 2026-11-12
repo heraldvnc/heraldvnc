@@ -459,7 +459,7 @@ void win32::SKeyboard::keyEvent(uint32_t keysym, uint32_t keycode, bool down)
             break;
           }
         }
-        vlog.info(_("Ignoring unrecognised Latin-1 keysym 0x%x"), keysym);
+        vlog.info(_("Ignoring unrecognized Latin-1 keysym 0x%x"), keysym);
       }
       return;
     }

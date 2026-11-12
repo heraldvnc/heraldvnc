@@ -131,7 +131,7 @@ bool SConnection::processMsg()
   case RFBSTATE_CLOSING:
     throw std::logic_error("SConnection::processMsg: Called while closing");
   case RFBSTATE_UNINITIALISED:
-    throw std::logic_error("SConnection::processMsg: Not initialised yet?");
+    throw std::logic_error("SConnection::processMsg: Not initialized yet?");
   default:
     throw std::logic_error("SConnection::processMsg: Invalid state");
   }
@@ -306,7 +306,7 @@ bool SConnection::processSecurityFailure()
 
 bool SConnection::processInitMsg()
 {
-  vlog.debug("Reading client initialisation");
+  vlog.debug("Reading client initialization");
   if (!reader_->readClientInit())
     return false;
 

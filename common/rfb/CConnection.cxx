@@ -176,7 +176,7 @@ bool CConnection::processMsg()
   case RFBSTATE_CLOSING:
     throw std::logic_error("CConnection::processMsg: Called while closing");
   case RFBSTATE_UNINITIALISED:
-    throw std::logic_error("CConnection::processMsg: Not initialised yet?");
+    throw std::logic_error("CConnection::processMsg: Not initialized yet?");
   default:
     throw std::logic_error("CConnection::processMsg: Invalid state");
   }
@@ -396,7 +396,7 @@ bool CConnection::processSecurityReasonMsg()
 
 bool CConnection::processInitMsg()
 {
-  vlog.debug("Reading server initialisation");
+  vlog.debug("Reading server initialization");
   return reader_->readServerInit();
 }
 
@@ -547,7 +547,7 @@ void CConnection::serverInit(int width, int height,
   server.setName(name);
 
   state_ = RFBSTATE_NORMAL;
-  vlog.debug("Initialisation done");
+  vlog.debug("Initialization done");
 
   initDone();
   assert(framebuffer != nullptr);

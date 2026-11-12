@@ -198,7 +198,7 @@ void DeviceFrameBuffer::setCursor(HCURSOR hCursor, VNCServer* server)
       if ((bi.bV5RedMask != ((unsigned)0xff << ridx*8)) ||
           (bi.bV5GreenMask != ((unsigned)0xff << gidx*8)) ||
           (bi.bV5BlueMask != ((unsigned)0xff << bidx*8)))
-        throw std::invalid_argument("Unsupported cursor colour format");
+        throw std::invalid_argument("Unsupported cursor color format");
 
       uint8_t* rwbuffer = buffer.data();
       for (int y = 0; y < height; y++) {

@@ -75,7 +75,7 @@ namespace rfb {
 
         std::string note;
         if (anyPolicy)
-          note = _("Settings shown greyed out are set by your organization.");
+          note = _("Settings shown grayed out are set by your organization.");
         if (winvnc::indicatorDisabledByPolicy()) {
           if (!note.empty())
             note += " ";

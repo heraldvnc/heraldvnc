@@ -61,7 +61,7 @@ void network::initSockets() {
   WSADATA initResult;
   
   if (WSAStartup(requiredVersion, &initResult) != 0)
-    throw core::socket_error(_("Failed to initialise Winsock"), errorNumber);
+    throw core::socket_error(_("Failed to initialize Winsock"), errorNumber);
 #else
   signal(SIGPIPE, SIG_IGN);
 #endif
