@@ -75,7 +75,7 @@ PixelFormat DeviceContext::getPF(HDC dc) {
       switch (bi.bmiHeader.biBitCount) {
       case 16:
         // RGB 555 - High Colour
-        vlog.info(_("16-bit high colour"));
+        vlog.info(_("16-bit high color"));
         rMask = 0x7c00;
         bMask = 0x001f;
         gMask = 0x03e0;
@@ -83,7 +83,7 @@ PixelFormat DeviceContext::getPF(HDC dc) {
       case 24:
       case 32:
         // RGB 888 - True Colour
-        vlog.info(_("24/32-bit high colour"));
+        vlog.info(_("24/32-bit high color"));
         rMask = 0xff0000;
         gMask = 0x00ff00;
         bMask = 0x0000ff;
@@ -133,7 +133,7 @@ PixelFormat DeviceContext::getPF(HDC dc) {
     depth = bpp;
     if (bpp < 8)
       bpp = 8;
-    vlog.info(_("%d-colour palettised"), 1<<depth);
+    vlog.info(_("%d-color palettized"), 1<<depth);
     // Aren't really used, but set them to keep the compiler happy
     redMax = redShift = 0;
     greenMax = greenShift = 0;

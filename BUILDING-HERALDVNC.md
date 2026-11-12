@@ -40,7 +40,7 @@ HeraldVNC has its own version, `HERALDVNC_VERSION` in the top-level
 TigerVNC base, so the server reports e.g. `0.1.0 (based on TigerVNC 1.16.80)`.
 
 - `0.x.y` until the first public release, which will be `1.0.0`.
-- Minor (`0.x`): new features or behaviour changes. Patch (`0.x.y`): fixes only.
+- Minor (`0.x`): new features or behavior changes. Patch (`0.x.y`): fixes only.
 - Bump `HERALDVNC_VERSION` on `main` right after branching a release, so
   `main` always carries the next version.
 

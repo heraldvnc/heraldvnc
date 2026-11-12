@@ -194,7 +194,7 @@ BEGIN
     CONTROL         "List1",IDC_LIST_CONNECTIONS,"SysListView32",LVS_REPORT | 
                     LVS_SHOWSELALWAYS | LVS_ALIGNLEFT | LVS_NOSORTHEADER | 
                     WS_BORDER | WS_TABSTOP,7,25,253,76
-    LTEXT           "Authorised clients list",IDC_STATIC_KLIENTS_LIST,87,7,
+    LTEXT           "Authorized clients list",IDC_STATIC_KLIENTS_LIST,87,7,
                     74,11,SS_CENTERIMAGE
     GROUPBOX        "Control of selected clients",
                     IDC_STATIC_SELECTED_KLIENTS,7,108,124,103

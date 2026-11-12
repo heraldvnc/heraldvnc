@@ -282,7 +282,7 @@ void Viewport::handleClipboardAnnounce(bool available)
   }
 
   if (!hasFocus()) {
-    vlog.debug("Got notification of new clipboard on server whilst not focused, ignoring");
+    vlog.debug("Got notification of new clipboard on server while not focused, ignoring");
     return;
   }
 
@@ -590,7 +590,7 @@ void Viewport::handleClipboardChange(int source, void *data)
 #endif
 
   if (!self->hasFocus()) {
-    vlog.debug("Local clipboard changed whilst not focused, will notify server later");
+    vlog.debug("Local clipboard changed while not focused, will notify server later");
     self->clipboardSource = source;
     self->pendingClientClipboard = true;
     // Clear any older client clipboard from the server

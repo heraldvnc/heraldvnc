@@ -127,7 +127,7 @@ void Timer::repeat(int timeoutMs_) {
   }
 
   if (msBetween(&lastDueTime, &dueTime) != 0)
-    vlog.error("Timer incorrectly modified whilst repeating");
+    vlog.error("Timer incorrectly modified while repeating");
 
   if (timeoutMs_ != -1)
     timeoutMs = timeoutMs_;
