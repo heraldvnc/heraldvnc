@@ -312,7 +312,9 @@ int WINAPI WinMain(HINSTANCE /*inst*/, HINSTANCE /*prevInst*/, char* /*cmdLine*/
 	logParams.setParam(isAgent ? "*:stderr:0" : "*:stderr:100");
 #else
     initFileLogger(logFile.c_str());
-	logParams.setParam("*:stderr:0");
+    // Errors only, until the Log setting says otherwise. Release builds
+    // have no stderr logger.
+    logParams.setParam("*:file:0");
 #endif
     rfb::win32::initEventLogLogger(VNCServerService::Name);
 
