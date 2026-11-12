@@ -1,4 +1,4 @@
-.TH vncviewer 1 "" "TigerVNC" "Virtual Network Computing"
+.TH heraldvnc-viewer 1 "" "HeraldVNC" "Virtual Network Computing"
 .SH NAME
 vncviewer \- VNC viewer for X
 .SH SYNOPSIS

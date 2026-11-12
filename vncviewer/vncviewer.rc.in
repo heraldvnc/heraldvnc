@@ -25,8 +25,8 @@ LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_UK
 //
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION @RCVERSION@
- PRODUCTVERSION @RCVERSION@
+ FILEVERSION @HERALDVNC_RCVERSION@
+ PRODUCTVERSION @HERALDVNC_RCVERSION@
  FILEFLAGSMASK 0x3fL
 #ifdef _DEBUG
  FILEFLAGS 0x1L
@@ -42,16 +42,16 @@ BEGIN
         BLOCK "080904b0"
         BEGIN
             VALUE "Comments", "\0"
-            VALUE "CompanyName", "TigerVNC team\0"
-            VALUE "FileDescription", "TigerVNC\0"
-            VALUE "ProductName", "TigerVNC\0"
-            VALUE "FileVersion", "@RCVERSION@\0"
-            VALUE "InternalName", "vncviewer\0"
+            VALUE "CompanyName", "HeraldVNC\0"
+            VALUE "FileDescription", "HeraldVNC Viewer\0"
+            VALUE "ProductName", "HeraldVNC Viewer\0"
+            VALUE "FileVersion", "@HERALDVNC_VERSION@\0"
+            VALUE "InternalName", "heraldvnc-viewer\0"
             VALUE "LegalCopyright", "Copyright (C) 1999-2026 TigerVNC team and many others (see README.rst)\0"
-            VALUE "LegalTrademarks", "TigerVNC\0"
-            VALUE "OriginalFilename", "vncviewer.exe\0"
+            VALUE "LegalTrademarks", "\0"
+            VALUE "OriginalFilename", "heraldvnc-viewer.exe\0"
             VALUE "PrivateBuild", "\0"
-            VALUE "ProductVersion", "@VERSION@\0"
+            VALUE "ProductVersion", "@HERALDVNC_VERSION@ (based on TigerVNC @VERSION@)\0"
             VALUE "SpecialBuild", "\0"
         END
     END
@@ -70,7 +70,7 @@ END
 
 // Icon with lowest ID value placed first to ensure application icon
 // remains consistent on all systems.
-IDI_ICON                ICON    DISCARDABLE     "@CMAKE_SOURCE_DIR@/media/icons/tigervnc.ico"
+IDI_ICON                ICON    DISCARDABLE     "@CMAKE_SOURCE_DIR@/media/icons/heraldvnc.ico"
 
 #endif    // English (U.K.) resources
 /////////////////////////////////////////////////////////////////////////////
