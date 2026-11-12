@@ -23,6 +23,7 @@
 #endif
 
 #include "STrayIcon.h"
+#include "TrayVisibility.h"
 #include "VNCServerService.h"
 #include "resource.h"
 
@@ -317,6 +318,9 @@ public:
       if (!inUse)
         blinkOn = false;
       setIcon(currentIcon());
+      // On the taskbar, not hidden in the overflow, while anyone is
+      // connected (D53)
+      visibility.update(inUse && !thread.server.indicatorDisabled());
 
       return 0;
 
@@ -352,6 +356,7 @@ protected:
   agent::AccessState access;
   bool inUse = false;
   bool blinkOn = false;
+  TrayVisibility visibility;
 };
 
 
