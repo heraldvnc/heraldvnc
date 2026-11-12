@@ -34,6 +34,7 @@
 #include <rfb_win32/Registry.h>
 
 #include <winvnc/AccessController.h>
+#include <winvnc/Notifier.h>
 #include <winvnc/Policy.h>
 
 namespace rfb {
@@ -70,7 +71,7 @@ namespace rfb {
         flag(IDC_REQUIRE_NAMED, "RequireNamedUsers", false);
         flag(IDC_REMOTE_SECURE, "RemoteSecureDesktop", true);
         flag(IDC_ALLOW_RAISE, "AllowRaiseMode", true);
-        flag(IDC_SHOW_BANNER, "ShowBanner", true);
+        banner();
         number(IDC_NOTIFY_SECONDS, "NotificationSeconds", 5);
 
         std::string note;
@@ -111,7 +112,7 @@ namespace rfb {
         saveFlag(IDC_REQUIRE_NAMED, "RequireNamedUsers");
         saveFlag(IDC_REMOTE_SECURE, "RemoteSecureDesktop");
         saveFlag(IDC_ALLOW_RAISE, "AllowRaiseMode");
-        saveFlag(IDC_SHOW_BANNER, "ShowBanner");
+        saveBanner();
         saveNumber(IDC_NOTIFY_SECONDS, "NotificationSeconds", 3, 10);
         return true;
       }
@@ -159,6 +160,38 @@ namespace rfb {
           return;
         int v = getItemInt(id);
         regKey.setInt(name, v < lo ? lo : (v > hi ? hi : v));
+      }
+
+      // One list for ShowBanner and BannerSize: Off, Small, Medium, Large
+      void banner() {
+        static const char* labels[] = {
+          _("Off"), _("Small"), _("Medium"), _("Large")
+        };
+        HWND combo = GetDlgItem(handle, IDC_SHOW_BANNER);
+        unsigned long v;
+        bool byPolicy = winvnc::policyDword("ShowBanner", &v);
+        bool on = byPolicy ? v != 0 : regKey.getBool("ShowBanner", true);
+        winvnc::Notifier::BannerSize size;
+
+        SendMessage(combo, CB_RESETCONTENT, 0, 0);
+        for (const char* label : labels)
+          SendMessageA(combo, CB_ADDSTRING, 0, (LPARAM)label);
+        if (!winvnc::Notifier::parseBannerSize(
+              regKey.getString("BannerSize", "Medium"), &size))
+          size = winvnc::Notifier::BannerSize::Medium;
+        SendMessage(combo, CB_SETCURSEL, on ? 1 + (int)size : 0, 0);
+        lock(IDC_SHOW_BANNER, byPolicy);
+      }
+
+      void saveBanner() {
+        static const char* names[] = {"Small", "Medium", "Large"};
+        int i = SendMessage(GetDlgItem(handle, IDC_SHOW_BANNER),
+                            CB_GETCURSEL, 0, 0);
+        if ((i < 0) || (i > 3) || policySet("ShowBanner"))
+          return;
+        regKey.setBool("ShowBanner", i != 0);
+        if (i != 0)
+          regKey.setString("BannerSize", names[i - 1]);
       }
 
       void saveFlag(int id, const char* name) {

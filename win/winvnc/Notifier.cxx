@@ -50,7 +50,25 @@ static const int ToastPadding = 14;
 static const int ToastMargin = 16;
 static const int ButtonWidth = 110;
 static const int ButtonHeight = 28;
-static const int BannerHeight = 28;
+
+// The banner at each size: height, font, dots and spacing
+struct BannerStyle {
+  int height;
+  int points;
+  int dot;
+  int gap;
+  int margin;
+};
+static const BannerStyle BannerStyles[] = {
+  {14, 6, 2, 6,  8},  // Small
+  {16, 7, 3, 7, 10},  // Medium
+  {18, 8, 3, 8, 12},  // Large
+};
+
+static const BannerStyle& bannerStyle(Notifier::BannerSize size)
+{
+  return BannerStyles[(int)size];
+}
 
 struct Banner {
   HWND hwnd;
@@ -345,12 +363,12 @@ static Banner* findBanner(Notifier::Impl* im, HWND hwnd)
   return nullptr;
 }
 
-static void placeBanner(const Banner& b)
+static void placeBanner(Notifier::Impl* im, const Banner& b)
 {
   APPBARDATA abd = {};
   UINT dpi = monitorDpi(MonitorFromRect(&b.monitor,
                                         MONITOR_DEFAULTTONEAREST));
-  int h = scale(BannerHeight, dpi);
+  int h = scale(bannerStyle(im->settings.bannerSize).height, dpi);
 
   // Reserve the space like a taskbar, so no window goes under it
   abd.cbSize = sizeof(abd);
@@ -382,7 +400,7 @@ static LRESULT CALLBACK bannerProc(HWND hwnd, UINT msg, WPARAM wParam,
     if (wParam == ABN_POSCHANGED) {
       Banner* b = findBanner(im, hwnd);
       if (b)
-        placeBanner(*b);
+        placeBanner(im, *b);
     }
     return 0;
 
@@ -400,9 +418,10 @@ static LRESULT CALLBACK bannerProc(HWND hwnd, UINT msg, WPARAM wParam,
       FillRect(dc, &rc, bg);
       DeleteObject(bg);
 
-      int dotR = scale(5, dpi), gap = scale(10, dpi);
-      int avail = rc.right - 2 * (scale(16, dpi) + 2 * dotR + gap);
-      HFONT font = makeFont(dpi, 10, true);
+      const BannerStyle& style = bannerStyle(im->settings.bannerSize);
+      int dotR = scale(style.dot, dpi), gap = scale(style.gap, dpi);
+      int avail = rc.right - 2 * (scale(style.margin, dpi) + 2 * dotR + gap);
+      HFONT font = makeFont(dpi, style.points, true);
       HGDIOBJ old = SelectObject(dc, font);
       layout(dc, im->runs, avail, false, 0, &pieces, &used);
       TEXTMETRICW tm;
@@ -494,7 +513,7 @@ static void showBanners(Notifier::Impl* im)
   }
 
   for (const Banner& b : im->banners)
-    placeBanner(b);
+    placeBanner(im, b);
 }
 
 

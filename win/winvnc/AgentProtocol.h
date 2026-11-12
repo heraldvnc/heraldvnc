@@ -51,7 +51,8 @@ namespace winvnc {
 
     enum MessageType : uint16_t {
       // Server to agent
-      MsgHello = 1,           // u16 version, u32 PolicyFlags, u8 toast seconds, u8 banner
+      MsgHello = 1,           // u16 version, u32 PolicyFlags, u8 toast seconds, u8 banner,
+                              // u8 banner size (0-2, small to large)
       MsgStatus = 2,          // u8 inUse, u8 acceptNew, str toolTip
       MsgClients = 3,         // u8 acceptNew, u16 n, n x {u64 id, str address, u8 ClientStatus}
       MsgSessions = 4,        // u16 n, n x {u64 id, str name, str address, u8 control}

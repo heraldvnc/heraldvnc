@@ -115,8 +115,8 @@ BEGIN
     CONTROL         "Let the local user tighten remote access for their session",IDC_ALLOW_RAISE,
                     "Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,122,204,12
     GROUPBOX        "While someone is connected",IDC_STATIC,7,140,204,46
-    CONTROL         "Show a banner across the top of every monitor",IDC_SHOW_BANNER,
-                    "Button",BS_AUTOCHECKBOX | WS_TABSTOP,13,152,194,12
+    LTEXT           "Banner across the top of every monitor:",IDC_STATIC,13,154,148,10
+    COMBOBOX        IDC_SHOW_BANNER,150,152,57,60,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
     LTEXT           "Show the notification for (seconds):",IDC_STATIC,13,169,150,10
     EDITTEXT        IDC_NOTIFY_SECONDS,166,167,41,13,ES_NUMBER
     LTEXT           "",IDC_POLICY_NOTE,7,192,204,36

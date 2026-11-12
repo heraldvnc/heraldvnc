@@ -99,6 +99,8 @@ static BoolParameter showTrayIcon("ShowTrayIcon",
 static BoolParameter showBanner("ShowBanner",
   _("Show a banner across the top of every monitor while anyone is "
     "connected"), true);
+static StringParameter bannerSize("BannerSize",
+  _("How tall the banner is: Small, Medium or Large"), "Medium");
 static IntParameter notificationSeconds("NotificationSeconds",
   _("How long the notification shows when someone connects, in seconds"),
   5, 3, 10);
@@ -859,6 +861,7 @@ void VNCServerWin32::sendHello(int client)
   hello.u32(policy);
   hello.u8(notifierSettings().toastSeconds);
   hello.u8(showBanner);
+  hello.u8((uint8_t)notifierSettings().bannerSize);
   agentServer.send(client, hello);
 }
 
@@ -869,6 +872,9 @@ Notifier::Settings VNCServerWin32::notifierSettings()
   s.toastSeconds = accessControl.effectiveMode() == access::Mode::Unattended ?
                    0 : (int)notificationSeconds;
   s.banner = showBanner;
+  if (!Notifier::parseBannerSize((const char*)bannerSize, &s.bannerSize))
+    vlog.error(_("Unknown BannerSize \"%s\", using Medium"),
+               (const char*)bannerSize);
   s.indicatorOff = indicatorDisabledByPolicy();
   return s;
 }
