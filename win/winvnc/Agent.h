@@ -67,6 +67,7 @@ namespace winvnc {
     void raiseMode(access::Mode mode) override;
     void giveControl(uint64_t id) override;
     void reverseConnect(const std::string& host) override;
+    void launchTool(Tool tool) override;
 
     // Notifier::Handler interface, on the notifier's thread
     void disconnectSession(uint64_t id) override;

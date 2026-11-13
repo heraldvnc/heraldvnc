@@ -37,7 +37,8 @@ using namespace win32;
 
 
 LaunchProcess::LaunchProcess(const char* exeName_, const char* params_)
-: waitForIdle(true), exeName(exeName_), params(params_) {
+: waitForIdle(true), security(nullptr), suspended(false),
+  exeName(exeName_), params(params_) {
   memset(&procInfo, 0, sizeof(procInfo));
 }
 
@@ -115,6 +116,8 @@ void LaunchProcess::start(HANDLE userToken, bool createConsole) {
   if (!extraParams.empty())
     cmdLine += " " + extraParams;
   DWORD flags = createConsole ? CREATE_NEW_CONSOLE : CREATE_NO_WINDOW;
+  if (suspended)
+    flags |= CREATE_SUSPENDED;
   BOOL success;
   if (userToken != INVALID_HANDLE_VALUE) {
     // The child must get the user's environment, not ours
@@ -123,7 +126,7 @@ void LaunchProcess::start(HANDLE userToken, bool createConsole) {
       throw core::win32_error("Unable to create environment", GetLastError());
     success = CreateProcessAsUser(userToken, exePath.c_str(),
                                   (char*)cmdLine.c_str(),
-                                  nullptr, nullptr, inherit,
+                                  security, security, inherit,
                                   flags | extraFlags |
                                   CREATE_UNICODE_ENVIRONMENT,
                                   env, nullptr, &sinfo, &procInfo);
@@ -132,7 +135,7 @@ void LaunchProcess::start(HANDLE userToken, bool createConsole) {
     SetLastError(err);
   } else {
     success = CreateProcess(exePath.c_str(), (char*)cmdLine.c_str(),
-                            nullptr, nullptr, inherit,
+                            security, security, inherit,
                             flags | extraFlags, nullptr, nullptr,
                             &sinfo, &procInfo);
   }
@@ -143,7 +146,7 @@ void LaunchProcess::start(HANDLE userToken, bool createConsole) {
     throw core::win32_error("Unable to launch process", launchError);
 
   // Wait for it to finish initialising
-  if (waitForIdle)
+  if (waitForIdle && !suspended)
     WaitForInputIdle(procInfo.hProcess, 15000);
 }
 

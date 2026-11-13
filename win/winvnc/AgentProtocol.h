@@ -68,7 +68,8 @@ namespace winvnc {
       MsgReverseConnect = 103,// str host[::port]
       MsgAnswer = 104,        // u64 prompt, u8 approve, u16 minutes (0: default)
       MsgRaiseMode = 105,     // u8 mode: stricter than the admin's, for this session
-      MsgGiveControl = 106    // u64 id of a user waiting for control
+      MsgGiveControl = 106,   // u64 id of a user waiting for control
+      MsgLaunch = 107         // u8 TrayServer::Tool, started as the user
     };
 
     enum PolicyFlags : uint32_t {

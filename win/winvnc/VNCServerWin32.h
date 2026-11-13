@@ -101,6 +101,7 @@ namespace winvnc {
     void raiseMode(access::Mode mode) override;
     void giveControl(uint64_t id) override;
     void reverseConnect(const std::string& host) override;
+    void launchTool(Tool tool) override;
 
   protected:
     // QueryConnectionHandler interface: every authenticated connection
@@ -200,6 +201,8 @@ namespace winvnc {
     AgentServer agentServer;
     core::MethodTimer<VNCServerWin32> agentTimer;
     rfb::win32::LaunchProcess agentProcess;
+    // The tray's tools, started as the user
+    rfb::win32::LaunchProcess settingsTool, stopTool;
     uint64_t agentLaunchedAt;
     core::MethodTimer<VNCServerWin32> sessionsTimer;
     std::vector<Session> sessions;
