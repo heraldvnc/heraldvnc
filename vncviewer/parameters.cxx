@@ -199,7 +199,7 @@ core::BoolParameter
 core::BoolParameter
   shared("Shared",
          _("Don't disconnect other viewers upon connection"),
-         false);
+         true);
 
 #ifdef HAVE_AUDIO
 core::BoolParameter
