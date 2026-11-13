@@ -330,9 +330,9 @@ Default is on.
 .
 .TP
 .B \-Shared
-When you make a connection to a VNC server, all other existing connections are
-normally closed.  This option requests that they be left open, allowing you to
-share the desktop with someone already using it.
+Leave other existing connections to the VNC server open when you connect,
+sharing the desktop with anyone already using it. Default is on; with
+\fB\-Shared=0\fP the server is asked to close the other connections.
 .
 .TP
 .B \-ShortcutModifiers \fIkeys\fP
