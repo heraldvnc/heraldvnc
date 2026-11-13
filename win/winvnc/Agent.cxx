@@ -40,11 +40,10 @@ static LogWriter vlog("Agent");
 
 // Ask the server for its state this often (the tray polls our copy)
 static const DWORD RefreshInterval = 1000;
-// The server has just started us, so its pipe should be there
-static const int ConnectAttempts = 10;
 
-Agent::Agent()
-  : pipe(true), tray(nullptr), notifier(nullptr), prompt(nullptr),
+Agent::Agent(HANDLE channel_)
+  : pipe(true), channel(channel_), tray(nullptr), notifier(nullptr),
+    prompt(nullptr),
     policy(0), inUse(false),
     outgoingEvent(CreateEvent(nullptr, FALSE, FALSE, nullptr)), quit(false)
 {
@@ -66,20 +65,14 @@ int Agent::run()
     return 0;
   }
 
-  for (int attempt = 0; ; attempt++) {
-    try {
-      pipe.connect();
-      break;
-    } catch (std::exception& e) {
-      // Say why at once (a squatted name shows up here), then keep quiet
-      if (attempt == 0)
-        vlog.error("%s", e.what());
-      if (attempt + 1 >= ConnectAttempts) {
-        vlog.error(_("Giving up on the server: %s"), e.what());
-        return 1;
-      }
-      Sleep(1000);
-    }
+  // Only the channel the server handed us: never a pipe found by name,
+  // which someone else could have created
+  try {
+    pipe.attach(channel);
+  } catch (std::exception& e) {
+    vlog.error(_("The agent must be started by the HeraldVNC service: %s"),
+               e.what());
+    return 1;
   }
 
   try {
@@ -331,6 +324,13 @@ void Agent::giveControl(uint64_t id)
 {
   MessageWriter msg(MsgGiveControl);
   msg.u64(id);
+  queue(msg);
+}
+
+void Agent::reverseConnect(const std::string& host)
+{
+  MessageWriter msg(MsgReverseConnect);
+  msg.str(host);
   queue(msg);
 }
 

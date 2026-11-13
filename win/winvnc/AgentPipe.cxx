@@ -31,6 +31,7 @@
 #include <winsock2.h>
 #include <windows.h>
 #include <aclapi.h>
+#include <bcrypt.h>
 #include <sddl.h>
 
 #include <core/Exception.h>
@@ -95,6 +96,40 @@ static DWORD tokenIntegrity(HANDLE token)
   return *GetSidSubAuthority(sid, *GetSidSubAuthorityCount(sid) - 1);
 }
 
+// An administrator whose token is elevated (not a filtered UAC token,
+// where Administrators is there for denying only)
+static bool isElevatedAdmin(HANDLE token)
+{
+  TOKEN_ELEVATION elevation;
+  std::vector<uint8_t> info;
+  DWORD len = 0;
+  BYTE admins[SECURITY_MAX_SID_SIZE];
+  DWORD size = sizeof(admins);
+
+  if (!GetTokenInformation(token, TokenElevation, &elevation,
+                           sizeof(elevation), &len) ||
+      !elevation.TokenIsElevated)
+    return false;
+  if (!CreateWellKnownSid(WinBuiltinAdministratorsSid, nullptr, admins,
+                          &size))
+    return false;
+
+  // Not CheckTokenMembership: the client only lets us identify it
+  GetTokenInformation(token, TokenGroups, nullptr, 0, &len);
+  if (len == 0)
+    return false;
+  info.resize(len);
+  if (!GetTokenInformation(token, TokenGroups, info.data(), len, &len))
+    return false;
+  const TOKEN_GROUPS* groups = (const TOKEN_GROUPS*)info.data();
+  for (DWORD i = 0; i < groups->GroupCount; i++) {
+    if (EqualSid(groups->Groups[i].Sid, (PSID)admins) &&
+        (groups->Groups[i].Attributes & SE_GROUP_ENABLED))
+      return true;
+  }
+  return false;
+}
+
 static std::vector<uint8_t> ownSid()
 {
   HANDLE token;
@@ -127,7 +162,7 @@ static std::string sidString(const std::vector<uint8_t>& sid)
 AgentServer::AgentServer(EventManager* em_, Handler* handler_)
   : em(em_), handler(handler_), session(0),
     writeEvent(CreateEvent(nullptr, TRUE, FALSE, nullptr)), running(false),
-    failed(false)
+    listening(false), failed(false)
 {
 }
 
@@ -146,14 +181,22 @@ bool AgentServer::start(const std::vector<uint8_t>& userSid_)
     return false;
   }
 
-  if (!createInstance(true))
-    return false;
-
-  failed = false;
   running = true;
+  failed = false;
+  retry();
+  return listening;
+}
+
+void AgentServer::retry()
+{
+  if (!running || listening)
+    return;
+  if (!createInstance(true))
+    return;
+  listening = true;
+  failed = false;
   vlog.debug("Listening on %s for %s", agentPipeName(session).c_str(),
              userSid.empty() ? "nobody" : sidString(userSid).c_str());
-  return true;
 }
 
 void AgentServer::stop()
@@ -164,6 +207,7 @@ void AgentServer::stop()
   }
   instances.clear();
   running = false;
+  listening = false;
 }
 
 void AgentServer::disconnect(int client)
@@ -227,8 +271,8 @@ bool AgentServer::createInstance(bool first)
     // The server keeps retrying, so only say it once
     if (!failed) {
       if (first && (err == ERROR_ACCESS_DENIED || err == ERROR_PIPE_BUSY))
-        vlog.error(_("Another process has taken the agent pipe name, so "
-                     "the tray and notifications won't work"));
+        vlog.error(_("Another process has taken the command pipe name, so "
+                     "-disconnect and -connect won't work"));
       else
         vlog.error("CreateNamedPipe failed: %lu", err);
     }
@@ -236,25 +280,133 @@ bool AgentServer::createInstance(bool first)
     return false;
   }
 
-  Instance* in = new Instance;
-  in->pipe = pipe;
-  // Not "in->event = ...": the temporary Handle would close it
-  in->event.h = CreateEvent(nullptr, TRUE, FALSE, nullptr);
-  if (!em->addEvent(in->event, this)) {
-    vlog.error("Unable to wait for the agent pipe");
-    CloseHandle(pipe);
-    delete in;
+  Instance* in = newInstance(pipe);
+  if (!in)
     return false;
-  }
-  instances.push_back(in);
   listen(in);
   return true;
 }
+
+AgentServer::Instance* AgentServer::newInstance(HANDLE pipe)
+{
+  Instance* in = nullptr;
+
+  // An ended private channel's place can be taken again
+  for (Instance* old : instances) {
+    if (old->dead) {
+      in = old;
+      break;
+    }
+  }
+  if (!in) {
+    in = new Instance;
+    instances.push_back(in);
+  }
+  in->pipe = pipe;
+  in->connected = in->verified = in->greeted = false;
+  in->trusted = in->dead = in->admin = false;
+  in->pending = false;
+  in->messages = MessageBuffer();
+  // Not "in->event = ...": the temporary Handle would close it
+  if (!in->event.h)
+    in->event.h = CreateEvent(nullptr, TRUE, FALSE, nullptr);
+  ResetEvent(in->event);
+  if (!em->addEvent(in->event, this)) {
+    vlog.error("Unable to wait for the agent pipe");
+    CloseHandle(pipe);
+    in->pipe = INVALID_HANDLE_VALUE;
+    in->dead = true;
+    return nullptr;
+  }
+  return in;
+}
+
+HANDLE AgentServer::openChannel()
+{
+  unsigned char rnd[16];
+  std::string name, self, sddl;
+  PSECURITY_DESCRIPTOR sd;
+  SECURITY_ATTRIBUTES sa = {}, inheritable = {};
+  HANDLE pipe, client;
+
+  // One agent at a time
+  for (Instance* in : instances) {
+    if (in->trusted && !in->dead)
+      drop(in);
+  }
+
+  // A name nobody can guess; it only has to be unique, since nobody
+  // but SYSTEM may open it and we take its one instance at once
+  if (BCryptGenRandom(nullptr, rnd, sizeof(rnd),
+                      BCRYPT_USE_SYSTEM_PREFERRED_RNG) != 0) {
+    vlog.error("Unable to make a name for the agent channel");
+    return INVALID_HANDLE_VALUE;
+  }
+  name = "\\\\.\\pipe\\HeraldVNC\\agent\\";
+  for (unsigned char c : rnd) {
+    char hex[3];
+    snprintf(hex, sizeof(hex), "%02x", c);
+    name += hex;
+  }
+
+  self = sidString(ownSid());
+  if (self.empty()) {
+    vlog.error("Unable to find the server's own user");
+    return INVALID_HANDLE_VALUE;
+  }
+  sddl = "D:P(A;;GA;;;SY)(A;;GA;;;" + self + ")";
+  if (!ConvertStringSecurityDescriptorToSecurityDescriptorA(
+        sddl.c_str(), SDDL_REVISION_1, &sd, nullptr)) {
+    vlog.error("Unable to build the channel's security: %lu", GetLastError());
+    return INVALID_HANDLE_VALUE;
+  }
+  sa.nLength = sizeof(sa);
+  sa.lpSecurityDescriptor = sd;
+  pipe = CreateNamedPipeA(name.c_str(),
+                          PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED |
+                          FILE_FLAG_FIRST_PIPE_INSTANCE,
+                          PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT |
+                          PIPE_REJECT_REMOTE_CLIENTS,
+                          1, PipeBuffer, PipeBuffer, 0, &sa);
+  LocalFree(sd);
+  if (pipe == INVALID_HANDLE_VALUE) {
+    vlog.error("Unable to create the agent channel: %lu", GetLastError());
+    return INVALID_HANDLE_VALUE;
+  }
+
+  inheritable.nLength = sizeof(inheritable);
+  inheritable.bInheritHandle = TRUE;
+  client = CreateFileA(name.c_str(), GENERIC_READ | GENERIC_WRITE, 0,
+                       &inheritable, OPEN_EXISTING, FILE_FLAG_OVERLAPPED,
+                       nullptr);
+  if (client == INVALID_HANDLE_VALUE) {
+    vlog.error("Unable to open the agent channel: %lu", GetLastError());
+    CloseHandle(pipe);
+    return INVALID_HANDLE_VALUE;
+  }
+
+  Instance* in = newInstance(pipe);
+  if (!in) {
+    CloseHandle(client);
+    return INVALID_HANDLE_VALUE;
+  }
+  // Already connected (we are the client), and it's the agent
+  in->connected = true;
+  in->verified = true;
+  in->trusted = true;
+  read(in);
+  vlog.debug("Opened the agent channel");
+  return client;
+}
+
+
 
 void AgentServer::listen(Instance* in)
 {
   in->connected = false;
   in->verified = false;
+  in->greeted = false;
+  in->admin = false;
   in->messages = MessageBuffer();
   memset(&in->ov, 0, sizeof(in->ov));
   in->ov.hEvent = in->event;
@@ -308,6 +460,8 @@ void AgentServer::cancel(Instance* in)
 
 void AgentServer::closeInstance(Instance* in)
 {
+  if (in->pipe == INVALID_HANDLE_VALUE)
+    return;
   cancel(in);
   em->removeEvent(in->event);
   DisconnectNamedPipe(in->pipe);
@@ -321,6 +475,15 @@ void AgentServer::drop(Instance* in)
     vlog.debug("Agent pipe client %d gone",
                (int)(std::find(instances.begin(), instances.end(), in) -
                      instances.begin()));
+  // The agent's channel isn't for anyone else: close it for good
+  if (in->trusted) {
+    vlog.debug("Agent channel closed");
+    closeInstance(in);
+    in->connected = in->verified = in->greeted = false;
+    in->trusted = false;
+    in->dead = true;
+    return;
+  }
   cancel(in);
   DisconnectNamedPipe(in->pipe);
   listen(in);
@@ -328,11 +491,15 @@ void AgentServer::drop(Instance* in)
 
 void AgentServer::listenIfNeeded()
 {
+  size_t named = 0;
   for (Instance* in : instances) {
+    if (in->trusted || in->dead)
+      continue;
     if (!in->connected)
       return;
+    named++;
   }
-  if (instances.size() < MaxInstances)
+  if (named < MaxInstances)
     createInstance(false);
 }
 
@@ -343,6 +510,7 @@ bool AgentServer::verify(Instance* in)
   BOOL gotToken;
   std::vector<uint8_t> sid;
   DWORD integrity;
+  bool elevatedAdmin;
 
   if (!GetNamedPipeClientSessionId(in->pipe, &clientSession) ||
       (clientSession != session)) {
@@ -373,6 +541,7 @@ bool AgentServer::verify(Instance* in)
 
   sid = tokenUserSid(token);
   integrity = tokenIntegrity(token);
+  elevatedAdmin = isElevatedAdmin(token);
   CloseHandle(token);
 
   if (sid != userSid) {
@@ -385,6 +554,7 @@ bool AgentServer::verify(Instance* in)
     return false;
   }
 
+  in->admin = elevatedAdmin;
   return true;
 }
 
@@ -432,15 +602,20 @@ void AgentServer::processEvent(HANDLE event)
   }
 
   // Nothing the client says counts until we know who it is, and we
-  // can only find that out once it has said something
-  bool first = !in->verified;
+  // can only find that out once it has said something. The agent's
+  // channel is the agent by construction.
+  bool first = !in->greeted;
   if (first) {
-    if (!verify(in)) {
-      drop(in);
-      return;
+    if (!in->trusted) {
+      if (!verify(in)) {
+        drop(in);
+        return;
+      }
+      in->verified = true;
     }
-    in->verified = true;
-    vlog.debug("Agent pipe client %d connected", index);
+    in->greeted = true;
+    vlog.debug("Agent pipe client %d connected%s", index,
+               in->trusted ? " (the agent)" : "");
   }
 
   // Take the whole messages out first: a reply that fails drops the
@@ -454,14 +629,16 @@ void AgentServer::processEvent(HANDLE event)
     received.push_back({msg.type(), msg.payload()});
   bad = in->messages.bad();
 
+  // Who it is, before a failed reply to it drops the client
+  Handler::Sender from = { in->trusted, in->admin };
   if (first)
     handler->agentConnected(index);
   for (const auto& m : received) {
     MessageReader r(m.first, m.second.data(), m.second.size());
-    handler->agentMessage(index, r);
+    handler->agentMessage(index, from, r);
   }
 
-  if (!in->verified)
+  if (!in->verified || in->dead)
     return;
   if (bad) {
     vlog.error(_("Malformed message on the agent pipe"));
@@ -580,6 +757,31 @@ void AgentClient::connect()
     throw std::runtime_error(_("The HeraldVNC server pipe isn't owned by "
                                "the server"));
   }
+}
+
+void AgentClient::attach(HANDLE channel)
+{
+  DWORD session, mode;
+  ULONG serverSession;
+
+  close();
+
+  if ((channel == nullptr) || (channel == INVALID_HANDLE_VALUE) ||
+      (GetFileType(channel) != FILE_TYPE_PIPE) ||
+      !GetNamedPipeHandleState(channel, &mode, nullptr, nullptr, nullptr,
+                               nullptr, 0))
+    throw std::runtime_error(_("The agent channel from the server isn't "
+                               "a pipe"));
+  if (!ProcessIdToSessionId(GetCurrentProcessId(), &session) ||
+      !GetNamedPipeServerSessionId(channel, &serverSession))
+    throw win32_error("GetNamedPipeServerSessionId", GetLastError());
+  // The service's server runs in our session; nobody else could have
+  // given us this handle, but check anyway
+  if (serverSession != session)
+    throw std::runtime_error(_("The agent channel belongs to another "
+                               "session"));
+
+  pipe = channel;
 }
 
 void AgentClient::close()

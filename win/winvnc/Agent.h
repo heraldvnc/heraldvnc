@@ -45,7 +45,8 @@ namespace winvnc {
 
   class Agent : public TrayServer, Notifier::Handler, PromptWindow::Handler {
   public:
-    Agent();
+    // channel: the end of the private channel the server handed us
+    explicit Agent(HANDLE channel);
     ~Agent();
 
     // Runs until the server goes away; returns the exit code
@@ -65,6 +66,7 @@ namespace winvnc {
     agent::AccessState accessState() const override;
     void raiseMode(access::Mode mode) override;
     void giveControl(uint64_t id) override;
+    void reverseConnect(const std::string& host) override;
 
     // Notifier::Handler interface, on the notifier's thread
     void disconnectSession(uint64_t id) override;
@@ -78,6 +80,7 @@ namespace winvnc {
     void handle(agent::MessageReader& msg);
 
     AgentClient pipe;
+    HANDLE channel;
     STrayIconThread* tray;
     Notifier* notifier;
     PromptWindow* prompt;

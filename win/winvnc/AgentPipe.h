@@ -18,19 +18,27 @@
 
 // -=- AgentPipe.h
 //
-// The named pipe between the server and the agent (and the -connect and
-// -disconnect commands): \\.\pipe\HeraldVNC\control\<session>.
+// The pipes between the server and the agent, and the -connect and
+// -disconnect commands.
 //
-// Server side: only the signed-in user of the server's session may
-// connect, never at low integrity, never from another machine. The
-// server checks every client's session and user before it acts on
-// anything the client sends, and refuses to run the channel at all if
-// someone else already owns the name.
+// The agent's channel is private (D46): a pipe with a random name that
+// only SYSTEM may open, one instance, whose client end the server opens
+// itself and hands to the agent it starts. Nothing else can connect to
+// it, hold it or pretend to be either end, so only the agent can answer
+// prompts, give control or change who may do what.
 //
-// Client side: the client checks that the pipe belongs to SYSTEM or an
-// administrator (or to itself, for a server running as the user), so a
-// process squatting the name can't feed it messages. It connects at
-// identification level, so the server can't act as the user.
+// The commands use a named pipe, \\.\pipe\HeraldVNC\control\<session>.
+// Only the signed-in user of the server's session may connect, never at
+// low integrity, never from another machine. The server checks every
+// client's session and user before it acts on anything the client sends,
+// and refuses to run the pipe at all if someone else already owns the
+// name. What a command may ask for is up to the server: things that
+// reduce access, mostly.
+//
+// Client side (commands): the client checks that the pipe belongs to
+// SYSTEM or an administrator (or to itself, for a server running as the
+// user), so a process squatting the name can't feed it messages. It
+// connects at identification level, so the server can't act as the user.
 
 #ifndef __WINVNC_AGENT_PIPE_H__
 #define __WINVNC_AGENT_PIPE_H__
@@ -59,8 +67,15 @@ namespace winvnc {
     class Handler {
     public:
       virtual ~Handler() {}
+      // Who sent a message, as known when it arrived (the client may
+      // have gone by the time it's handled)
+      struct Sender {
+        bool agent;  // the agent, on its private channel
+        bool admin;  // an elevated administrator, on the command pipe
+      };
       // A verified client sent a message. On the server's thread.
-      virtual void agentMessage(int client, agent::MessageReader& msg) = 0;
+      virtual void agentMessage(int client, const Sender& from,
+                                agent::MessageReader& msg) = 0;
       // A client was verified, so it can be told the current state
       virtual void agentConnected(int client) = 0;
     };
@@ -68,12 +83,21 @@ namespace winvnc {
     AgentServer(rfb::win32::EventManager* em, Handler* handler);
     ~AgentServer();
 
-    // (Re)opens the pipe for this user (empty: nobody, only SYSTEM can
-    // connect). Drops existing clients. Returns false if the name is
-    // taken by someone else.
+    // Starts over for this user (empty: nobody, only SYSTEM can
+    // connect): drops every client, the agent's channel too, and opens
+    // the command pipe. Returns false if the command pipe's name is
+    // taken by someone else; the agent's channel works either way, and
+    // retry() tries the command pipe again.
     bool start(const std::vector<uint8_t>& userSid);
+    void retry();
+    bool commandPipeUp() const { return listening; }
     void stop();
     const std::vector<uint8_t>& user() const { return userSid; }
+
+    // Opens the agent's private channel and returns the end to hand to
+    // the agent, inheritable; close it once the agent has started. An
+    // earlier channel is closed. INVALID_HANDLE_VALUE on failure.
+    HANDLE openChannel();
 
     // Sends to one verified client, or to all of them (client < 0).
     // A client that doesn't take the message within a second is dropped.
@@ -94,6 +118,14 @@ namespace winvnc {
       OVERLAPPED ov;
       bool connected;
       bool verified;
+      // The handler has heard of it
+      bool greeted;
+      // The agent's private channel
+      bool trusted;
+      // A private channel that has ended: never used again
+      bool dead;
+      // An elevated administrator
+      bool admin;
       // An I/O on ov has started and not been collected
       bool pending;
       uint8_t readBuf[4096];
@@ -107,6 +139,7 @@ namespace winvnc {
     void cancel(Instance* in);
     void closeInstance(Instance* in);
     bool verify(Instance* in);
+    Instance* newInstance(HANDLE pipe);
     void listenIfNeeded();
 
     rfb::win32::EventManager* em;
@@ -116,6 +149,7 @@ namespace winvnc {
     std::vector<Instance*> instances;
     rfb::win32::Handle writeEvent;
     bool running;
+    bool listening;
     bool failed;
   };
 
@@ -131,6 +165,8 @@ namespace winvnc {
 
     // Connects to this session's server; throws with a reason
     void connect();
+    // Uses a channel handle the server handed us; throws if it isn't one
+    void attach(HANDLE channel);
     bool isConnected() const { return pipe != INVALID_HANDLE_VALUE; }
     void close();
 

@@ -25,6 +25,8 @@
 #ifndef __WINVNC_TRAY_SERVER_H__
 #define __WINVNC_TRAY_SERVER_H__
 
+#include <string>
+
 #include <winvnc/AgentProtocol.h>
 
 namespace winvnc {
@@ -60,6 +62,8 @@ namespace winvnc {
     virtual agent::AccessState accessState() const = 0;
     virtual void raiseMode(access::Mode mode) = 0;
     virtual void giveControl(uint64_t id) = 0;
+    // Connect to a listening viewer, for the local user
+    virtual void reverseConnect(const std::string& host) = 0;
   };
 
 };

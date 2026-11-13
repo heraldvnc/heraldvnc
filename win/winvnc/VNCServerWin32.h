@@ -100,6 +100,7 @@ namespace winvnc {
     agent::AccessState accessState() const override;
     void raiseMode(access::Mode mode) override;
     void giveControl(uint64_t id) override;
+    void reverseConnect(const std::string& host) override;
 
   protected:
     // QueryConnectionHandler interface: every authenticated connection
@@ -126,7 +127,8 @@ namespace winvnc {
 
     // AgentServer::Handler interface
     void agentConnected(int client) override;
-    void agentMessage(int client, agent::MessageReader& msg) override;
+    void agentMessage(int client, const Sender& from,
+                      agent::MessageReader& msg) override;
 
     // The agent pipe and, with the service, the agent itself
     void checkAgent(core::Timer* t);
@@ -168,6 +170,9 @@ namespace winvnc {
 
   protected:
     // Perform a particular internal function in the server thread
+    // Connects to a listening viewer on a thread of its own
+    void startReverseConnect(const std::string& host);
+
     typedef enum {NoCommand, DisconnectClients, AddClient, SetClientsStatus, GetClientsInfo} Command;
     bool queueCommand(Command cmd, const void* data, int len, bool wait=true);
     Command command;

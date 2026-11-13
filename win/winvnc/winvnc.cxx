@@ -58,6 +58,8 @@ static bool runServer = true;
 static bool close_console = false;
 static bool elevatedRelaunch = false;
 static bool runAgent = false;
+// The agent's end of its private channel, from the service's server
+static HANDLE agentChannel = INVALID_HANDLE_VALUE;
 
 
 // Sends one request to this session's server over the agent pipe
@@ -150,6 +152,8 @@ static void processParams(int argc, char** argv) {
         // Started by the service's server, as the signed-in user
         runServer = false;
         runAgent = true;
+      } else if ((strcasecmp(argv[i], "-channel") == 0) && (i + 1 < argc)) {
+        agentChannel = (HANDLE)(uintptr_t)strtoull(argv[++i], nullptr, 16);
       } else if (strcasecmp(argv[i], "-start") == 0) {
         printf(_("Attempting to start service...\n"));
         runServer = false;
@@ -340,7 +344,7 @@ int WINAPI WinMain(HINSTANCE /*inst*/, HINSTANCE /*prevInst*/, char* /*cmdLine*/
       VNCServerWin32 server;
       result = server.run();
     } else if (runAgent) {
-      Agent agent;
+      Agent agent(agentChannel);
       result = agent.run();
     } else if (runAsService) {
       VNCServerService service;

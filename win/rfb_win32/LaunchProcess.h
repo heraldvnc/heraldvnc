@@ -25,6 +25,7 @@
 #define __RFB_WIN32_LAUNCHPROCESS_H__
 
 #include <string>
+#include <vector>
 
 #include <windows.h>
 
@@ -65,6 +66,11 @@ namespace rfb {
       std::string desktop;
       // Wait (up to 15 s) for the new process to be ready for input
       bool waitForIdle;
+      // Handles the new process inherits, and nothing else; each must
+      // have been made inheritable
+      std::vector<HANDLE> inheritHandles;
+      // Added to the command line of the next start()
+      std::string extraParams;
     protected:
       std::string exeName;
       std::string params;
