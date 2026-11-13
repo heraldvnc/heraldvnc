@@ -7,6 +7,7 @@ add_executable(winvnc4 WIN32
   Agent.cxx
   AgentPipe.cxx
   AgentProtocol.cxx
+  AgentSecurity.cxx
   ControlPanel.cxx
   ManagedListener.cxx
   Notification.cxx

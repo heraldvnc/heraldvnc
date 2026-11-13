@@ -58,13 +58,8 @@ Agent::~Agent()
 
 int Agent::run()
 {
-  // One agent per session
-  Handle mutex(CreateMutexA(nullptr, FALSE, "Local\\HeraldVNC-Agent"));
-  if (!mutex.h || (GetLastError() == ERROR_ALREADY_EXISTS)) {
-    vlog.info(_("Another agent is already running in this session"));
-    return 0;
-  }
-
+  // One agent per session: the server starts only one. No named mutex
+  // to check that, which any program could create first.
   // Only the channel the server handed us: never a pipe found by name,
   // which someone else could have created
   try {
@@ -331,6 +326,14 @@ void Agent::reverseConnect(const std::string& host)
 {
   MessageWriter msg(MsgReverseConnect);
   msg.str(host);
+  queue(msg);
+}
+
+void Agent::launchTool(Tool tool)
+{
+  // The server starts it: we can't hand the user an ordinary token
+  MessageWriter msg(MsgLaunch);
+  msg.u8((uint8_t)tool);
   queue(msg);
 }
 

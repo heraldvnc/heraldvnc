@@ -64,6 +64,11 @@ namespace winvnc {
     virtual void giveControl(uint64_t id) = 0;
     // Connect to a listening viewer, for the local user
     virtual void reverseConnect(const std::string& host) = 0;
+
+    // Start one of the user's tools, as the user (never as the agent or
+    // SYSTEM: anything needing more asks through UAC)
+    enum class Tool { Settings, StopService };
+    virtual void launchTool(Tool tool) = 0;
   };
 
 };

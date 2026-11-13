@@ -105,44 +105,9 @@ static const char* modeLabel(winvnc::access::Mode mode) {
 
 namespace winvnc {
 
-// Starts the process as the user logged on in this session. In service
-// mode we are SYSTEM, so we must never hand the child our own token:
-// it runs with the user's, and anything needing more must ask through
-// UAC. If we can't get the user's token we do nothing.
-static void launchAsUser(LaunchProcess& proc) {
-  try {
-    // The agent, and a server without the service, already are the user
-    if (!isServiceProcess()) {
-      proc.start(INVALID_HANDLE_VALUE);
-      return;
-    }
-
-    DWORD session;
-    HANDLE token = nullptr;
-
-    if (!ProcessIdToSessionId(GetCurrentProcessId(), &session) ||
-        !WTSQueryUserToken(session, &token) ||
-        token == nullptr || token == INVALID_HANDLE_VALUE)
-      throw core::win32_error(_("Unable to find the logged on user"),
-                              GetLastError());
-
-    try {
-      proc.start(token);
-    } catch (...) {
-      CloseHandle(token);
-      throw;
-    }
-    CloseHandle(token);
-  } catch (std::exception& e) {
-    MsgBox(nullptr, e.what(), MB_ICONERROR | MB_OK);
-  }
-}
-
 class STrayIcon : public TrayIcon {
 public:
-  STrayIcon(STrayIconThread& t) :
-    vncConfig("heraldvnc-config.exe", t.server.isService() ? "-noconsole -service" : "-noconsole"),
-    vncStop("heraldvnc-server.exe", "-noconsole -stop"), thread(t) {
+  STrayIcon(STrayIconThread& t) : thread(t) {
 
     SetTimer(getHandle(), TIMER_STATUS, 3000, nullptr);
     SetTimer(getHandle(), TIMER_BLINK, BLINK_INTERVAL, nullptr);
@@ -235,7 +200,7 @@ public:
         }
         break;
       case ID_OPTIONS:
-        launchAsUser(vncConfig);
+        thread.server.launchTool(TrayServer::Tool::Settings);
         break;
       case ID_CONNECT:
         {
@@ -259,10 +224,7 @@ public:
           if (thread.server.isService()) {
             // Stopping the service needs administrator rights, which
             // the stop process asks for through UAC
-            launchAsUser(vncStop);
-            // Don't wait for it when we're torn down: the service
-            // stopping is exactly what ends us
-            vncStop.detach();
+            thread.server.launchTool(TrayServer::Tool::StopService);
           } else {
             thread.server.stop();
           }
@@ -356,8 +318,6 @@ protected:
     return !LCInfo.getDisable() ? thread.inactiveIcon : thread.dis_inactiveIcon;
   }
 
-  LaunchProcess vncConfig;
-  LaunchProcess vncStop;
   STrayIconThread& thread;
   ControlPanel * CPanel;
   ListConnInfo LCInfo;

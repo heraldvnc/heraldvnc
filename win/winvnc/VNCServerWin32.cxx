@@ -23,12 +23,14 @@
 #endif
 
 #include "VNCServerWin32.h"
+#include "AgentSecurity.h"
 #include "resource.h"
 #include "ListConnInfo.h"
 #include "STrayIcon.h"
 #include "Policy.h"
 #include "VNCServerService.h"
 
+#include <core/Exception.h>
 #include <core/LogWriter.h>
 #include <core/i18n.h>
 #include <core/string.h>
@@ -147,6 +149,9 @@ VNCServerWin32::VNCServerWin32()
     agentTimer(this, &VNCServerWin32::checkAgent),
     // The agent reads no settings; errors and connections go to its log
     agentProcess("heraldvnc-server.exe", "-noconsole -agent Log=*:file:30"),
+    settingsTool("heraldvnc-config.exe",
+                 isServiceProcess() ? "-noconsole -service" : "-noconsole"),
+    stopTool("heraldvnc-server.exe", "-noconsole -stop"),
     agentLaunchedAt(0),
     sessionsTimer(this, &VNCServerWin32::checkSessions),
     notifier(nullptr),
@@ -643,6 +648,33 @@ void VNCServerWin32::reverseConnect(const std::string& host)
   startReverseConnect(host);
 }
 
+void VNCServerWin32::launchTool(Tool tool)
+{
+  LaunchProcess& proc = tool == Tool::Settings ? settingsTool : stopTool;
+  HANDLE token = INVALID_HANDLE_VALUE;
+  DWORD session;
+
+  try {
+    // For the agent we are SYSTEM, and never hand a tool our own token;
+    // without the service we already are the user (the tray's thread)
+    if (isServiceProcess()) {
+      if (!ProcessIdToSessionId(GetCurrentProcessId(), &session) ||
+          !WTSQueryUserToken(session, &token))
+        throw core::win32_error(_("Unable to find the signed-in user"),
+                                GetLastError());
+      proc.desktop = "WinSta0\\Default";
+    }
+    proc.waitForIdle = false;
+    proc.start(token);
+    // Not waited for: the stop tool ends us
+    proc.detach();
+  } catch (std::exception& e) {
+    vlog.error(_("Unable to start a tool for the user: %s"), e.what());
+  }
+  if (token != INVALID_HANDLE_VALUE)
+    CloseHandle(token);
+}
+
 void VNCServerWin32::startReverseConnect(const std::string& host)
 {
   vlog.info(_("Reverse connection to %s for the local user"), host.c_str());
@@ -858,7 +890,12 @@ void VNCServerWin32::launchAgent()
   }
 
   try {
+    AgentSecurity security;
     char arg[32];
+
+    // As the user, but out of reach of the user's other programs
+    security.prepare(token);
+
     // On the user's own desktop, whatever is showing right now
     agentProcess.desktop = "WinSta0\\Default";
     agentProcess.waitForIdle = false;
@@ -866,9 +903,25 @@ void VNCServerWin32::launchAgent()
     snprintf(arg, sizeof(arg), "-channel %llx",
              (unsigned long long)(uintptr_t)channel);
     agentProcess.extraParams = arg;
-    agentProcess.start(token);
+    agentProcess.security = security.processSecurity();
+    agentProcess.suspended = true;
+    agentProcess.start(security.token());
+    agentProcess.security = nullptr;
+    agentProcess.suspended = false;
+
+    // It mustn't run before its token is right
+    try {
+      security.finish(agentProcess.procInfo.hProcess);
+    } catch (std::exception&) {
+      TerminateProcess(agentProcess.procInfo.hProcess, 1);
+      agentProcess.detach();
+      throw;
+    }
+    ResumeThread(agentProcess.procInfo.hThread);
     vlog.info(_("Started the agent for the signed-in user"));
   } catch (std::exception& e) {
+    agentProcess.security = nullptr;
+    agentProcess.suspended = false;
     vlog.error(_("Unable to start the agent: %s"), e.what());
   }
   // The agent has its copy; ours would keep the channel open
@@ -1101,6 +1154,15 @@ void VNCServerWin32::agentMessage(int client, const Sender& from,
       if (!msg.complete() || (mode > (uint8_t)access::Mode::RequireReject))
         break;
       doRaiseMode((access::Mode)mode);
+      return;
+    }
+
+  case agent::MsgLaunch:
+    {
+      uint8_t tool = msg.u8();
+      if (!msg.complete() || (tool > (uint8_t)Tool::StopService))
+        break;
+      launchTool((Tool)tool);
       return;
     }
 

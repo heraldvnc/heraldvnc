@@ -71,6 +71,11 @@ namespace rfb {
       std::vector<HANDLE> inheritHandles;
       // Added to the command line of the next start()
       std::string extraParams;
+      // Security for the new process and its first thread; null for the
+      // default
+      SECURITY_ATTRIBUTES* security;
+      // Start it suspended: the caller resumes procInfo.hThread
+      bool suspended;
     protected:
       std::string exeName;
       std::string params;
