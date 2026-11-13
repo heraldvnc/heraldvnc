@@ -433,3 +433,66 @@ TEST(AccessController, audit)
   EXPECT_NE(log[1].find("refused"), std::string::npos);
   EXPECT_TRUE(c.takeAudit().empty());
 }
+
+// D47: while the notifications aren't on the screen, nobody gets in or
+// keeps control unseen
+
+TEST(AccessController, indicatorDownHoldsNewConnections)
+{
+  Controller c = make(Mode::NotifyOnly);
+  EXPECT_TRUE(c.setIndicator(false, 0).empty());
+  EXPECT_FALSE(c.indicatorUp());
+
+  // Held: no answer either way yet
+  EXPECT_TRUE(c.connected(1, alice, 1 * S).empty());
+
+  // Back: let in as the mode says
+  EXPECT_TRUE(has(c.setIndicator(true, 2 * S), Action::Accept, 1));
+}
+
+TEST(AccessController, indicatorDownRefusesAfterThePromptTime)
+{
+  Controller c = make(Mode::NotifyOnly);
+  c.setIndicator(false, 0);
+  c.connected(1, alice, 0);
+  EXPECT_FALSE(has(c.tick(29 * S), Action::Reject, 1));
+  EXPECT_EQ(c.nextDeadline(), 30 * S);
+  EXPECT_TRUE(has(c.tick(30 * S), Action::Reject, 1));
+  // And it's gone for good
+  EXPECT_FALSE(has(c.setIndicator(true, 31 * S), Action::Accept, 1));
+}
+
+TEST(AccessController, indicatorDownTakesControlUntilBack)
+{
+  Controller c = make(Mode::NotifyOnly);
+  EXPECT_TRUE(has(c.connected(1, alice, 0), Action::Accept, 1));
+  EXPECT_TRUE(has(c.setIndicator(false, 1 * S), Action::MakeViewOnly, 1));
+  EXPECT_TRUE(has(c.setIndicator(true, 2 * S), Action::GrantControl, 1));
+}
+
+TEST(AccessController, indicatorDownStopsTheTimer)
+{
+  Controller c = make(Mode::AllowUnlessRefused);
+  EXPECT_TRUE(has(c.connected(1, alice, 0), Action::AcceptViewOnly, 1));
+  c.setIndicator(false, 4 * S);
+  // The 10 s timer would have run out, but nobody could see it
+  EXPECT_FALSE(has(c.tick(20 * S), Action::GrantControl, 1));
+  ASSERT_EQ(c.prompts(20 * S).size(), 1u);
+  EXPECT_TRUE(c.prompts(20 * S)[0].paused);
+  // Back: the 6 s left run from now
+  c.setIndicator(true, 20 * S);
+  EXPECT_FALSE(has(c.tick(25 * S), Action::GrantControl, 1));
+  EXPECT_TRUE(has(c.tick(26 * S), Action::GrantControl, 1));
+}
+
+TEST(AccessController, indicatorBackKeepsAnEndedApprovalEnded)
+{
+  Controller c = make(Mode::RequireViewOnly);
+  c.connected(1, alice, 0);
+  ASSERT_EQ(c.prompts(0).size(), 1u);
+  c.answer(c.prompts(0)[0].id, true, 1, 0);  // one minute
+  EXPECT_TRUE(has(c.setIndicator(false, 10 * S), Action::MakeViewOnly, 1));
+  // The approval runs out while the notifications are gone
+  c.tick(61 * S);
+  EXPECT_FALSE(has(c.setIndicator(true, 62 * S), Action::GrantControl, 1));
+}

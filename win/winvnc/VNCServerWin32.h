@@ -136,6 +136,13 @@ namespace winvnc {
     void sendStatus(int client);
     void sendClients(int client);
     void launchAgent();
+    // The watchdog (D47): the agent's process, whether we hear from it,
+    // and what that means for remote users
+    void watchAgent(HANDLE process);
+    void agentExited();
+    bool agentExpected();
+    // check: also run checkAccess() (not from inside it)
+    void updateIndicator(bool check = true);
     void sendHello(int client);
 
     // The connected remote users, for the notifications
@@ -204,6 +211,10 @@ namespace winvnc {
     // The tray's tools, started as the user
     rfb::win32::LaunchProcess settingsTool, stopTool;
     uint64_t agentLaunchedAt;
+    HANDLE watchedAgent;
+    uint64_t agentHeardAt;
+    int agentFailures;
+    bool indicatorDownReported;
     core::MethodTimer<VNCServerWin32> sessionsTimer;
     std::vector<Session> sessions;
     // Without the service the notifications are in this process

@@ -35,6 +35,18 @@ using namespace winvnc::ui;
 
 static LogWriter vlog("Notifier");
 
+// Whether a window's thread answers within a couple of seconds: a hung
+// UI shows nothing (D47). A window that isn't there yet doesn't count.
+static bool windowAnswers(HWND hwnd)
+{
+  DWORD_PTR result;
+  if (!hwnd)
+    return true;
+  return SendMessageTimeoutW(hwnd, WM_NULL, 0, 0,
+                             SMTO_ABORTIFHUNG | SMTO_BLOCK, 2000,
+                             &result) != 0;
+}
+
 static const UINT WM_NOTIFIER_UPDATE = WM_APP + 1;
 static const UINT WM_NOTIFIER_REBUILD = WM_APP + 2;
 static const UINT WM_BANNER_APPBAR = WM_APP + 3;
@@ -628,6 +640,16 @@ void Notifier::update(const std::vector<Session>& sessions)
   impl->pending = sessions;
   if (impl->control)
     PostMessage(impl->control, WM_NOTIFIER_UPDATE, 0, 0);
+}
+
+bool Notifier::responsive()
+{
+  HWND hwnd;
+  {
+    const std::lock_guard<std::mutex> a(impl->lock);
+    hwnd = impl->control;
+  }
+  return windowAnswers(hwnd);
 }
 
 void Notifier::setSettings(const Settings& settings)
