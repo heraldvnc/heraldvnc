@@ -23,6 +23,8 @@
 #include <map>
 #include <mutex>
 #include <string>
+#include <atomic>
+#include <memory>
 #include <thread>
 #include <vector>
 
@@ -180,6 +182,10 @@ namespace winvnc {
     // Perform a particular internal function in the server thread
     // Connects to a listening viewer on a thread of its own
     void startReverseConnect(const std::string& host);
+    // What a connection may do with control, and view-only (capped at
+    // what it authenticated with)
+    rfb::AccessRights fullRightsOf(rfb::SConnection* conn);
+    rfb::AccessRights viewOnlyRightsOf(rfb::SConnection* conn);
 
     typedef enum {NoCommand, DisconnectClients, AddClient, SetClientsStatus, GetClientsInfo} Command;
     bool queueCommand(Command cmd, const void* data, int len, bool wait=true);
@@ -223,7 +229,13 @@ namespace winvnc {
     // Reverse connections asked for over the pipe connect on their own
     // threads, so that a slow host doesn't hold up the server, and hand
     // the socket back through reverseEvent
-    std::vector<std::thread> reverseConnects;
+    // Connections being made to listening viewers, at most a few at a
+    // time; finished ones are joined when the next one starts
+    struct ReverseAttempt {
+      std::thread thread;
+      std::shared_ptr<std::atomic<bool>> done;
+    };
+    std::vector<ReverseAttempt> reverseConnects;
     std::mutex reverseLock;
     std::vector<network::Socket*> reverseSockets;
     rfb::win32::Handle reverseEvent;

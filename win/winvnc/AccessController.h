@@ -171,6 +171,20 @@ namespace winvnc {
       std::vector<Action> approveWaiting(uint64_t id, int periodMinutes,
                                          uint64_t now);
 
+      // The local user, from the tray's connections list: control for a
+      // connected user (as if approved), or view-only (control taken
+      // away, an approval ended, until given again)
+      std::vector<Action> localGrant(uint64_t id, uint64_t now);
+      std::vector<Action> localViewOnly(uint64_t id, uint64_t now);
+      // Whether a connection has control (false if unknown)
+      bool hasControl(uint64_t id) const;
+
+      // A connection the local user asked for, to a listening viewer:
+      // control at once, in any mode (it is the local user's own doing),
+      // but it waits while the notifications are down like any other
+      std::vector<Action> connectedOut(uint64_t id, const Identity& who,
+                                       uint64_t now);
+
       // Time passes: timers, approval ends
       std::vector<Action> tick(uint64_t now);
       // When tick() next needs to run, or 0 if nothing is waiting
@@ -196,6 +210,7 @@ namespace winvnc {
         bool heldForIndicator = false; // waiting for the indicator...
         uint64_t heldSince = 0;        // ...since then
         bool lostControl = false;     // view-only while it's down
+        bool outgoing = false;        // to a listening viewer
       };
 
       struct PromptState {

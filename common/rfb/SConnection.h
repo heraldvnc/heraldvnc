@@ -134,6 +134,9 @@ namespace rfb {
     // Whether the security type checked that name (see SSecurity)
     bool isUserNameVerified() const { return userNameVerified; }
 
+    // We connected to a listening viewer, rather than it to us
+    virtual bool isReverseConnection() const { return false; }
+
     network::Socket* getSock() { return sock; }
 
     // getId() is unique to this connection and never reused while the

@@ -607,6 +607,69 @@ std::vector<Action> Controller::approveWaiting(uint64_t id, int periodMinutes,
   return actions;
 }
 
+std::vector<Action> Controller::localGrant(uint64_t id, uint64_t now)
+{
+  std::vector<Action> actions;
+  auto it = conns.find(id);
+  if ((it == conns.end()) || (it->second.state == State::Gone) ||
+      (it->second.state == State::Control) || it->second.heldForIndicator)
+    return actions;
+  audit("The local user gave control to " + describe(id));
+  leavePrompt(id);
+  grant(id, 0, now, &actions);
+  return actions;
+}
+
+std::vector<Action> Controller::localViewOnly(uint64_t id, uint64_t now)
+{
+  std::vector<Action> actions;
+  auto it = conns.find(id);
+  if ((it == conns.end()) || (it->second.state != State::Control))
+    return actions;
+  Conn& c = it->second;
+  audit("The local user made " + describe(id) + " view-only");
+  c.approvedUntil = 0;
+  std::string key = userKey(c.who);
+  if (!key.empty())
+    approvals.erase(key);
+  actions.push_back({Action::MakeViewOnly, id,
+                     "The local user made the connection view-only"});
+  c.state = State::ViewOnly;
+  // Can be given control again from the tray
+  c.waiting = true;
+  (void)now;
+  return actions;
+}
+
+bool Controller::hasControl(uint64_t id) const
+{
+  auto it = conns.find(id);
+  return (it != conns.end()) && (it->second.state == State::Control);
+}
+
+std::vector<Action> Controller::connectedOut(uint64_t id, const Identity& who,
+                                             uint64_t now)
+{
+  std::vector<Action> actions;
+  Conn& c = conns[id];
+
+  c.who = who;
+  c.state = State::Held;
+  if (!indicator) {
+    audit("A connection to the listening viewer at " + who.address +
+          " waits for the notifications to come back");
+    c.heldForIndicator = true;
+    c.outgoing = true;
+    c.heldSince = now;
+    return actions;
+  }
+  audit("The local user connected to the listening viewer at " +
+        who.address);
+  c.state = State::Control;
+  actions.push_back({Action::Accept, id, ""});
+  return actions;
+}
+
 void Controller::pausePrompts(uint64_t now)
 {
   for (auto& p : promptStates) {
@@ -742,8 +805,10 @@ std::vector<Action> Controller::setIndicator(bool up, uint64_t now)
       held.push_back({c.first, c.second.who});
   }
   for (const auto& h : held) {
+    bool outgoing = conns[h.first].outgoing;
     conns.erase(h.first);
-    std::vector<Action> more = connected(h.first, h.second, now);
+    std::vector<Action> more = outgoing ? connectedOut(h.first, h.second, now)
+                                        : connected(h.first, h.second, now);
     actions.insert(actions.end(), more.begin(), more.end());
   }
 
