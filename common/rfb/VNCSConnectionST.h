@@ -49,6 +49,7 @@ namespace rfb {
     // SConnection methods
 
     bool accessCheck(AccessRights ar) const override;
+    bool isReverseConnection() const override { return reverseConnection; }
     // Losing key or pointer rights also lets go of what is held down
     void setAccessRights(AccessRights ar) override;
     void close(const char* reason) override;

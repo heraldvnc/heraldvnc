@@ -586,3 +586,57 @@ TEST(AccessController, uncheckedNamesShareTheAddressCooldown)
   EXPECT_TRUE(has(c.connected(2, {"two", "192.0.2.9", true}, 1 * S),
                   Action::Reject, 2));
 }
+
+// The tray's connections list goes through the rules too
+
+TEST(AccessController, localViewOnlyTakesControlAndApproval)
+{
+  Controller c = make(Mode::RequireViewOnly);
+  c.connected(1, alice, 0);
+  c.answer(c.prompts(0)[0].id, true, 30, 0);
+  EXPECT_TRUE(c.hasControl(1));
+  EXPECT_TRUE(has(c.localViewOnly(1, 1 * S), Action::MakeViewOnly, 1));
+  EXPECT_FALSE(c.hasControl(1));
+  // The approval went with it: alice reconnecting is asked again
+  EXPECT_FALSE(has(c.connected(2, alice, 2 * S), Action::Accept, 2));
+  // And the tray can give control back
+  ASSERT_EQ(c.waiting().size(), 1u);
+  EXPECT_TRUE(has(c.localGrant(1, 3 * S), Action::GrantControl, 1));
+}
+
+TEST(AccessController, localGrantEndsTheWait)
+{
+  Controller c = make(Mode::AllowUnlessRefused);
+  EXPECT_TRUE(has(c.connected(1, alice, 0), Action::AcceptViewOnly, 1));
+  EXPECT_TRUE(has(c.localGrant(1, 1 * S), Action::GrantControl, 1));
+  EXPECT_TRUE(c.prompts(1 * S).empty());
+  // Already has control: nothing to do
+  EXPECT_TRUE(c.localGrant(1, 2 * S).empty());
+}
+
+TEST(AccessController, localGrantNotWhileTheNotificationsAreDown)
+{
+  Controller c = make(Mode::NotifyOnly);
+  c.setIndicator(false, 0);
+  c.connected(1, alice, 0);
+  EXPECT_TRUE(c.localGrant(1, 1 * S).empty());
+}
+
+TEST(AccessController, connectedOutHasControlInAnyMode)
+{
+  for (Mode mode : {Mode::AllowUnlessRefused, Mode::RequireReject}) {
+    Controller c = make(mode);
+    EXPECT_TRUE(has(c.connectedOut(1, {"", "192.0.2.5::5500", false}, 0),
+                    Action::Accept, 1));
+    EXPECT_TRUE(c.hasControl(1));
+    EXPECT_TRUE(c.prompts(0).empty());
+  }
+}
+
+TEST(AccessController, connectedOutWaitsForTheNotifications)
+{
+  Controller c = make(Mode::NotifyOnly);
+  c.setIndicator(false, 0);
+  EXPECT_TRUE(c.connectedOut(1, {"", "192.0.2.5::5500", false}, 0).empty());
+  EXPECT_TRUE(has(c.setIndicator(true, 1 * S), Action::Accept, 1));
+}

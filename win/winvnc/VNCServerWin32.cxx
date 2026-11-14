@@ -193,8 +193,8 @@ VNCServerWin32::~VNCServerWin32() {
   agentServer.stop();
   agentProcess.detach();
 
-  for (std::thread& t : reverseConnects)
-    t.join();
+  for (ReverseAttempt& r : reverseConnects)
+    r.thread.join();
   for (network::Socket* s : reverseSockets)
     delete s;
 
@@ -396,7 +396,13 @@ void VNCServerWin32::queryConnection(rfb::SConnection* conn)
 
   // Control means whatever the security type allows
   fullRights[id] = conn->getAccessRights();
-  applyAccess(accessControl.connected(id, who, GetTickCount64()));
+  // One the local user asked for (or an administrator, D46) goes in, but
+  // through the same rules: audited, shown, and held while the
+  // notifications are down
+  if (conn->isReverseConnection())
+    applyAccess(accessControl.connectedOut(id, who, GetTickCount64()));
+  else
+    applyAccess(accessControl.connected(id, who, GetTickCount64()));
   checkAccess();
 }
 
@@ -498,6 +504,18 @@ access::Local VNCServerWin32::detectLocal()
   return access::Local::Active;
 }
 
+rfb::AccessRights VNCServerWin32::fullRightsOf(rfb::SConnection* conn)
+{
+  auto f = fullRights.find(conn->getId());
+  return f != fullRights.end() ? f->second : conn->getAccessRights();
+}
+
+rfb::AccessRights VNCServerWin32::viewOnlyRightsOf(rfb::SConnection* conn)
+{
+  // Watching only: no input, no clipboard either way, no resizing (R9)
+  return fullRightsOf(conn) & (rfb::AccessView | rfb::AccessNonShared);
+}
+
 void VNCServerWin32::applyAccess(const std::vector<access::Action>& actions)
 {
   for (const access::Action& a : actions) {
@@ -505,12 +523,8 @@ void VNCServerWin32::applyAccess(const std::vector<access::Action>& actions)
     if (!conn)
       continue;
 
-    auto f = fullRights.find(a.id);
-    rfb::AccessRights full = f != fullRights.end() ? f->second :
-                             conn->getAccessRights();
-    // Watching only: no input, no clipboard either way, no resizing (R9)
-    rfb::AccessRights viewOnly = full & (rfb::AccessView |
-                                         rfb::AccessNonShared);
+    rfb::AccessRights full = fullRightsOf(conn);
+    rfb::AccessRights viewOnly = viewOnlyRightsOf(conn);
 
     switch (a.kind) {
     case access::Action::Accept:
@@ -691,10 +705,29 @@ void VNCServerWin32::launchTool(Tool tool)
 
 void VNCServerWin32::startReverseConnect(const std::string& host)
 {
-  vlog.info(_("Reverse connection to %s for the local user"), host.c_str());
+  static const size_t MaxReverseAttempts = 4;
+
   // From the tray's thread too
   const std::lock_guard<std::mutex> a(reverseLock);
-  reverseConnects.emplace_back([this, host]() {
+
+  for (auto it = reverseConnects.begin(); it != reverseConnects.end();) {
+    if (*it->done) {
+      it->thread.join();
+      it = reverseConnects.erase(it);
+    } else {
+      ++it;
+    }
+  }
+  if (reverseConnects.size() >= MaxReverseAttempts) {
+    vlog.error(_("Not connecting to %s: %d connections to listening "
+                 "viewers are still being made"), host.c_str(),
+               (int)reverseConnects.size());
+    return;
+  }
+
+  vlog.info(_("Reverse connection to %s for the local user"), host.c_str());
+  auto done = std::make_shared<std::atomic<bool>>(false);
+  reverseConnects.push_back({std::thread([this, host, done]() {
     try {
       std::string hostname;
       int port;
@@ -707,7 +740,8 @@ void VNCServerWin32::startReverseConnect(const std::string& host)
       vlog.error(_("Reverse connection to %s failed: %s"), host.c_str(),
                  e.what());
     }
-  });
+    *done = true;
+  }), done});
 }
 
 void VNCServerWin32::giveControl(uint64_t id)
@@ -1367,11 +1401,15 @@ void VNCServerWin32::getConnInfo(ListConnInfo * listConn)
 
 void VNCServerWin32::setConnStatus(ListConnInfo* listConn)
 {
+  uint64_t now = GetTickCount64();
+
   sockMgr.setDisable(&vncServer, listConn->getDisable());
 
   if (listConn->Empty())
     return;
 
+  // Through the access rules, and never more than the connection
+  // authenticated with (fullRights)
   for (listConn->iBegin(); !listConn->iEnd(); listConn->iNext()) {
     rfb::SConnection* conn;
     int status;
@@ -1379,33 +1417,35 @@ void VNCServerWin32::setConnStatus(ListConnInfo* listConn)
     conn = vncServer.getConnectionById(listConn->iGetConn());
     if (!conn)
       continue;
+    uint64_t id = conn->getId();
 
     status = listConn->iGetStatus();
-    if (status == 3) {
+    if (status == agent::ClientDisconnect) {
       disconnectLocally(conn, _("Disconnected by the local user"));
-    } else {
-      rfb::AccessRights ar;
+      continue;
+    }
+    // Still in the handshake: nothing to change yet
+    if (!conn->authenticated())
+      continue;
 
-      ar = rfb::AccessDefault;
-
-      switch (status) {
-      case 0:
-        ar |= rfb::AccessPtrEvents |
-              rfb::AccessKeyEvents |
-              rfb::AccessView;
+    switch (status) {
+    case agent::ClientFullControl:
+      applyAccess(accessControl.localGrant(id, now));
+      // Back from "stopped", if it already had control
+      if (accessControl.hasControl(id))
+        conn->setAccessRights(fullRightsOf(conn));
+      break;
+    case agent::ClientViewOnly:
+    case agent::ClientStopped:
+      applyAccess(accessControl.localViewOnly(id, now));
+      if (accessControl.hasControl(id))
         break;
-      case 1:
-        ar |= rfb::AccessView;
-        ar &= ~(rfb::AccessPtrEvents |
-                rfb::AccessKeyEvents);
-        break;
-      case 2:
-        ar &= ~(rfb::AccessPtrEvents |
-                rfb::AccessKeyEvents |
-                rfb::AccessView);
-        break;
-      }
-      conn->setAccessRights(ar);
+      // Stopped: not even the picture
+      conn->setAccessRights(status == agent::ClientStopped ?
+                            (viewOnlyRightsOf(conn) & ~rfb::AccessView) :
+                            viewOnlyRightsOf(conn));
+      break;
     }
   }
+  checkAccess();
 }

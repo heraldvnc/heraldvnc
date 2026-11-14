@@ -788,10 +788,17 @@ void VNCServerST::queryConnection(VNCSConnectionST* client)
     return;
   }
 
+  // - A desktop that decides access decides for every connection,
+  //   including ones made outwards or allowed to skip the query
+  if (desktop->decidesAccess()) {
+    queriedClients.insert(client);
+    desktop->queryConnection(client);
+    return;
+  }
+
   // - Are we configured to do queries?
   if (!rfb::Server::queryConnect &&
-      !client->getSock()->requiresQuery() &&
-      !desktop->decidesAccess()) {
+      !client->getSock()->requiresQuery()) {
     approveConnection(client, true, nullptr);
     return;
   }
