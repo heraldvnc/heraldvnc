@@ -867,8 +867,9 @@ void VNCServerWin32::checkAgent(core::Timer* /*t*/)
     agentServer.retry();
   }
 
-  if (isServiceProcess() && showTrayIcon && !user.empty() &&
-      agentServer.isRunning())
+  // Whether or not it shows a tray icon: the agent also shows the
+  // toast, the banner and the prompts
+  if (isServiceProcess() && !user.empty() && agentServer.isRunning())
     launchAgent();
 
   // Running but silent for long: end it, and it starts again
@@ -999,7 +1000,7 @@ bool VNCServerWin32::agentExpected()
   // Without the service there is no agent; on the lock and logon screens
   // the server asks itself; the organization may have turned the
   // notifications off (D20)
-  if (!isServiceProcess() || !showTrayIcon || agentServer.user().empty() ||
+  if (!isServiceProcess() || agentServer.user().empty() ||
       indicatorDisabledByPolicy())
     return false;
   return (localState == access::Local::Active) ||
@@ -1069,6 +1070,8 @@ void VNCServerWin32::sendHello(int client)
     policy |= agent::PolicyService;
   if (indicatorDisabledByPolicy())
     policy |= agent::PolicyIndicatorOff;
+  if (!showTrayIcon)
+    policy |= agent::PolicyNoTrayIcon;
 
   agent::MessageWriter hello(agent::MsgHello);
   hello.u16(agent::ProtocolVersion);

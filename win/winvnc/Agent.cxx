@@ -75,11 +75,9 @@ int Agent::run()
     MessageWriter hello(MsgRefresh);
     pipe.send(hello);
 
+    // The tray comes with the server's Hello, if it wants one
     notifier = new Notifier(this);
     prompt = new PromptWindow(this, false);
-    tray = new STrayIconThread(*this, IDI_ICON, IDI_CONNECTED,
-                               IDI_ICON_DISABLE, IDI_CONNECTED_DISABLE,
-                               IDI_CONNECTED_BLINK, IDR_TRAY);
 
     ULONGLONG lastRefresh = GetTickCount64();
     while (true) {
@@ -99,7 +97,7 @@ int Agent::run()
       // The refresh is also our heartbeat: only while every window we
       // show answers, since a hung one shows nothing (D47)
       if (GetTickCount64() - lastRefresh >= RefreshInterval) {
-        if (tray->responsive() && notifier->responsive() &&
+        if ((!tray || tray->responsive()) && notifier->responsive() &&
             prompt->responsive()) {
           MessageWriter refresh(MsgRefresh);
           pipe.send(refresh);
@@ -148,6 +146,17 @@ void Agent::handle(MessageReader& msg)
         policy = flags;
       }
       notifier->setSettings(settings);
+
+      // The tray icon only if the server wants one; everything else we
+      // show stays either way
+      if (!(flags & PolicyNoTrayIcon) && !tray) {
+        tray = new STrayIconThread(*this, IDI_ICON, IDI_CONNECTED,
+                                   IDI_ICON_DISABLE, IDI_CONNECTED_DISABLE,
+                                   IDI_CONNECTED_BLINK, IDR_TRAY);
+      } else if ((flags & PolicyNoTrayIcon) && tray) {
+        delete tray;
+        tray = nullptr;
+      }
       return;
     }
 

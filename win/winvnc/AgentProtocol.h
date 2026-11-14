@@ -76,8 +76,11 @@ namespace winvnc {
       PolicyDisableOptions = 1,
       PolicyDisableClose = 2,
       PolicyService = 4,
-      // The organisation turned the toast, banner and blinking off (D20)
-      PolicyIndicatorOff = 8
+      // The organization turned the toast, banner and blinking off (D20)
+      PolicyIndicatorOff = 8,
+      // No tray icon (ShowTrayIcon off); the toast, banner and prompts
+      // stay
+      PolicyNoTrayIcon = 16
     };
 
     enum PromptFlags : uint8_t {
