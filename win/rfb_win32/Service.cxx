@@ -29,6 +29,9 @@
 
 #include <string.h>
 
+#include <aclapi.h>
+#include <sddl.h>
+
 #include <rfb_win32/Service.h>
 #include <rfb_win32/MsgWindow.h>
 #include <rfb_win32/ModuleFileName.h>
@@ -276,10 +279,80 @@ rfb::win32::inputDesktopIsDefault() {
 
 bool
 rfb::win32::emulateCtrlAltDel() {
-  rfb::win32::Handle sessionEventCad = 
-    CreateEvent(nullptr, FALSE, FALSE, "Global\\SessionEventHeraldVNCCad");
+  rfb::win32::Handle sessionEventCad =
+    openServiceEvent("Global\\SessionEventHeraldVNCCad");
+  if (!sessionEventCad.h)
+    return false;
   SetEvent(sessionEventCad);
   return true;
+}
+
+
+// -=- The service's named events
+
+static bool ownedBySystem(HANDLE event, const char* name)
+{
+  PSID owner;
+  PSECURITY_DESCRIPTOR sd;
+  bool ok;
+
+  if (GetSecurityInfo(event, SE_KERNEL_OBJECT, OWNER_SECURITY_INFORMATION,
+                      &owner, nullptr, nullptr, nullptr, &sd) !=
+      ERROR_SUCCESS) {
+    vlog.error(_("Unable to check the event %s"), name);
+    return false;
+  }
+  ok = IsWellKnownSid(owner, WinLocalSystemSid) ||
+       IsWellKnownSid(owner, WinBuiltinAdministratorsSid);
+  LocalFree(sd);
+  if (!ok)
+    vlog.error(_("Someone else has created the event %s, so it isn't used"),
+               name);
+  return ok;
+}
+
+HANDLE
+rfb::win32::createServiceEvent(const char* name) {
+  PSECURITY_DESCRIPTOR sd;
+  SECURITY_ATTRIBUTES sa = {};
+  HANDLE event;
+  DWORD err;
+
+  if (!ConvertStringSecurityDescriptorToSecurityDescriptorA(
+        "O:SYD:P(A;;GA;;;SY)", SDDL_REVISION_1, &sd, nullptr)) {
+    vlog.error("Unable to build the security of %s: %lu", name,
+               GetLastError());
+    return nullptr;
+  }
+  sa.nLength = sizeof(sa);
+  sa.lpSecurityDescriptor = sd;
+  event = CreateEventA(&sa, FALSE, FALSE, name);
+  err = GetLastError();
+  LocalFree(sd);
+  if (!event) {
+    vlog.error(_("Unable to create the event %s: %lu"), name, err);
+    return nullptr;
+  }
+  if ((err == ERROR_ALREADY_EXISTS) && !ownedBySystem(event, name)) {
+    CloseHandle(event);
+    return nullptr;
+  }
+  return event;
+}
+
+HANDLE
+rfb::win32::openServiceEvent(const char* name) {
+  HANDLE event = OpenEventA(EVENT_MODIFY_STATE | SYNCHRONIZE | READ_CONTROL,
+                            FALSE, name);
+  if (!event) {
+    vlog.error(_("Unable to open the event %s: %lu"), name, GetLastError());
+    return nullptr;
+  }
+  if (!ownedBySystem(event, name)) {
+    CloseHandle(event);
+    return nullptr;
+  }
+  return event;
 }
 
 
