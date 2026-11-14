@@ -57,6 +57,7 @@
 #include <FL/Fl_PNG_Image.H>
 #include <FL/Fl_Sys_Menu_Bar.H>
 #include <FL/fl_ask.H>
+#include <FL/x.H>
 
 #include "fltk/Fl_Password_Input.h"
 #include "fltk/theme.h"
@@ -648,6 +649,12 @@ int main(int argc, char** argv)
   migrateDeprecatedOptions();
 
 #if !defined(WIN32) && !defined(__APPLE__)
+#if defined(FLTK_USE_WAYLAND)
+  // An FLTK built for Wayland too would pick Wayland when it can, but
+  // the keyboard, grabs and selections here are X11's (XWayland does
+  // fine). FLTK_BACKEND set by the user still wins.
+  setenv("FLTK_BACKEND", "x11", 0);
+#endif
   if (strcmp(display, "") != 0) {
     Fl::display(display);
   }

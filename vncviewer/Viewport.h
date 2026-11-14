@@ -40,8 +40,18 @@ class Viewport : public Fl_Widget, protected EmulateMB,
                  protected KeyboardHandler {
 public:
 
+  // w and h: the remote framebuffer, in pixels
   Viewport(int w, int h, CConn* cc_);
   ~Viewport();
+
+  // FLTK 1.4 scales its units with the screen's DPI, but the remote
+  // screen is shown pixel for pixel: the viewport's size and position
+  // are in units, its framebuffer and what is sent to the server in
+  // pixels. 1 with FLTK 1.3.
+  static float pixelScale();
+  static int toPixels(int units);
+  // Rounded up, for sizes that must hold all those pixels
+  static int toUnits(int pixels);
 
   // Flush updates to screen
   void updateWindow();
