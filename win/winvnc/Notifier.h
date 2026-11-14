@@ -52,6 +52,11 @@ namespace winvnc {
       // On the notifier's thread
       virtual void disconnectSession(uint64_t id) = 0;
       virtual void disconnectAllSessions() = 0;
+      // Another program's window has kept the banner covered for a few
+      // seconds (by: that program's file name), or the banner can be
+      // seen again
+      virtual void bannerCovered(const std::string& /*by*/,
+                                 bool /*covered*/) {}
     };
 
     enum class BannerSize { Small, Medium, Large };

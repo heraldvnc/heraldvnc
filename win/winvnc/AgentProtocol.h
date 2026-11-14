@@ -69,7 +69,8 @@ namespace winvnc {
       MsgAnswer = 104,        // u64 prompt, u8 approve, u16 minutes (0: default)
       MsgRaiseMode = 105,     // u8 mode: stricter than the admin's, for this session
       MsgGiveControl = 106,   // u64 id of a user waiting for control
-      MsgLaunch = 107         // u8 TrayServer::Tool, started as the user
+      MsgLaunch = 107,        // u8 TrayServer::Tool, started as the user
+      MsgBannerCovered = 108  // u8 covered, str program covering it
     };
 
     enum PolicyFlags : uint32_t {

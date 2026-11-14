@@ -28,6 +28,8 @@
 #include <winvnc/UiHelpers.h>
 
 #include <shellapi.h>
+#include <dwmapi.h>
+#include <wchar.h>
 
 using namespace core;
 using namespace winvnc;
@@ -51,6 +53,12 @@ static const UINT WM_NOTIFIER_UPDATE = WM_APP + 1;
 static const UINT WM_NOTIFIER_REBUILD = WM_APP + 2;
 static const UINT WM_BANNER_APPBAR = WM_APP + 3;
 static const UINT_PTR TIMER_TOAST = 1;
+// Keeps the banners on top, and notices when something covers them
+static const UINT_PTR TIMER_BANNER = 2;
+static const UINT BannerWatchInterval = 500;
+// Covered this long counts (menus, tooltips and the Start menu come and
+// go quicker)
+static const uint64_t BannerCoveredAfter = 3000;
 static const int ID_DISCONNECT = 100;
 static const int ID_MENU_ALL = 999;
 static const int ID_MENU_FIRST = 1000;
@@ -105,6 +113,9 @@ struct Notifier::Impl {
   HWND toast = nullptr;
   HWND toastButton = nullptr;
   std::vector<Banner> banners;
+  // Something other than us over a banner: since when, and whose
+  uint64_t coveredSince = 0;
+  bool coveredReported = false;
 };
 
 
@@ -488,6 +499,13 @@ static BOOL CALLBACK addMonitor(HMONITOR monitor, HDC, LPRECT, LPARAM data)
 
 static void hideBanners(Notifier::Impl* im)
 {
+  KillTimer(im->control, TIMER_BANNER);
+  im->coveredSince = 0;
+  if (im->coveredReported) {
+    im->coveredReported = false;
+    im->handler->bannerCovered("", false);
+  }
+
   for (Banner& b : im->banners) {
     APPBARDATA abd = {};
     abd.cbSize = sizeof(abd);
@@ -526,6 +544,94 @@ static void showBanners(Notifier::Impl* im)
 
   for (const Banner& b : im->banners)
     placeBanner(im, b);
+  SetTimer(im->control, TIMER_BANNER, BannerWatchInterval, nullptr);
+}
+
+// The program a window belongs to, by file name ("" if unknown)
+static std::string programOf(HWND hwnd)
+{
+  DWORD pid = 0;
+  GetWindowThreadProcessId(hwnd, &pid);
+  HANDLE proc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+  if (!proc)
+    return "";
+  wchar_t path[MAX_PATH];
+  DWORD len = MAX_PATH;
+  bool ok = QueryFullProcessImageNameW(proc, 0, path, &len);
+  CloseHandle(proc);
+  if (!ok)
+    return "";
+  const wchar_t* name = wcsrchr(path, L'\\');
+  name = name ? name + 1 : path;
+  char out[MAX_PATH * 3];
+  int n = WideCharToMultiByte(CP_UTF8, 0, name, -1, out, sizeof(out),
+                              nullptr, nullptr);
+  return n > 0 ? std::string(out) : std::string();
+}
+
+// A visible window of someone else's above the banner in the z-order,
+// overlapping it, or nullptr
+static HWND coveringWindow(HWND banner)
+{
+  RECT br, wr, overlap;
+  DWORD self = GetCurrentProcessId();
+
+  if (!GetWindowRect(banner, &br))
+    return nullptr;
+  for (HWND w = GetWindow(banner, GW_HWNDPREV); w;
+       w = GetWindow(w, GW_HWNDPREV)) {
+    DWORD pid = 0;
+    BOOL cloaked = FALSE;
+    if (!IsWindowVisible(w))
+      continue;
+    GetWindowThreadProcessId(w, &pid);
+    if (pid == self)
+      continue;
+    // Windows on another virtual desktop, or not drawn at all
+    if ((DwmGetWindowAttribute(w, DWMWA_CLOAKED, &cloaked,
+                               sizeof(cloaked)) == S_OK) && cloaked)
+      continue;
+    if (GetWindowRect(w, &wr) && IntersectRect(&overlap, &br, &wr))
+      return w;
+  }
+  return nullptr;
+}
+
+// Every half second while the banners show: back on top of the other
+// topmost windows, and notice one that stays over them anyway
+static void watchBanners(Notifier::Impl* im)
+{
+  HWND cover = nullptr;
+  uint64_t now = GetTickCount64();
+
+  // Look first: right after we go on top, nothing would be above us
+  for (const Banner& b : im->banners) {
+    if (!cover)
+      cover = coveringWindow(b.hwnd);
+    SetWindowPos(b.hwnd, HWND_TOPMOST, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE |
+                 SWP_NOOWNERZORDER);
+  }
+
+  if (!cover) {
+    im->coveredSince = 0;
+    if (im->coveredReported) {
+      im->coveredReported = false;
+      vlog.info("The banner can be seen again");
+      im->handler->bannerCovered("", false);
+    }
+    return;
+  }
+
+  if (!im->coveredSince)
+    im->coveredSince = now;
+  if (!im->coveredReported && (now - im->coveredSince >= BannerCoveredAfter)) {
+    std::string by = programOf(cover);
+    im->coveredReported = true;
+    vlog.error("The banner is covered by a window of %s",
+               by.empty() ? "an unknown program" : by.c_str());
+    im->handler->bannerCovered(by, true);
+  }
 }
 
 
@@ -588,6 +694,11 @@ static LRESULT CALLBACK controlProc(HWND hwnd, UINT msg, WPARAM wParam,
       apply(im, sessions, settings);
       return 0;
     }
+
+  case WM_TIMER:
+    if (wParam == TIMER_BANNER)
+      watchBanners(im);
+    return 0;
 
   case WM_CLOSE:
     hideToast(im);
