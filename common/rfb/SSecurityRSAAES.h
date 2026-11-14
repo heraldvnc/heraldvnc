@@ -48,6 +48,8 @@ namespace rfb {
     virtual ~SSecurityRSAAES();
     bool processMsg() override;
     const char* getUserName() const override;
+    // Only the password counts unless RequireUsername is on
+    bool userNameVerified() const override { return requireUsername; }
     int getType() const override {return secType;}
     AccessRights getAccessRights() const override
     {

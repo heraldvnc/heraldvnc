@@ -131,6 +131,8 @@ namespace rfb {
     // authentication. The storage is owned by the SConnection object,
     // so a copy must be taken if necessary.
     virtual const char* getUserName() const;
+    // Whether the security type checked that name (see SSecurity)
+    bool isUserNameVerified() const { return userNameVerified; }
 
     network::Socket* getSock() { return sock; }
 
@@ -313,6 +315,7 @@ namespace rfb {
     int32_t preferredEncoding;
     AccessRights accessRights;
     std::string userName;
+    bool userNameVerified;
 
     std::string clientClipboard;
     bool hasRemoteClipboard;

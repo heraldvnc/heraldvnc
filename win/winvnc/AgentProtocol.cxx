@@ -315,7 +315,7 @@ bool winvnc::agent::readAccess(MessageReader& r, AccessState* state)
   state->waiting.clear();
   for (uint16_t i = 0; i < n; i++) {
     uint64_t id = r.u64();
-    access::Identity who;
+    access::Identity who = {};
     who.user = r.str();
     who.address = r.str();
     if (!r.ok())

@@ -389,8 +389,10 @@ bool VNCServerWin32::setClientsStatus(ListConnInfo* LCInfo) {
 void VNCServerWin32::queryConnection(rfb::SConnection* conn)
 {
   uint64_t id = conn->getId();
-  access::Identity who = {conn->getUserName(),
-                          conn->getSock()->getPeerAddress()};
+  // Safe to show, and marked if the security type didn't check it
+  access::Identity who = {access::cleanName(conn->getUserName()),
+                          conn->getSock()->getPeerAddress(),
+                          !conn->isUserNameVerified()};
 
   // Control means whatever the security type allows
   fullRights[id] = conn->getAccessRights();
@@ -1106,7 +1108,9 @@ std::vector<Session> VNCServerWin32::currentSessions()
     rfb::SConnection* conn = vncServer.getConnection(sock);
     if (!conn || !conn->authenticated())
       continue;
-    result.push_back({conn->getId(), conn->getUserName(),
+    access::Identity who = {access::cleanName(conn->getUserName()), "",
+                            !conn->isUserNameVerified()};
+    result.push_back({conn->getId(), access::label(who),
                       sock->getPeerAddress(),
                       conn->accessCheck(rfb::AccessPtrEvents |
                                         rfb::AccessKeyEvents)});

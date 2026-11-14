@@ -247,8 +247,8 @@ TEST(AgentProtocol, sessions)
 TEST(AgentProtocol, prompts)
 {
   std::vector<winvnc::access::Prompt> in = {
-    {3, {"alice", "192.0.2.1"}, 2, true, false, 25, false},
-    {4, {"", "198.51.100.7"}, 1, false, false, 7, true},
+    {3, {"alice", "192.0.2.1", false}, 2, true, false, 25, false},
+    {4, {"", "198.51.100.7", false}, 1, false, false, 7, true},
   };
   MessageWriter w(MsgPrompts);
   writePrompts(w, 60, in);
@@ -278,7 +278,7 @@ TEST(AgentProtocol, access)
   in.admin = winvnc::access::Mode::AllowUnlessRefused;
   in.session = winvnc::access::Mode::RequireReject;
   in.allowRaise = true;
-  in.waiting.push_back({9, {"alice", "192.0.2.1"}});
+  in.waiting.push_back({9, {"alice", "192.0.2.1", false}});
   MessageWriter w(MsgAccess);
   writeAccess(w, in);
 
