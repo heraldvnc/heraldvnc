@@ -356,7 +356,10 @@ void STrayIconThread::worker() {
       Sleep(2000);
 
     STrayIcon icon(*this);
-    windowHandle = icon.getHandle();
+    {
+      const std::lock_guard<std::mutex> a(lock);
+      windowHandle = icon.getHandle();
+    }
 
     MSG msg;
     while (runTrayIcon && ::GetMessage(&msg, nullptr, 0, 0) > 0) {
@@ -364,8 +367,25 @@ void STrayIconThread::worker() {
       DispatchMessage(&msg);
     }
 
+    const std::lock_guard<std::mutex> a(lock);
     windowHandle = nullptr;
   }
+}
+
+bool STrayIconThread::responsive()
+{
+  HWND hwnd;
+  DWORD_PTR result;
+  {
+    const std::lock_guard<std::mutex> a(lock);
+    hwnd = windowHandle;
+  }
+  // Not there yet (or between desktops) doesn't count
+  if (!hwnd)
+    return true;
+  return SendMessageTimeoutW(hwnd, WM_NULL, 0, 0,
+                             SMTO_ABORTIFHUNG | SMTO_BLOCK, 2000,
+                             &result) != 0;
 }
 
 void STrayIconThread::setToolTip(const char* text) {

@@ -42,6 +42,9 @@ namespace winvnc {
 
     void setToolTip(const char* text);
 
+    // The tray's thread still answers (any thread)
+    bool responsive();
+
     static core::BoolParameter disableOptions;
     static core::BoolParameter disableClose;
 

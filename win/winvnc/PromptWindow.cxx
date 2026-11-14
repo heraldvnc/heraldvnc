@@ -38,6 +38,18 @@ using namespace winvnc::ui;
 
 static LogWriter vlog("PromptWindow");
 
+// Whether a window's thread answers within a couple of seconds: a hung
+// UI shows nothing (D47). A window that isn't there yet doesn't count.
+static bool windowAnswers(HWND hwnd)
+{
+  DWORD_PTR result;
+  if (!hwnd)
+    return true;
+  return SendMessageTimeoutW(hwnd, WM_NULL, 0, 0,
+                             SMTO_ABORTIFHUNG | SMTO_BLOCK, 2000,
+                             &result) != 0;
+}
+
 static const UINT WM_PROMPT_UPDATE = WM_APP + 1;
 
 // Sizes in DIPs
@@ -489,6 +501,16 @@ PromptWindow::~PromptWindow()
   }
   thread.join();
   delete impl;
+}
+
+bool PromptWindow::responsive()
+{
+  HWND hwnd;
+  {
+    const std::lock_guard<std::mutex> a(impl->lock);
+    hwnd = impl->hwnd;
+  }
+  return windowAnswers(hwnd);
 }
 
 void PromptWindow::update(int defaultMinutes,

@@ -96,9 +96,16 @@ int Agent::run()
       for (MessageWriter& w : toSend)
         pipe.send(w);
 
+      // The refresh is also our heartbeat: only while every window we
+      // show answers, since a hung one shows nothing (D47)
       if (GetTickCount64() - lastRefresh >= RefreshInterval) {
-        MessageWriter refresh(MsgRefresh);
-        pipe.send(refresh);
+        if (tray->responsive() && notifier->responsive() &&
+            prompt->responsive()) {
+          MessageWriter refresh(MsgRefresh);
+          pipe.send(refresh);
+        } else {
+          vlog.error(_("A window of ours isn't answering"));
+        }
         lastRefresh = GetTickCount64();
       }
 

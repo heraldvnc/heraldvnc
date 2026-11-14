@@ -57,6 +57,9 @@ namespace winvnc {
     void update(int defaultMinutes,
                 const std::vector<access::Prompt>& prompts);
 
+    // The window's thread still answers (any thread)
+    bool responsive();
+
     struct Impl;
 
   private:

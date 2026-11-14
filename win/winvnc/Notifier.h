@@ -81,6 +81,9 @@ namespace winvnc {
     void update(const std::vector<Session>& sessions);
     void setSettings(const Settings& settings);
 
+    // The notifier's thread still answers (any thread)
+    bool responsive();
+
     // Everything the notifier's thread and window procedures share
     struct Impl;
 

@@ -74,6 +74,7 @@ static int clamp(int v, int lo, int hi)
 
 Controller::Controller()
   : raised(Mode::Unattended), haveRaised(false), local(Local::Active),
+    indicator(true),
     nextPromptId(1)
 {
 }
@@ -164,8 +165,8 @@ std::vector<std::string> Controller::takeAudit()
 bool Controller::promptVisible() const
 {
   // The lock and logon screens show the server's own prompt; a UAC
-  // prompt covers everything
-  return local != Local::SecureDesktop;
+  // prompt covers everything; without the indicator there is no prompt
+  return (local != Local::SecureDesktop) && indicator;
 }
 
 uint64_t Controller::newPrompt(uint64_t conn, const Identity& who,
@@ -315,6 +316,15 @@ std::vector<Action> Controller::connected(uint64_t id, const Identity& who,
     actions.push_back({Action::Reject, id,
                        "The local user refused the connection; try again in " +
                        std::to_string(left) + " seconds"});
+    return actions;
+  }
+
+  // Nothing on the screen would say so (D47): wait for it
+  if (!indicator) {
+    audit(describe(who) + " is waiting for the notifications to come back");
+    c.state = State::Held;
+    c.heldForIndicator = true;
+    c.heldSince = now;
     return actions;
   }
 
@@ -592,9 +602,82 @@ std::vector<Action> Controller::setLocal(Local newLocal, uint64_t now)
   return actions;
 }
 
+std::vector<Action> Controller::setIndicator(bool up, uint64_t now)
+{
+  std::vector<Action> actions;
+  bool wasVisible = promptVisible();
+
+  if (up == indicator)
+    return actions;
+  indicator = up;
+
+  // A countdown nobody can see doesn't count (R4)
+  if (wasVisible && !promptVisible())
+    pausePrompts(now);
+  else if (!wasVisible && promptVisible())
+    resumePrompts(now);
+
+  if (!up) {
+    audit("The notifications on this computer stopped: remote users are "
+          "view-only until they are back");
+    for (auto& c : conns) {
+      if (c.second.state != State::Control)
+        continue;
+      actions.push_back({Action::MakeViewOnly, c.first,
+                         "The notifications on this computer have stopped"});
+      c.second.state = State::ViewOnly;
+      c.second.lostControl = true;
+    }
+    return actions;
+  }
+
+  audit("The notifications on this computer are back");
+
+  // Control back for those who had it, unless an approval ran out
+  for (auto& c : conns) {
+    Conn& conn = c.second;
+    if (!conn.lostControl)
+      continue;
+    conn.lostControl = false;
+    if ((conn.state == State::ViewOnly) &&
+        (!conn.approvedUntil || (conn.approvedUntil > now))) {
+      actions.push_back({Action::GrantControl, c.first, ""});
+      conn.state = State::Control;
+    }
+  }
+
+  // Those who waited now connect as if they had just arrived
+  std::vector<std::pair<uint64_t, Identity>> held;
+  for (const auto& c : conns) {
+    if ((c.second.state == State::Held) && c.second.heldForIndicator)
+      held.push_back({c.first, c.second.who});
+  }
+  for (const auto& h : held) {
+    conns.erase(h.first);
+    std::vector<Action> more = connected(h.first, h.second, now);
+    actions.insert(actions.end(), more.begin(), more.end());
+  }
+
+  return actions;
+}
+
 std::vector<Action> Controller::tick(uint64_t now)
 {
   std::vector<Action> actions;
+
+  // Waited too long for the notifications
+  for (auto& c : conns) {
+    Conn& conn = c.second;
+    if ((conn.state != State::Held) || !conn.heldForIndicator ||
+        (now - conn.heldSince < (uint64_t)config.promptSeconds * 1000))
+      continue;
+    audit("Refused " + describe(conn.who) + ": the notifications didn't "
+          "come back in time");
+    actions.push_back({Action::Reject, c.first,
+                       "The notifications on this computer aren't running; "
+                       "try again later"});
+    conn.state = State::Gone;
+  }
 
   // Prompts whose time is up
   std::vector<uint64_t> due;
@@ -676,6 +759,10 @@ uint64_t Controller::nextDeadline() const
   for (const auto& p : promptStates) {
     if (!p.second.paused)
       consider(p.second.deadline);
+  }
+  for (const auto& c : conns) {
+    if ((c.second.state == State::Held) && c.second.heldForIndicator)
+      consider(c.second.heldSince + (uint64_t)config.promptSeconds * 1000);
   }
   for (const auto& c : conns) {
     if ((c.second.state == State::Control) && c.second.approvedUntil) {

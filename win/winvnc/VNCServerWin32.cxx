@@ -111,9 +111,17 @@ static IntParameter notificationSeconds("NotificationSeconds",
 static const int SessionsCheckInterval = 250;
 
 // How often to look for a change of signed-in user, and a dead agent
-static const int AgentCheckInterval = 2000;
-// Don't start the agent again sooner than this after the last start
-static const uint64_t AgentRestartDelay = 10000;
+static const int AgentCheckInterval = 1000;
+// The agent says something every second; this long silent and the
+// notifications count as down, this long and it's ended and started
+// again
+static const uint64_t AgentSilenceLimit = 3000;
+static const uint64_t AgentHungLimit = 10000;
+// Waits before starting the agent again, after it ended this many times
+// in a row soon after starting; an agent that ran a minute resets it
+static const uint64_t AgentRestartDelays[] = {0, 1000, 2000, 5000, 10000,
+                                              30000};
+static const uint64_t AgentHealthyAfter = 60000;
 
 // The user the agent pipe is for: the signed-in user of our session with
 // the service, ourselves otherwise. Empty if nobody is signed in.
@@ -152,7 +160,8 @@ VNCServerWin32::VNCServerWin32()
     settingsTool("heraldvnc-config.exe",
                  isServiceProcess() ? "-noconsole -service" : "-noconsole"),
     stopTool("heraldvnc-server.exe", "-noconsole -stop"),
-    agentLaunchedAt(0),
+    agentLaunchedAt(0), watchedAgent(nullptr), agentHeardAt(0),
+    agentFailures(0), indicatorDownReported(false),
     sessionsTimer(this, &VNCServerWin32::checkSessions),
     notifier(nullptr),
     reverseEvent(CreateEvent(nullptr, TRUE, FALSE, nullptr)),
@@ -180,6 +189,7 @@ VNCServerWin32::~VNCServerWin32() {
   delete notifier;
 
   // The agent quits by itself once the pipe is gone
+  watchAgent(nullptr);
   agentServer.stop();
   agentProcess.detach();
 
@@ -563,6 +573,8 @@ void VNCServerWin32::checkAccess()
   if (local != localState) {
     localState = local;
     applyAccess(accessControl.setLocal(local, now));
+    // The agent is needed on the user's desktop only
+    updateIndicator(false);
   }
   applyAccess(accessControl.tick(now));
 
@@ -762,6 +774,11 @@ bool VNCServerWin32::queueCommand(Command cmd, const void* data, int len, bool w
 }
 
 void VNCServerWin32::processEvent(HANDLE event_) {
+  if (watchedAgent && (event_ == watchedAgent)) {
+    agentExited();
+    return;
+  }
+
   ResetEvent(event_);
 
   if (event_ == commandEvent.h) {
@@ -854,6 +871,15 @@ void VNCServerWin32::checkAgent(core::Timer* /*t*/)
       agentServer.isRunning())
     launchAgent();
 
+  // Running but silent for long: end it, and it starts again
+  if (watchedAgent && agentLaunchedAt &&
+      (GetTickCount64() - (agentHeardAt ? agentHeardAt : agentLaunchedAt) >
+       AgentHungLimit)) {
+    vlog.error(_("The agent isn't answering: ending it"));
+    TerminateProcess(watchedAgent, 1);
+  }
+
+  updateIndicator();
   agentTimer.start(AgentCheckInterval);
 }
 
@@ -870,9 +896,15 @@ void VNCServerWin32::launchAgent()
     return;
 
   now = GetTickCount64();
-  if (agentLaunchedAt && (now - agentLaunchedAt) < AgentRestartDelay)
+  int n = sizeof(AgentRestartDelays) / sizeof(AgentRestartDelays[0]);
+  uint64_t delay = AgentRestartDelays[agentFailures < n ? agentFailures :
+                                                          n - 1];
+  if (agentLaunchedAt && (now - agentLaunchedAt) < delay)
     return;
   agentLaunchedAt = now;
+  // Its handle goes when start() tidies up the last process
+  watchAgent(nullptr);
+  agentHeardAt = 0;
 
   if (!ProcessIdToSessionId(GetCurrentProcessId(), &session) ||
       !WTSQueryUserToken(session, &token)) {
@@ -918,6 +950,7 @@ void VNCServerWin32::launchAgent()
       throw;
     }
     ResumeThread(agentProcess.procInfo.hThread);
+    watchAgent(agentProcess.procInfo.hProcess);
     vlog.info(_("Started the agent for the signed-in user"));
   } catch (std::exception& e) {
     agentProcess.security = nullptr;
@@ -928,6 +961,90 @@ void VNCServerWin32::launchAgent()
   CloseHandle(channel);
   agentProcess.inheritHandles.clear();
   CloseHandle(token);
+}
+
+void VNCServerWin32::watchAgent(HANDLE process)
+{
+  if (watchedAgent)
+    sockMgr.removeEvent(watchedAgent);
+  watchedAgent = process;
+  if (watchedAgent && !sockMgr.addEvent(watchedAgent, this)) {
+    vlog.error("Unable to watch the agent");
+    watchedAgent = nullptr;
+  }
+}
+
+void VNCServerWin32::agentExited()
+{
+  DWORD code = 0;
+  uint64_t now = GetTickCount64();
+
+  GetExitCodeProcess(watchedAgent, &code);
+  watchAgent(nullptr);
+  agentHeardAt = 0;
+
+  // Ended soon after starting: wait longer each time before the next
+  if (agentLaunchedAt && (now - agentLaunchedAt < AgentHealthyAfter))
+    agentFailures++;
+  else
+    agentFailures = 0;
+
+  vlog.error(_("The agent ended (exit code %lu)"), code);
+  updateIndicator();
+  launchAgent();
+}
+
+bool VNCServerWin32::agentExpected()
+{
+  // Without the service there is no agent; on the lock and logon screens
+  // the server asks itself; the organization may have turned the
+  // notifications off (D20)
+  if (!isServiceProcess() || !showTrayIcon || agentServer.user().empty() ||
+      indicatorDisabledByPolicy())
+    return false;
+  return (localState == access::Local::Active) ||
+         (localState == access::Local::SecureDesktop);
+}
+
+void VNCServerWin32::updateIndicator(bool check)
+{
+  uint64_t now = GetTickCount64();
+  bool alive = watchedAgent &&
+               (WaitForSingleObject(watchedAgent, 0) == WAIT_TIMEOUT);
+  bool heard = agentHeardAt && (now - agentHeardAt < AgentSilenceLimit);
+  bool up = !agentExpected() || (alive && heard);
+  // A new agent gets a moment to say hello before its absence counts as
+  // a fault; remote users wait either way
+  bool starting = !up && alive && !agentHeardAt && agentLaunchedAt &&
+                  (now - agentLaunchedAt < AgentSilenceLimit);
+  bool changed = up != accessControl.indicatorUp();
+
+  if (!up && !starting && !indicatorDownReported) {
+    std::string message =
+      format(_("The notifications are down (%s): remote users are "
+               "view-only, and new ones wait, until they are back"),
+             alive ? _("the agent isn't answering") :
+                     _("the agent isn't running"));
+    vlog.error("%s", message.c_str());
+    rfb::win32::reportEvent(VNCServerService::Name, EVENTLOG_WARNING_TYPE,
+                            "Agent", message.c_str());
+    indicatorDownReported = true;
+  } else if (up && changed && indicatorDownReported) {
+    std::string message = _("The notifications are back on the screen");
+    vlog.info("%s", message.c_str());
+    rfb::win32::reportEvent(VNCServerService::Name,
+                            EVENTLOG_INFORMATION_TYPE, "Agent",
+                            message.c_str());
+    indicatorDownReported = false;
+  } else if (changed) {
+    vlog.info(up ? _("The agent is up") : _("Waiting for the agent"));
+  }
+
+  if (!changed)
+    return;
+  applyAccess(accessControl.setIndicator(up, now));
+  if (check)
+    checkAccess();
 }
 
 void VNCServerWin32::agentConnected(int client)
@@ -1083,6 +1200,12 @@ void VNCServerWin32::agentMessage(int client, const Sender& from,
   // Everything that grants or changes access comes from the agent's
   // private channel only. A server running as the user is itself one
   // of the user's processes, so there's nothing to keep from them.
+  // Anything from the agent says it's alive (it refreshes every second)
+  if (from.agent) {
+    agentHeardAt = GetTickCount64();
+    updateIndicator();
+  }
+
   switch (msg.type()) {
   case agent::MsgRefresh:
   case agent::MsgDisconnectAll:

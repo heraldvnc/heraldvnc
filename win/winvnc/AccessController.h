@@ -123,6 +123,15 @@ namespace winvnc {
       std::vector<Action> setLocal(Local local, uint64_t now);
       void newSession();
 
+      // Whether the local user's notifications (the agent's toast,
+      // banner, tray and prompts) are on the screen (D47). While they
+      // aren't, nobody would know about a remote user: new connections
+      // wait (and are refused after the prompt time), connected users
+      // lose control until the notifications are back, and countdowns
+      // stop. Up from the start.
+      std::vector<Action> setIndicator(bool up, uint64_t now);
+      bool indicatorUp() const { return indicator; }
+
       // A connection has authenticated. The first action is about this
       // connection (Accept, AcceptViewOnly or Reject), unless it is
       // held until the local user answers.
@@ -168,6 +177,9 @@ namespace winvnc {
         uint64_t prompt = 0;          // the prompt it waits on, or 0
         uint64_t approvedUntil = 0;   // Require: end of the approval
         bool waiting = false;         // view-only, not approved in time
+        bool heldForIndicator = false; // waiting for the indicator...
+        uint64_t heldSince = 0;        // ...since then
+        bool lostControl = false;     // view-only while it's down
       };
 
       struct PromptState {
@@ -206,6 +218,7 @@ namespace winvnc {
       Mode raised;
       bool haveRaised;
       Local local;
+      bool indicator;
       uint64_t nextPromptId;
       std::map<uint64_t, Conn> conns;
       std::map<uint64_t, PromptState> promptStates;
