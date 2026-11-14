@@ -143,34 +143,34 @@ if(UNIX)
   install(FILES ${CMAKE_CURRENT_BINARY_DIR}/vncviewer.desktop DESTINATION ${CMAKE_INSTALL_FULL_DATADIR}/applications)
 
   if("${GETTEXT_VERSION_STRING}" VERSION_GREATER 0.19.6)
-    add_custom_command(OUTPUT org.tigervnc.vncviewer.metainfo.xml
+    add_custom_command(OUTPUT org.heraldvnc.viewer.metainfo.xml
       COMMAND ${GETTEXT_MSGFMT_EXECUTABLE}
-                --xml --template ${CMAKE_CURRENT_SOURCE_DIR}/org.tigervnc.vncviewer.metainfo.xml.in
-                -d ${CMAKE_SOURCE_DIR}/po -o org.tigervnc.vncviewer.metainfo.xml
-      DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/org.tigervnc.vncviewer.metainfo.xml.in
+                --xml --template ${CMAKE_CURRENT_SOURCE_DIR}/org.heraldvnc.viewer.metainfo.xml.in
+                -d ${CMAKE_SOURCE_DIR}/po -o org.heraldvnc.viewer.metainfo.xml
+      DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/org.heraldvnc.viewer.metainfo.xml.in
               ${po_FILES}
     )
   elseif(INTLTOOL_MERGE_EXECUTABLE)
-    add_custom_command(OUTPUT org.tigervnc.vncviewer.metainfo.xml
+    add_custom_command(OUTPUT org.heraldvnc.viewer.metainfo.xml
       COMMAND sed -e 's@<name>@<_name>@\;s@</name>@</_name>@'
                   -e 's@<summary>@<_summary>@\;s@</summary>@</_summary>@'
                   -e 's@<caption>@<_caption>@\;s@</caption>@</_caption>@'
                   -e 's@<p>@<_p>@g\;s@</p>@</_p>@g'
-                ${CMAKE_CURRENT_SOURCE_DIR}/org.tigervnc.vncviewer.metainfo.xml.in > org.tigervnc.vncviewer.metainfo.xml.intl
+                ${CMAKE_CURRENT_SOURCE_DIR}/org.heraldvnc.viewer.metainfo.xml.in > org.heraldvnc.viewer.metainfo.xml.intl
       COMMAND ${INTLTOOL_MERGE_EXECUTABLE}
                 -x ${CMAKE_SOURCE_DIR}/po
-                org.tigervnc.vncviewer.metainfo.xml.intl org.tigervnc.vncviewer.metainfo.xml
-      DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/org.tigervnc.vncviewer.metainfo.xml.in
+                org.heraldvnc.viewer.metainfo.xml.intl org.heraldvnc.viewer.metainfo.xml
+      DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/org.heraldvnc.viewer.metainfo.xml.in
               ${po_FILES}
     )
   else()
-    add_custom_command(OUTPUT org.tigervnc.vncviewer.metainfo.xml
-      COMMAND cp ${CMAKE_CURRENT_SOURCE_DIR}/org.tigervnc.vncviewer.metainfo.xml.in org.tigervnc.vncviewer.metainfo.xml
-      DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/org.tigervnc.vncviewer.metainfo.xml.in
+    add_custom_command(OUTPUT org.heraldvnc.viewer.metainfo.xml
+      COMMAND cp ${CMAKE_CURRENT_SOURCE_DIR}/org.heraldvnc.viewer.metainfo.xml.in org.heraldvnc.viewer.metainfo.xml
+      DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/org.heraldvnc.viewer.metainfo.xml.in
     )
   endif()
-  add_custom_target(appstream ALL DEPENDS org.tigervnc.vncviewer.metainfo.xml)
-  install(FILES ${CMAKE_CURRENT_BINARY_DIR}/org.tigervnc.vncviewer.metainfo.xml DESTINATION ${CMAKE_INSTALL_FULL_DATADIR}/metainfo)
+  add_custom_target(appstream ALL DEPENDS org.heraldvnc.viewer.metainfo.xml)
+  install(FILES ${CMAKE_CURRENT_BINARY_DIR}/org.heraldvnc.viewer.metainfo.xml DESTINATION ${CMAKE_INSTALL_FULL_DATADIR}/metainfo)
 
   foreach(res 16 24 32 48 64 128 256)
     install(FILES ../media/icons/heraldvnc_${res}.png DESTINATION ${CMAKE_INSTALL_FULL_DATADIR}/icons/hicolor/${res}x${res}/apps RENAME heraldvnc.png)

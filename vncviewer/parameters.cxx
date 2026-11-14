@@ -259,7 +259,9 @@ core::StringParameter
   via("via", _("SSH gateway to tunnel the connection via"), "");
 #endif
 
-static const char* IDENTIFIER_STRING = "TigerVNC Configuration file Version 1.0";
+static const char* IDENTIFIER_STRING = "HeraldVNC Connection file Version 1.0";
+// Files saved by the viewer we started from still open
+static const char* OLD_IDENTIFIER_STRING = "TigerVNC Configuration file Version 1.0";
 
 /*
  * We only save the sub set of parameters that can be modified from
@@ -766,7 +768,7 @@ void saveViewerParameters(const char *filename, const char *servername) {
     if (configDir == nullptr)
       throw std::runtime_error(_("Could not determine VNC config directory path"));
 
-    snprintf(filepath, sizeof(filepath), "%s/default.tigervnc", configDir);
+    snprintf(filepath, sizeof(filepath), "%s/default.heraldvnc", configDir);
   } else {
     snprintf(filepath, sizeof(filepath), "%s", filename);
   }
@@ -844,7 +846,7 @@ std::string loadViewerParameters(const char *filename) {
     if (configDir == nullptr)
       throw std::runtime_error(_("Could not determine VNC config directory path"));
 
-    snprintf(filepath, sizeof(filepath), "%s/default.tigervnc", configDir);
+    snprintf(filepath, sizeof(filepath), "%s/default.heraldvnc", configDir);
   } else {
     snprintf(filepath, sizeof(filepath), "%s", filename);
   }
@@ -885,7 +887,9 @@ std::string loadViewerParameters(const char *filename) {
 
     // Make sure that the first line of the file has the file identifier string
     if(lineNr == 1) {
-      if(strncmp(line, IDENTIFIER_STRING, strlen(IDENTIFIER_STRING)) == 0)
+      if ((strncmp(line, IDENTIFIER_STRING, strlen(IDENTIFIER_STRING)) == 0) ||
+          (strncmp(line, OLD_IDENTIFIER_STRING,
+                   strlen(OLD_IDENTIFIER_STRING)) == 0))
         continue;
 
       fclose(f);

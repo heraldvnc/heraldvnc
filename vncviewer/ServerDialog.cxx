@@ -58,7 +58,8 @@
 
 static core::LogWriter vlog("ServerDialog");
 
-const char* SERVER_HISTORY="tigervnc.history";
+// Our own, not shared with other viewers using the same folder
+const char* SERVER_HISTORY="heraldvnc.history";
 
 ServerDialog::ServerDialog()
   : Fl_Window(450, 0, "HeraldVNC Viewer")
@@ -168,9 +169,9 @@ void ServerDialog::handleLoad(Fl_Widget* /*widget*/, void* data)
     dialog->usedDir = core::getuserhomedir();
 
   Fl_File_Chooser* file_chooser = new Fl_File_Chooser(dialog->usedDir.c_str(),
-                                                      _("TigerVNC configuration (*.tigervnc)"),
+                                                      _("Connection files (*.{heraldvnc,tigervnc})"),
                                                       Fl_File_Chooser::SINGLE,
-                                                      _("Select a TigerVNC configuration file"));
+                                                      _("Open a connection file"));
   file_chooser->preview(0);
   file_chooser->previewButton->hide();
   file_chooser->show();
@@ -209,9 +210,9 @@ void ServerDialog::handleSaveAs(Fl_Widget* /*widget*/, void* data)
     dialog->usedDir = core::getuserhomedir();
   
   Fl_File_Chooser* file_chooser = new Fl_File_Chooser(dialog->usedDir.c_str(),
-                                                      _("TigerVNC configuration (*.tigervnc)"),
+                                                      _("Connection files (*.{heraldvnc,tigervnc})"),
                                                       Fl_File_Chooser::CREATE,
-                                                      _("Save the TigerVNC configuration to file"));
+                                                      _("Save the connection to a file"));
   
   file_chooser->preview(0);
   file_chooser->previewButton->hide();
