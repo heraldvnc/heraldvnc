@@ -92,11 +92,13 @@ static const char *about_text()
   // encodings, so we need to make sure we get a fresh string every
   // time.
   snprintf(buffer, sizeof(buffer),
-           _("HeraldVNC Viewer v%s (based on TigerVNC %s)\n"
+           _("HeraldVNC Viewer v%s\n"
              "Built on: %s\n"
-             "Copyright (C) 1999-%d TigerVNC team and many others (see README.rst)\n"
-             "See https://www.tigervnc.org for information on TigerVNC."),
-           HERALDVNC_VERSION, PACKAGE_VERSION, BUILD_TIMESTAMP, 2026);
+             "Copyright (C) %d ArmorySoft\n"
+             "Portions copyright (C) 1999-%d the TigerVNC team and others\n"
+             "This is free software under the GNU GPL, version 2 or later,\n"
+             "and comes with NO WARRANTY."),
+           HERALDVNC_VERSION, BUILD_TIMESTAMP, 2026, 2026);
 
   return buffer;
 }
@@ -399,7 +401,7 @@ static void usage(const char *programName)
           "Usage: %s [parameters] [host][:displayNum]\n"
           "       %s [parameters] [host][::port]\n"
           "       %s [parameters] -listen [port]\n"
-          "       %s [parameters] [.tigervnc file]\n"),
+          "       %s [parameters] [connection file]\n"),
           programName, programName, programName, programName);
 #else
   fprintf(stderr, _(
@@ -408,7 +410,7 @@ static void usage(const char *programName)
           "       %s [parameters] [host][::port]\n"
           "       %s [parameters] [unix socket]\n"
           "       %s [parameters] -listen [port]\n"
-          "       %s [parameters] [.tigervnc file]\n"),
+          "       %s [parameters] [connection file]\n"),
           programName, programName, programName, programName, programName);
 #endif
 

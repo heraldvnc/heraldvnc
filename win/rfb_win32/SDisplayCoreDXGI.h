@@ -1,4 +1,4 @@
-/* Copyright 2026 Mike Brady
+/* Copyright 2026 ArmorySoft
  *
  * This is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by

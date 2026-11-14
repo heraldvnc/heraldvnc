@@ -1008,10 +1008,36 @@ void Viewport::initContextMenu()
                 0, nullptr, (void*)ID_OPTIONS, 0);
   fltk_menu_add(contextMenu, C_("ContextMenu|", "Connection &info..."),
                 0, nullptr, (void*)ID_INFO, 0);
-  fltk_menu_add(contextMenu, C_("ContextMenu|", "About &TigerVNC..."),
+  fltk_menu_add(contextMenu, C_("ContextMenu|", "About HeraldVNC &Viewer..."),
                 0, nullptr, (void*)ID_ABOUT, 0);
 }
 #pragma GCC diagnostic pop
+
+#if !defined(WIN32) && !defined(__APPLE__)
+// While the menu is open: once the keyboard focus has gone to another
+// program, close it as Escape would. FLTK closes it on a click outside,
+// through a pointer grab that under XWayland doesn't see Wayland windows,
+// so the menu would stay on top of them.
+static void checkMenuFocus(void* /*data*/)
+{
+  Window focus;
+  int revert;
+  Fl_Window* menu = Fl::grab();
+
+  if (!menu)
+    return;
+
+  XGetInputFocus(fl_display, &focus, &revert);
+  if ((focus != None) && (focus != PointerRoot) && fl_find(focus)) {
+    Fl::repeat_timeout(0.25, checkMenuFocus);
+    return;
+  }
+
+  Fl::e_keysym = FL_Escape;
+  Fl::e_length = 0;
+  Fl::handle(FL_KEYBOARD, menu);
+}
+#endif
 
 void Viewport::popupContextMenu()
 {
@@ -1032,7 +1058,13 @@ void Viewport::popupContextMenu()
   // FLTK also doesn't switch focus properly for menus
   Fl::handle(FL_UNFOCUS, window());
 
+#if !defined(WIN32) && !defined(__APPLE__)
+  Fl::add_timeout(0.25, checkMenuFocus);
+#endif
   m = contextMenu->popup();
+#if !defined(WIN32) && !defined(__APPLE__)
+  Fl::remove_timeout(checkMenuFocus);
+#endif
 
   Fl::handle(FL_FOCUS, window());
 

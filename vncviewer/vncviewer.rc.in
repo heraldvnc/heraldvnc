@@ -47,11 +47,11 @@ BEGIN
             VALUE "ProductName", "HeraldVNC Viewer\0"
             VALUE "FileVersion", "@HERALDVNC_VERSION@\0"
             VALUE "InternalName", "heraldvnc-viewer\0"
-            VALUE "LegalCopyright", "Copyright (C) 1999-2026 TigerVNC team and many others (see README.rst)\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 ArmorySoft. Portions copyright (C) 1999-2026 the TigerVNC team and others\0"
             VALUE "LegalTrademarks", "\0"
             VALUE "OriginalFilename", "heraldvnc-viewer.exe\0"
             VALUE "PrivateBuild", "\0"
-            VALUE "ProductVersion", "@HERALDVNC_VERSION@ (based on TigerVNC @VERSION@)\0"
+            VALUE "ProductVersion", "@HERALDVNC_VERSION@\0"
             VALUE "SpecialBuild", "\0"
         END
     END

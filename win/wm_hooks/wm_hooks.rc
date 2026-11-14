@@ -77,7 +77,7 @@ BEGIN
             VALUE "ProductName", "HeraldVNC\0"
             VALUE "FileVersion", __RCVERSIONSTR
             VALUE "InternalName", "\0"
-            VALUE "LegalCopyright", "Copyright (C) 1999-2026 TigerVNC team, HeraldVNC contributors and many others (see README.rst)\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 ArmorySoft. Portions copyright (C) 1999-2026 the TigerVNC team and others\0"
             VALUE "LegalTrademarks", "\0"
             VALUE "OriginalFilename", "wm_hooks.dll\0"
             VALUE "PrivateBuild", "\0"
