@@ -353,6 +353,15 @@ void Agent::launchTool(Tool tool)
   queue(msg);
 }
 
+void Agent::bannerCovered(const std::string& by, bool covered)
+{
+  // The server logs it, where the user can't change it
+  MessageWriter msg(MsgBannerCovered);
+  msg.u8(covered);
+  msg.str(by);
+  queue(msg);
+}
+
 void Agent::disconnectAllSessions()
 {
   MessageWriter msg(MsgDisconnectAll);

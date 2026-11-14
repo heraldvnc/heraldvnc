@@ -156,6 +156,7 @@ namespace winvnc {
     // Notifier::Handler interface (user mode, on the notifier's thread)
     void disconnectSession(uint64_t id) override;
     void disconnectAllSessions() override;
+    void bannerCovered(const std::string& by, bool covered) override;
 
     // The access mode
     // These never fall back to something weaker than what was set: a

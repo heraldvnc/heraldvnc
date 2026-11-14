@@ -1186,6 +1186,28 @@ void VNCServerWin32::disconnectSession(uint64_t id)
   setClientsStatus(&info);
 }
 
+void VNCServerWin32::bannerCovered(const std::string& by, bool covered)
+{
+  // From the agent's channel, or our own notifier without the service
+  std::string message;
+  if (covered) {
+    std::string who = access::cleanName(by);
+    message = format(_("A window of %s is covering the banner that says "
+                       "someone is connected"),
+                     who.empty() ? _("an unknown program") : who.c_str());
+    vlog.error("%s", message.c_str());
+    rfb::win32::reportEvent(VNCServerService::Name, EVENTLOG_WARNING_TYPE,
+                            "Agent", message.c_str());
+  } else {
+    message = _("The banner that says someone is connected can be seen "
+                "again");
+    vlog.info("%s", message.c_str());
+    rfb::win32::reportEvent(VNCServerService::Name,
+                            EVENTLOG_INFORMATION_TYPE, "Agent",
+                            message.c_str());
+  }
+}
+
 void VNCServerWin32::disconnectAllSessions()
 {
   disconnectClients(_("Disconnected by the local user"));
@@ -1318,6 +1340,16 @@ void VNCServerWin32::agentMessage(int client, const Sender& from,
       if (!msg.complete() || (mode > (uint8_t)access::Mode::RequireReject))
         break;
       doRaiseMode((access::Mode)mode);
+      return;
+    }
+
+  case agent::MsgBannerCovered:
+    {
+      bool covered = msg.u8() != 0;
+      std::string by = msg.str();
+      if (!msg.complete())
+        break;
+      bannerCovered(by, covered);
       return;
     }
 

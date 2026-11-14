@@ -72,6 +72,7 @@ namespace winvnc {
     // Notifier::Handler interface, on the notifier's thread
     void disconnectSession(uint64_t id) override;
     void disconnectAllSessions() override;
+    void bannerCovered(const std::string& by, bool covered) override;
 
     // PromptWindow::Handler interface, on the prompt's thread
     void answerPrompt(uint64_t id, bool approve, int minutes) override;
