@@ -22,6 +22,9 @@
 #endif
 
 #include <assert.h>
+#include <math.h>
+
+#include <algorithm>
 #include <stdio.h>
 #include <string.h>
 
@@ -94,7 +97,7 @@ static const int FAKE_DEL_KEY_CODE = 0x10003;
 static const int FAKE_KEY_CODE = 0xffff;
 
 Viewport::Viewport(int w, int h, CConn* cc_)
-  : Fl_Widget(0, 0, w, h), cc(cc_), frameBuffer(nullptr),
+  : Fl_Widget(0, 0, toUnits(w), toUnits(h)), cc(cc_), frameBuffer(nullptr),
     lastPointerPos(0, 0), lastButtonMask(0),
     keyboard(nullptr), shortcutBypass(false), shortcutActive(false),
     firstLEDState(true), pendingClientClipboard(false),
@@ -182,7 +185,35 @@ void Viewport::updateWindow()
   core::Rect r;
 
   r = frameBuffer->getDamage();
-  damage(FL_DAMAGE_USER1, r.tl.x + x(), r.tl.y + y(), r.width(), r.height());
+  if (r.is_empty())
+    return;
+  // Every unit that shows any of those pixels
+  int x0 = (int)(r.tl.x / pixelScale());
+  int y0 = (int)(r.tl.y / pixelScale());
+  int x1 = toUnits(r.br.x);
+  int y1 = toUnits(r.br.y);
+  damage(FL_DAMAGE_USER1, x0 + x(), y0 + y(), x1 - x0, y1 - y0);
+}
+
+float Viewport::pixelScale()
+{
+#if (FL_MAJOR_VERSION > 1) || (FL_MINOR_VERSION >= 4)
+  // One factor for the whole display (XWayland gives one Xft.dpi)
+  float s = Fl::screen_scale(0);
+  return s > 0 ? s : 1;
+#else
+  return 1;
+#endif
+}
+
+int Viewport::toPixels(int units)
+{
+  return (int)lroundf(units * pixelScale());
+}
+
+int Viewport::toUnits(int pixels)
+{
+  return (int)ceilf(pixels / pixelScale() - 0.001f);
 }
 
 static const char * dotcursor_xpm[] = {
@@ -386,7 +417,15 @@ void Viewport::draw(Surface* dst)
   if ((W == 0) || (H == 0))
     return;
 
-  frameBuffer->draw(dst, X - x(), Y - y(), X, Y, W, H);
+  // In pixels from here; dst is the window's size in pixels
+  int px = toPixels(X), py = toPixels(Y);
+  int pw = toPixels(X + W) - px, ph = toPixels(Y + H) - py;
+  int sx = px - toPixels(x()), sy = py - toPixels(y());
+  pw = std::min(pw, frameBuffer->width() - sx);
+  ph = std::min(ph, frameBuffer->height() - sy);
+  if ((pw <= 0) || (ph <= 0))
+    return;
+  frameBuffer->draw(dst, sx, sy, px, py, pw, ph);
 }
 
 
@@ -399,17 +438,26 @@ void Viewport::draw()
   if ((W == 0) || (H == 0))
     return;
 
-  frameBuffer->draw(X - x(), Y - y(), X, Y, W, H);
+  int px = toPixels(X), py = toPixels(Y);
+  int pw = toPixels(X + W) - px, ph = toPixels(Y + H) - py;
+  int sx = px - toPixels(x()), sy = py - toPixels(y());
+  pw = std::min(pw, frameBuffer->width() - sx);
+  ph = std::min(ph, frameBuffer->height() - sy);
+  if ((pw <= 0) || (ph <= 0))
+    return;
+  frameBuffer->draw(sx, sy, px, py, pw, ph);
 }
 
 
 void Viewport::resize(int x, int y, int w, int h)
 {
-  if ((w != frameBuffer->width()) || (h != frameBuffer->height())) {
+  // The framebuffer is the server's size, in pixels; w and h are units
+  int fbw = cc->server.width(), fbh = cc->server.height();
+  if ((fbw != frameBuffer->width()) || (fbh != frameBuffer->height())) {
     vlog.debug("Resizing framebuffer from %dx%d to %dx%d",
-               frameBuffer->width(), frameBuffer->height(), w, h);
+               frameBuffer->width(), frameBuffer->height(), fbw, fbh);
 
-    frameBuffer = new PlatformPixelBuffer(w, h);
+    frameBuffer = new PlatformPixelBuffer(fbw, fbh);
     assert(frameBuffer);
     cc->setFramebuffer(frameBuffer);
   }
@@ -459,7 +507,7 @@ int Viewport::handle(int event)
   case FL_LEAVE:
     window()->cursor(FL_CURSOR_DEFAULT);
     // We want a last move event to help trigger edge stuff
-    handlePointerEvent({Fl::event_x() - x(), Fl::event_y() - y()}, 0);
+    handlePointerEvent({toPixels(Fl::event_x() - x()), toPixels(Fl::event_y() - y())}, 0);
     return 1;
 
   case FL_PUSH:
@@ -502,11 +550,11 @@ int Viewport::handle(int event)
 
       // A quick press of the wheel "button", followed by a immediate
       // release below
-      handlePointerEvent({Fl::event_x() - x(), Fl::event_y() - y()},
+      handlePointerEvent({toPixels(Fl::event_x() - x()), toPixels(Fl::event_y() - y())},
                          buttonMask | wheelMask);
     } 
 
-    handlePointerEvent({Fl::event_x() - x(), Fl::event_y() - y()}, buttonMask);
+    handlePointerEvent({toPixels(Fl::event_x() - x()), toPixels(Fl::event_y() - y())}, buttonMask);
     return 1;
 
   case FL_FOCUS:

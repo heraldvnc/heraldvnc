@@ -85,7 +85,8 @@ static core::LogWriter vlog("DesktopWindow");
 static std::set<DesktopWindow *> instances;
 
 DesktopWindow::DesktopWindow(int w, int h, CConn* cc_)
-  : Fl_Window(w, h), cc(cc_), offscreen(nullptr),
+  : Fl_Window(Viewport::toUnits(w), Viewport::toUnits(h)), cc(cc_),
+    offscreen(nullptr),
     firstUpdate(true),
     delayedFullscreen(false), sentDesktopSize(false),
     pendingRemoteResize(false), lastResize({0, 0}),
@@ -95,12 +96,17 @@ DesktopWindow::DesktopWindow(int w, int h, CConn* cc_)
 {
   Fl_Group* group;
 
+  // w and h are the remote framebuffer's pixels; the window is in units
+  int fbw = w, fbh = h;
+  w = Viewport::toUnits(fbw);
+  h = Viewport::toUnits(fbh);
+
   // Dummy group to prevent FLTK from moving our widgets around
   group = new Fl_Group(0, 0, w, h);
   group->resizable(nullptr);
   resizable(group);
 
-  viewport = new Viewport(w, h, cc);
+  viewport = new Viewport(fbw, fbh, cc);
 
   // Position will be adjusted later
   hscroll = new Fl_Scrollbar(0, 0, 0, 0);
@@ -354,6 +360,10 @@ void DesktopWindow::resizeFramebuffer(int new_w, int new_h)
 {
   bool maximized;
 
+  // The server's new size, in pixels: the viewport's size in units
+  new_w = Viewport::toUnits(new_w);
+  new_h = Viewport::toUnits(new_h);
+
   if ((new_w == viewport->w()) && (new_h == viewport->h()))
     return;
 
@@ -407,15 +417,15 @@ void DesktopWindow::setCursorPos(const core::Point& pos)
     // Do nothing if we do not have the mouse captured.
     return;
   }
+  // The window in units, the remote position in pixels
+  int px = Viewport::toPixels(x_root() + viewport->x()) + pos.x;
+  int py = Viewport::toPixels(y_root() + viewport->y()) + pos.y;
 #if defined(WIN32)
-  SetCursorPos(pos.x + x_root() + viewport->x(),
-               pos.y + y_root() + viewport->y());
+  SetCursorPos(px, py);
 #elif defined(__APPLE__)
-  cocoa_set_cursor_pos(pos.x + x_root() + viewport->x(),
-                       pos.y + y_root() + viewport->y());
+  cocoa_set_cursor_pos(px, py);
 #else // Assume this is Xlib
-  x11_warp_pointer(pos.x + x_root() + viewport->x(),
-                   pos.y + y_root() + viewport->y());
+  x11_warp_pointer(px, py);
 #endif
 }
 
@@ -441,11 +451,12 @@ void DesktopWindow::draw()
   // and alpha blending doesn't work for windows on Win32
 #if !defined(__APPLE__)
 
-  // Adjust offscreen surface dimensions
+  // Adjust offscreen surface dimensions (pixels, see Viewport)
   if ((offscreen == nullptr) ||
-      (offscreen->width() != w()) || (offscreen->height() != h())) {
+      (offscreen->width() != Viewport::toPixels(w())) ||
+      (offscreen->height() != Viewport::toPixels(h()))) {
     delete offscreen;
-    offscreen = new Surface(w(), h());
+    offscreen = new Surface(Viewport::toPixels(w()), Viewport::toPixels(h()));
   }
 
 #endif
@@ -466,6 +477,12 @@ void DesktopWindow::draw()
   fl_push_no_clip();
   fl_push_clip(X, Y, W, H);
 
+  // The same area in pixels, for the surfaces
+  core::Rect clip;
+  clip.setXYWH(Viewport::toPixels(X), Viewport::toPixels(Y),
+               Viewport::toPixels(X + W) - Viewport::toPixels(X),
+               Viewport::toPixels(Y + H) - Viewport::toPixels(Y));
+
   // Redraw background only on full redraws
   if (redraw) {
     if (offscreen)
@@ -484,28 +501,31 @@ void DesktopWindow::draw()
       update_child(*viewport);
   }
 
-  // Debug graph (if active)
+  // Debug graph (if active), placed and clipped in pixels
   if (statsGraph) {
-    int ox, oy, ow, oh;
+    core::Rect graph, part;
 
-    ox = X = w() - statsGraph->width() - 30;
-    oy = Y = h() - statsGraph->height() - 30;
-    ow = statsGraph->width();
-    oh = statsGraph->height();
+    graph.setXYWH(Viewport::toPixels(w()) - statsGraph->width() -
+                  Viewport::toPixels(30),
+                  Viewport::toPixels(h()) - statsGraph->height() -
+                  Viewport::toPixels(30),
+                  statsGraph->width(), statsGraph->height());
+    part = graph.intersect(clip);
 
-    fl_clip_box(ox, oy, ow, oh, ox, oy, ow, oh);
-
-    if ((ow != 0) && (oh != 0)) {
+    if (!part.is_empty()) {
       if (offscreen)
-        statsGraph->blend(offscreen, ox - X, oy - Y, ox, oy, ow, oh, 204);
+        statsGraph->blend(offscreen, part.tl.x - graph.tl.x,
+                          part.tl.y - graph.tl.y, part.tl.x, part.tl.y,
+                          part.width(), part.height(), 204);
       else
-        statsGraph->blend(ox - X, oy - Y, ox, oy, ow, oh, 204);
+        statsGraph->blend(part.tl.x - graph.tl.x, part.tl.y - graph.tl.y,
+                          part.tl.x, part.tl.y, part.width(), part.height(),
+                          204);
     }
   }
 
   // Overlay (if active)
   if (!overlays.empty()) {
-    int ox, oy, ow, oh;
     int sx, sy, sw, sh;
     struct Overlay overlay;
 
@@ -547,27 +567,32 @@ void DesktopWindow::draw()
       sw = w();
     }
 
-    ox = X = sx + (sw - overlay.surface->width()) / 2;
-    oy = Y = sy + 50;
-    ow = overlay.surface->width();
-    oh = overlay.surface->height();
+    // In pixels from here
+    core::Rect box, part;
+    box.setXYWH(Viewport::toPixels(sx) +
+                (Viewport::toPixels(sw) - overlay.surface->width()) / 2,
+                Viewport::toPixels(sy + 50),
+                overlay.surface->width(), overlay.surface->height());
+    part = box.intersect(clip);
 
-    fl_clip_box(ox, oy, ow, oh, ox, oy, ow, oh);
-
-    if ((ow != 0) && (oh != 0)) {
+    if (!part.is_empty()) {
       if (offscreen)
-        overlay.surface->blend(offscreen, ox - X, oy - Y,
-                               ox, oy, ow, oh, overlay.alpha);
+        overlay.surface->blend(offscreen, part.tl.x - box.tl.x,
+                               part.tl.y - box.tl.y, part.tl.x, part.tl.y,
+                               part.width(), part.height(), overlay.alpha);
       else
-        overlay.surface->blend(ox - X, oy - Y,
-                               ox, oy, ow, oh, overlay.alpha);
+        overlay.surface->blend(part.tl.x - box.tl.x, part.tl.y - box.tl.y,
+                               part.tl.x, part.tl.y, part.width(),
+                               part.height(), overlay.alpha);
     }
   }
 
-  // Flush offscreen surface to screen
+  // Flush offscreen surface to screen (pixels)
   if (offscreen) {
     fl_clip_box(0, 0, w(), h(), X, Y, W, H);
-    offscreen->draw(X, Y, X, Y, W, H);
+    int px = Viewport::toPixels(X), py = Viewport::toPixels(Y);
+    offscreen->draw(px, py, px, py, Viewport::toPixels(X + W) - px,
+                    Viewport::toPixels(Y + H) - py);
   }
 
   fl_pop_clip();
@@ -1304,8 +1329,10 @@ void DesktopWindow::remoteResize()
     return;
   }
 
-  width = w();
-  height = h();
+  // What the server is asked for is in pixels (an explicit DesktopSize
+  // too)
+  width = Viewport::toPixels(w());
+  height = Viewport::toPixels(h());
 
   if (!sentDesktopSize && (strcmp(desktopSize, "") != 0)) {
     // An explicit size has been requested
@@ -1316,7 +1343,8 @@ void DesktopWindow::remoteResize()
     sentDesktopSize = true;
   }
 
-  if (!fullscreen_active() || (width > w()) || (height > h())) {
+  if (!fullscreen_active() || (width > Viewport::toPixels(w())) ||
+      (height > Viewport::toPixels(h()))) {
     // In windowed mode (or the framebuffer is so large that we need
     // to scroll) we just report a single virtual screen that covers
     // the entire framebuffer.
@@ -1354,8 +1382,9 @@ void DesktopWindow::remoteResize()
 
     // In full screen we report all screens that are fully covered.
 
-    viewport_rect.setXYWH(x() + (w() - width)/2, y() + (h() - height)/2,
-                          width, height);
+    // In units, like the screens FLTK gives us
+    int uw = Viewport::toUnits(width), uh = Viewport::toUnits(height);
+    viewport_rect.setXYWH(x() + (w() - uw)/2, y() + (h() - uh)/2, uw, uh);
 
     // If we can find a matching screen in the existing set, we use
     // that, otherwise we create a brand new screen.
@@ -1371,9 +1400,12 @@ void DesktopWindow::remoteResize()
       if (!screen_rect.enclosed_by(viewport_rect))
         continue;
 
-      // Adjust the coordinates so they are relative to our viewport
-      sx -= viewport_rect.tl.x;
-      sy -= viewport_rect.tl.y;
+      // Adjust the coordinates so they are relative to our viewport,
+      // in the server's pixels
+      sx = Viewport::toPixels(sx - viewport_rect.tl.x);
+      sy = Viewport::toPixels(sy - viewport_rect.tl.y);
+      sw = Viewport::toPixels(sw);
+      sh = Viewport::toPixels(sh);
 
       // Look for perfectly matching existing screen that is not yet present in
       // in the screen layout...
