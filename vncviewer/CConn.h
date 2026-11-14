@@ -20,6 +20,8 @@
 #ifndef __CCONN_H__
 #define __CCONN_H__
 
+#include <memory>
+
 #include <FL/Fl.H>
 
 #include <core/Timer.h>
@@ -30,6 +32,7 @@ namespace network { class Socket; }
 
 class AudioOutput;
 class DesktopWindow;
+class Fl_Window;
 
 class CConn : public rfb::CConnection
 {
@@ -102,10 +105,21 @@ private:
 
   static void handleUpdateTimeout(void *data);
 
+  // Connecting happens on a thread of its own, so the viewer keeps
+  // answering (and can be cancelled) while a slow or silent host is
+  // tried; checkConnect() picks up the result on the GUI thread
+  struct Connecting;
+  void startConnect(const char* vncServerName);
+  static void checkConnect(void* data);
+  static void cancelConnect(Fl_Widget* widget, void* data);
+  void connected(network::Socket* socket);
+
 private:
   std::string serverHost;
   int serverPort;
   network::Socket* sock;
+  std::shared_ptr<Connecting> connecting;
+  Fl_Window* connectingWindow;
   core::MethodTimer<CConn> msgTimer;
 
   DesktopWindow *desktop;

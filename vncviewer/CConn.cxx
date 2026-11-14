@@ -23,6 +23,9 @@
 #endif
 
 #include <assert.h>
+
+#include <mutex>
+#include <thread>
 #ifndef _WIN32
 #include <unistd.h>
 #endif
@@ -57,6 +60,9 @@
 #endif
 
 #include <FL/Fl.H>
+#include <FL/Fl_Box.H>
+#include <FL/Fl_Button.H>
+#include <FL/Fl_Window.H>
 #include <FL/fl_ask.H>
 
 #include "fltk/layout.h"
@@ -89,7 +95,7 @@ static const rfb::PixelFormat mediumColourPF(8, 8, false, true,
 static const unsigned bpsEstimateWindow = 1000;
 
 CConn::CConn()
-  : serverPort(0), sock(nullptr),
+  : serverPort(0), sock(nullptr), connectingWindow(nullptr),
     msgTimer(this, &CConn::processNextMsg), desktop(nullptr),
     audioOutput(nullptr),
     updateCount(0), pixelCount(0),
@@ -120,9 +126,28 @@ CConn::CConn()
   OptionsDialog::addCallback(handleOptions, this);
 }
 
+// Shared by the GUI thread and the thread that connects; whoever is
+// left last frees it
+struct CConn::Connecting {
+  std::mutex lock;
+  bool done = false;
+  bool cancelled = false;
+  network::Socket* sock = nullptr;
+  std::string error;
+};
+
 CConn::~CConn()
 {
   close();
+
+  // A connection still being made is no longer wanted: its thread
+  // closes it when it's done
+  Fl::remove_timeout(checkConnect, this);
+  if (connecting) {
+    const std::lock_guard<std::mutex> a(connecting->lock);
+    connecting->cancelled = true;
+  }
+  delete connectingWindow;
 
   OptionsDialog::removeCallback(handleOptions);
   Fl::remove_timeout(handleUpdateTimeout, this);
@@ -185,10 +210,8 @@ void CConn::connect(const char* vncServerName, network::Socket* socket)
 #endif
       {
         network::getHostAndPort(vncServerName, &serverHost, &serverPort);
-
-        sock = new network::TcpSocket(serverHost.c_str(), serverPort);
-        vlog.info(_("Connected to host %s port %d"),
-                  serverHost.c_str(), serverPort);
+        startConnect(vncServerName);
+        return;
       }
     } catch (std::exception& e) {
       vlog.error("%s", e.what());
@@ -198,6 +221,103 @@ void CConn::connect(const char* vncServerName, network::Socket* socket)
     }
   }
 
+  connected(sock);
+}
+
+void CConn::startConnect(const char* vncServerName)
+{
+  std::shared_ptr<Connecting> state = std::make_shared<Connecting>();
+  std::string host = serverHost;
+  int port = serverPort;
+
+  connecting = state;
+  std::thread([state, host, port]() {
+    network::Socket* s = nullptr;
+    std::string error;
+    try {
+      s = new network::TcpSocket(host.c_str(), port);
+    } catch (std::exception& e) {
+      error = e.what();
+    }
+    const std::lock_guard<std::mutex> a(state->lock);
+    if (state->cancelled) {
+      delete s;
+      return;
+    }
+    state->sock = s;
+    state->error = error;
+    state->done = true;
+  }).detach();
+
+  // Say what we're doing, and let it be stopped
+  connectingWindow = new Fl_Window(360, 110, _("HeraldVNC Viewer"));
+  Fl_Box* text = new Fl_Box(20, 15, 320, 45);
+  text->copy_label(core::format(_("Connecting to %s..."),
+                                vncServerName).c_str());
+  text->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_WRAP);
+  Fl_Button* cancel = new Fl_Button(250, 70, 90, 28, _("Cancel"));
+  cancel->callback(cancelConnect, this);
+  connectingWindow->end();
+  connectingWindow->callback(cancelConnect, this);
+  connectingWindow->show();
+
+  Fl::add_timeout(0.1, checkConnect, this);
+}
+
+void CConn::checkConnect(void* data)
+{
+  CConn* self = (CConn*)data;
+  network::Socket* s;
+  std::string error;
+
+  {
+    const std::lock_guard<std::mutex> a(self->connecting->lock);
+    if (!self->connecting->done) {
+      Fl::repeat_timeout(0.1, checkConnect, data);
+      return;
+    }
+    s = self->connecting->sock;
+    error = self->connecting->error;
+  }
+  self->connecting.reset();
+  delete self->connectingWindow;
+  self->connectingWindow = nullptr;
+
+  if (!s) {
+    vlog.error("%s", error.c_str());
+    abort_connection(_("Failed to connect to \"%s\":\n\n%s"),
+                     core::format("%s::%d", self->serverHost.c_str(),
+                                  self->serverPort).c_str(),
+                     error.c_str());
+    return;
+  }
+
+  vlog.info(_("Connected to host %s port %d"), self->serverHost.c_str(),
+            self->serverPort);
+  self->connected(s);
+}
+
+void CConn::cancelConnect(Fl_Widget* /*widget*/, void* data)
+{
+  CConn* self = (CConn*)data;
+  vlog.info(_("Connecting cancelled"));
+  Fl::remove_timeout(checkConnect, self);
+  if (self->connecting) {
+    const std::lock_guard<std::mutex> a(self->connecting->lock);
+    self->connecting->cancelled = true;
+    // Done already: it's ours to close
+    delete self->connecting->sock;
+    self->connecting->sock = nullptr;
+  }
+  self->connecting.reset();
+  if (self->connectingWindow)
+    self->connectingWindow->hide();
+  disconnect();
+}
+
+void CConn::connected(network::Socket* socket)
+{
+  sock = socket;
   Fl::add_fd(sock->getFd(), FL_READ | FL_EXCEPT, socketEvent, this);
 
   setServerName(serverHost.c_str());
