@@ -52,6 +52,7 @@
 #include <FL/Fl_Image_Surface.H>
 #include <FL/Fl_Scrollbar.H>
 #include <FL/fl_draw.H>
+#include <FL/x.H>
 
 #if defined(WIN32)
 #include "win32.h"
@@ -738,7 +739,7 @@ void DesktopWindow::addOverlay(const char *text)
 
   struct Overlay overlay;
 
-#if !defined(WIN32) && !defined(__APPLE__)
+#if !defined(WIN32) && !defined(__APPLE__) && (FL_API_VERSION < 10305)
   // FLTK < 1.3.5 crashes if fl_gc is unset
   if (!fl_gc)
     fl_gc = XDefaultGC(fl_display, 0);
@@ -1708,7 +1709,7 @@ void DesktopWindow::handleStatsTimeout(void *data)
   self->statsLastPixels = pixels;
   self->statsLastPosition = pos;
 
-#if !defined(WIN32) && !defined(__APPLE__)
+#if !defined(WIN32) && !defined(__APPLE__) && (FL_API_VERSION < 10305)
   // FLTK < 1.3.5 crashes if fl_gc is unset
   if (!fl_gc)
     fl_gc = XDefaultGC(fl_display, 0);

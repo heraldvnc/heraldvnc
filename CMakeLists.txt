@@ -328,7 +328,15 @@ if(BUILD_VIEWER)
     set(CMAKE_REQUIRED_INCLUDES ${FLTK_INCLUDE_DIR})
     set(CMAKE_REQUIRED_LIBRARIES ${FLTK_LIBRARIES})
 
-    check_cxx_source_compiles("#include <FL/Fl.H>\n#if FL_MAJOR_VERSION != 1 || FL_MINOR_VERSION != 3\n#error Wrong FLTK version\n#endif\nint main(int, char**) { return 0; }" OK_FLTK_VERSION)
+    # FLTK 1.4 built with cairo includes cairo.h from its headers
+    find_path(CAIRO_INCLUDE_DIR cairo.h PATH_SUFFIXES cairo)
+    if(CAIRO_INCLUDE_DIR)
+      set(FLTK_INCLUDE_DIR ${FLTK_INCLUDE_DIR} ${CAIRO_INCLUDE_DIR})
+      set(CMAKE_REQUIRED_INCLUDES ${FLTK_INCLUDE_DIR})
+    endif()
+
+    # 1.3, or 1.4 (which scales with the screen's DPI)
+    check_cxx_source_compiles("#include <FL/Fl.H>\n#if FL_MAJOR_VERSION != 1 || FL_MINOR_VERSION < 3 || FL_MINOR_VERSION > 4\n#error Wrong FLTK version\n#endif\nint main(int, char**) { return 0; }" OK_FLTK_VERSION)
     if(NOT OK_FLTK_VERSION)
       message(FATAL_ERROR "Incompatible version of FLTK")
     endif()
