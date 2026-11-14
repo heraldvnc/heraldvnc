@@ -55,8 +55,8 @@ static SendSAS_proto _SendSAS = nullptr;
 VNCServerService::VNCServerService()
   : Service(Name)
   , stopServiceEvent(CreateEvent(nullptr, FALSE, FALSE, nullptr))
-  , sessionEvent(CreateEvent(nullptr, FALSE, FALSE, "Global\\SessionEventHeraldVNC"))
-  , sessionEventCad(CreateEvent(nullptr, FALSE, FALSE, "Global\\SessionEventHeraldVNCCad")) {
+  , sessionEvent(createServiceEvent("Global\\SessionEventHeraldVNC"))
+  , sessionEventCad(createServiceEvent("Global\\SessionEventHeraldVNCCad")) {
   if (sasLibrary == nullptr) {
     sasLibrary = LoadLibraryEx("sas.dll", nullptr,
                                LOAD_LIBRARY_SEARCH_SYSTEM32);
@@ -149,6 +149,15 @@ DWORD VNCServerService::serviceMain(int /*argc*/, char* /*argv*/ [])
     //The program need to end so the service can restart the program in the correct session
     //wait_for_existing_process();
     HANDLE testevent[2] = { stopServiceEvent, sessionEventCad };
+
+    // Events someone else made could stop the server or raise the
+    // secure attention screen whenever they liked
+    if (!sessionEvent.h || !sessionEventCad.h) {
+      rfb::win32::reportEvent(Name, EVENTLOG_ERROR_TYPE, "Service",
+        _("The service's events can't be trusted (someone else has "
+          "created them), so it won't run"));
+      return ERROR_ALREADY_EXISTS;
+    }
 
     // Whatever the Log setting says, an administrator must be able to see
     // that remote users won't be announced on this machine (D20)

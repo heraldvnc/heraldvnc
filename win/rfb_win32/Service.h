@@ -96,6 +96,15 @@ namespace rfb {
     // -=- Routines used by the SInput Keyboard class to emulate Ctrl-Alt-Del
     bool emulateCtrlAltDel();
 
+    // The service's named events (Global\SessionEventHeraldVNC...).
+    // createServiceEvent() makes one only SYSTEM may use; one that is
+    // already there counts only if SYSTEM or the administrators own it
+    // (a restart), not anyone else who took the name first.
+    // openServiceEvent() never creates one, with the same check. Both
+    // return nullptr (and log why) if there is no such event to trust.
+    HANDLE createServiceEvent(const char* name);
+    HANDLE openServiceEvent(const char* name);
+
     // -=- Routines to initialise the Event Log target Logger
     bool initEventLogLogger(const char* srcname);
 

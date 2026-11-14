@@ -149,7 +149,7 @@ VNCServerWin32::VNCServerWin32()
   : command(NoCommand),
     commandEvent(CreateEvent(nullptr, TRUE, FALSE, nullptr)),
     sessionEvent(isServiceProcess() ?
-      CreateEvent(nullptr, FALSE, FALSE, "Global\\SessionEventHeraldVNC") : nullptr),
+      openServiceEvent("Global\\SessionEventHeraldVNC") : nullptr),
     vncServer(ComputerName().buf, &desktop),
     thread_id(-1), runServer(false), isDesktopStarted(false),
     config(&sockMgr), rfbSock(&sockMgr), trayIcon(nullptr),
