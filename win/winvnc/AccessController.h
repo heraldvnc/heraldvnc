@@ -76,9 +76,24 @@ namespace winvnc {
     };
 
     struct Identity {
-      std::string user;     // empty if unknown
+      std::string user;     // empty if unknown; cleaned (cleanName())
       std::string address;  // the remote user's address
+      // The server didn't check the name: RA2 in password-only mode takes
+      // any name the client sends. Such a name is shown, marked, but
+      // never groups connections, approvals, grace or cool-downs, and
+      // doesn't count for RequireNamedUsers. (Unset means checked, or no
+      // name at all.)
+      bool unverified;
     };
+
+    // A remote user's name made safe to show and log: no control
+    // characters (line breaks that could forge log lines), no bidi or
+    // zero-width characters that could make it read as something else,
+    // invalid UTF-8 replaced, at most 64 characters
+    std::string cleanName(const std::string& name);
+    // The name as shown: with "(unverified)" when it wasn't checked;
+    // empty if there is none
+    std::string label(const Identity& who);
 
     struct Action {
       enum Kind {
@@ -161,6 +176,7 @@ namespace winvnc {
       // When tick() next needs to run, or 0 if nothing is waiting
       uint64_t nextDeadline() const;
 
+      // The names in prompts() and waiting() are label()s, for showing
       std::vector<Prompt> prompts(uint64_t now) const;
       // View-only users who weren't approved and could be (R10)
       std::vector<std::pair<uint64_t, Identity>> waiting() const;

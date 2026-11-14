@@ -32,6 +32,7 @@ namespace rfb {
     bool processMsg() override;
     int getType() const override { return type; };
     const char* getUserName() const override;
+    bool userNameVerified() const override;
     AccessRights getAccessRights() const override;
   protected:
     short state;

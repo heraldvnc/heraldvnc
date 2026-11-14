@@ -26,9 +26,9 @@
 
 using namespace winvnc::access;
 
-static const Identity alice = {"alice", "192.0.2.1"};
-static const Identity bob = {"bob", "192.0.2.2"};
-static const Identity nobody1 = {"", "198.51.100.7"};
+static const Identity alice = {"alice", "192.0.2.1", false};
+static const Identity bob = {"bob", "192.0.2.2", false};
+static const Identity nobody1 = {"", "198.51.100.7", false};
 
 static Controller make(Mode mode)
 {
@@ -240,9 +240,9 @@ TEST(AccessController, pendingLimit)
 {
   Controller c = make(Mode::RequireReject);
   for (int i = 1; i <= MaxPending; i++)
-    EXPECT_TRUE(c.connected(i, {"", "192.0.2." + std::to_string(i)},
+    EXPECT_TRUE(c.connected(i, {"", "192.0.2." + std::to_string(i), false},
                             0).empty());
-  EXPECT_TRUE(has(c.connected(99, {"", "192.0.2.99"}, 0), Action::Reject,
+  EXPECT_TRUE(has(c.connected(99, {"", "192.0.2.99", false}, 0), Action::Reject,
                   99));
 }
 
@@ -495,4 +495,94 @@ TEST(AccessController, indicatorBackKeepsAnEndedApprovalEnded)
   // The approval runs out while the notifications are gone
   c.tick(61 * S);
   EXPECT_FALSE(has(c.setIndicator(true, 62 * S), Action::GrantControl, 1));
+}
+
+// Remote user names: safe to show, and only checked ones identify anyone
+
+TEST(AccessController, cleanNameKeepsOrdinaryNames)
+{
+  EXPECT_EQ(cleanName("alice"), "alice");
+  EXPECT_EQ(cleanName("Jos\xc3\xa9 \xe6\x9d\x8e"), "Jos\xc3\xa9 \xe6\x9d\x8e");
+  EXPECT_EQ(cleanName("  bob  "), "bob");
+  EXPECT_EQ(cleanName(""), "");
+}
+
+TEST(AccessController, cleanNameDropsWhatCouldMislead)
+{
+  // Line breaks (forged log lines), tabs, escape sequences
+  EXPECT_EQ(cleanName("eve\r\nAccess: approved"), "eveAccess: approved");
+  EXPECT_EQ(cleanName("a\tb\x1b[31mc\x7f"), "ab[31mc");
+  // C1 controls
+  EXPECT_EQ(cleanName("x\xc2\x85y"), "xy");
+  // Bidi override (U+202E) that would show "exe.txt" as "txt.exe"
+  EXPECT_EQ(cleanName("IT \xe2\x80\xae" "exe.txt"), "IT exe.txt");
+  // Zero-width space, isolates, byte order mark
+  EXPECT_EQ(cleanName("ad\xe2\x80\x8bmin\xe2\x81\xa6\xef\xbb\xbf"), "admin");
+}
+
+TEST(AccessController, cleanNameReplacesBadUtf8)
+{
+  EXPECT_EQ(cleanName("a\xffz"), "a\xef\xbf\xbdz");
+  // Overlong encoding of '/'
+  EXPECT_EQ(cleanName("\xc0\xaf"), "\xef\xbf\xbd\xef\xbf\xbd");
+  // Cut short at the end
+  EXPECT_EQ(cleanName("ok\xe2\x82"), "ok\xef\xbf\xbd\xef\xbf\xbd");
+}
+
+TEST(AccessController, cleanNameIsShort)
+{
+  std::string longName(300, 'n');
+  std::string out = cleanName(longName);
+  EXPECT_EQ(out, std::string(64, 'n') + "\xe2\x80\xa6");
+}
+
+TEST(AccessController, labelMarksUncheckedNames)
+{
+  EXPECT_EQ(label({"alice", "192.0.2.1", false}), "alice");
+  EXPECT_EQ(label({"alice", "192.0.2.1", true}), "alice (unverified)");
+  EXPECT_EQ(label({"", "192.0.2.1", true}), "");
+}
+
+TEST(AccessController, uncheckedNamesDontJoinPrompts)
+{
+  // Same claimed name and address: still two separate questions
+  const Identity claimed = {"alice", "192.0.2.1", true};
+  Controller c = make(Mode::RequireViewOnly);
+  c.connected(1, claimed, 0);
+  c.connected(2, claimed, 0);
+  std::vector<Prompt> p = c.prompts(0);
+  ASSERT_EQ(p.size(), 2u);
+  EXPECT_EQ(p[0].who.user, "alice (unverified)");
+}
+
+TEST(AccessController, uncheckedNamesDontInheritApprovals)
+{
+  Controller c = make(Mode::RequireViewOnly);
+  c.connected(1, alice, 0);
+  c.answer(c.prompts(0)[0].id, true, 30, 0);
+  // Someone else with the password claims to be alice, from her address
+  const Identity claimed = {"alice", "192.0.2.1", true};
+  EXPECT_FALSE(has(c.connected(2, claimed, 1 * S), Action::Accept, 2));
+}
+
+TEST(AccessController, uncheckedNamesDontSatisfyRequireNamedUsers)
+{
+  Controller c;
+  Config cfg;
+  cfg.mode = Mode::NotifyOnly;
+  cfg.requireUserName = true;
+  c.setConfig(cfg);
+  EXPECT_TRUE(has(c.connected(1, {"alice", "192.0.2.1", true}, 0),
+                  Action::Reject, 1));
+  EXPECT_TRUE(has(c.connected(2, alice, 0), Action::Accept, 2));
+}
+
+TEST(AccessController, uncheckedNamesShareTheAddressCooldown)
+{
+  // A refused client can't dodge the cool-down with a new name
+  Controller c = make(Mode::AllowUnlessRefused);
+  c.connected(1, {"one", "192.0.2.9", true}, 0);
+  c.answer(c.prompts(0)[0].id, false, 0, 0);
+  EXPECT_TRUE(has(c.connected(2, {"two", "192.0.2.9", true}, 1 * S),
+                  Action::Reject, 2));
 }

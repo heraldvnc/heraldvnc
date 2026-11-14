@@ -41,6 +41,92 @@ const char* winvnc::access::modeName(Mode mode)
   return modeNames[(int)mode];
 }
 
+// Code points not to show in a name: they could hide or reorder what's
+// around them (bidi controls and isolates, zero-width characters, the
+// byte order mark)
+static bool hiddenCodePoint(uint32_t c)
+{
+  return (c == 0x061c) || (c == 0x180e) ||
+         ((c >= 0x200b) && (c <= 0x200f)) ||
+         ((c >= 0x202a) && (c <= 0x202e)) ||
+         ((c >= 0x2060) && (c <= 0x206f)) || (c == 0xfeff);
+}
+
+std::string winvnc::access::cleanName(const std::string& name)
+{
+  static const size_t MaxChars = 64;
+  std::string out;
+  size_t chars = 0;
+  size_t i = 0;
+
+  while (i < name.size()) {
+    unsigned char b = name[i];
+    uint32_t c;
+    size_t len;
+    bool bad = false;
+
+    // Decode one UTF-8 sequence; anything malformed counts as U+FFFD
+    if (b < 0x80) {
+      c = b; len = 1;
+    } else if ((b & 0xe0) == 0xc0) {
+      c = b & 0x1f; len = 2;
+    } else if ((b & 0xf0) == 0xe0) {
+      c = b & 0x0f; len = 3;
+    } else if ((b & 0xf8) == 0xf0) {
+      c = b & 0x07; len = 4;
+    } else {
+      // A continuation byte or 0xf8...0xff can't start a character
+      c = 0xfffd; len = 1; bad = true;
+    }
+    if ((len > 1) && (i + len > name.size()))
+      bad = true;
+    for (size_t k = 1; !bad && (k < len); k++) {
+      unsigned char cb = name[i + k];
+      if ((cb & 0xc0) != 0x80)
+        bad = true;
+      else
+        c = (c << 6) | (cb & 0x3f);
+    }
+    if (!bad && (len > 1) &&
+        ((c < (len == 2 ? 0x80u : len == 3 ? 0x800u : 0x10000u)) ||
+         (c > 0x10ffff) || ((c >= 0xd800) && (c <= 0xdfff))))
+      bad = true;
+    if (bad) {
+      c = 0xfffd;
+      len = 1;
+    }
+
+    std::string piece = bad ? std::string("\xef\xbf\xbd") :
+                              name.substr(i, len);
+    i += len;
+
+    // Control characters (C0, DEL, C1) and the invisible ones
+    if ((c < 0x20) || ((c >= 0x7f) && (c < 0xa0)) || hiddenCodePoint(c))
+      continue;
+    // Spaces at the start don't show either
+    if (out.empty() && (c == ' '))
+      continue;
+
+    if (chars == MaxChars) {
+      out += "\xe2\x80\xa6";  // ...
+      break;
+    }
+    out += piece;
+    chars++;
+  }
+
+  while (!out.empty() && (out.back() == ' '))
+    out.pop_back();
+  return out;
+}
+
+std::string winvnc::access::label(const Identity& who)
+{
+  if (who.user.empty() || !who.unverified)
+    return who.user;
+  return who.user + " (unverified)";
+}
+
 bool winvnc::access::parseMode(const std::string& name, Mode* mode)
 {
   std::string s(name);
@@ -123,22 +209,25 @@ void Controller::newSession()
 
 std::string Controller::userKey(const Identity& who)
 {
-  // Users without a name are never grouped (HV-APP-12)
-  if (who.user.empty())
+  // Users without a name are never grouped (HV-APP-12), and a name the
+  // server didn't check is as good as none
+  if (who.user.empty() || who.unverified)
     return "";
   return who.user + "\n" + who.address;
 }
 
 std::string Controller::cooldownKey(const Identity& who)
 {
-  if (who.user.empty())
+  // Otherwise a refused client could pick a new name each time
+  if (who.user.empty() || who.unverified)
     return "address\n" + who.address;
   return "user\n" + who.user + "\n" + who.address;
 }
 
 std::string Controller::describe(const Identity& who) const
 {
-  return (who.user.empty() ? std::string("Unknown Remote User") : who.user) +
+  std::string name = label(who);
+  return (name.empty() ? std::string("Unknown Remote User") : name) +
          " at " + who.address;
 }
 
@@ -257,7 +346,7 @@ void Controller::startCooldown(const Identity& who, uint64_t now)
   // Users without a name may share an address (all of Guacamole without
   // the extension), so theirs is short (HV-APP-6)
   int seconds = config.cooldownSeconds;
-  if (who.user.empty())
+  if (who.user.empty() || who.unverified)
     seconds = std::min(seconds, UnnamedCooldownCapSeconds);
   cooldowns[cooldownKey(who)] = now + (uint64_t)seconds * 1000;
 }
@@ -299,7 +388,7 @@ std::vector<Action> Controller::connected(uint64_t id, const Identity& who,
   c.who = who;
   c.state = State::Gone;
 
-  if (config.requireUserName && who.user.empty()) {
+  if (config.requireUserName && (who.user.empty() || who.unverified)) {
     audit("Refused " + describe(who) + ": no user name");
     actions.push_back({Action::Reject, id,
                        "This computer only accepts connections with a "
@@ -782,7 +871,9 @@ std::vector<Prompt> Controller::prompts(uint64_t now) const
     int64_t ms = p.second.paused ? p.second.remaining :
                  (p.second.deadline > now ?
                   (int64_t)(p.second.deadline - now) : 0);
-    out.push_back({p.first, p.second.who, (int)p.second.conns.size(),
+    Identity shown = p.second.who;
+    shown.user = label(shown);
+    out.push_back({p.first, shown, (int)p.second.conns.size(),
                    p.second.require, p.second.expiring,
                    (int)((ms + 999) / 1000), p.second.paused});
   }
@@ -794,8 +885,11 @@ std::vector<std::pair<uint64_t, Identity>> Controller::waiting() const
   std::vector<std::pair<uint64_t, Identity>> out;
   for (const auto& c : conns) {
     if (c.second.waiting && (c.second.state == State::ViewOnly) &&
-        !c.second.prompt)
-      out.push_back({c.first, c.second.who});
+        !c.second.prompt) {
+      Identity shown = c.second.who;
+      shown.user = label(shown);
+      out.push_back({c.first, shown});
+    }
   }
   return out;
 }

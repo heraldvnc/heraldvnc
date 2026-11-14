@@ -57,6 +57,9 @@ namespace rfb {
     virtual bool processMsg() = 0;
     virtual int getType() const = 0;
     virtual const char* getUserName() const = 0;
+    // Whether getUserName() was checked (a password for that user), not
+    // just taken from the client
+    virtual bool userNameVerified() const { return true; }
 
     virtual AccessRights getAccessRights() const { return AccessDefault; }
 

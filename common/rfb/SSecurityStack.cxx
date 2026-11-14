@@ -59,6 +59,16 @@ bool SSecurityStack::processMsg()
   return res;
 }
 
+bool SSecurityStack::userNameVerified() const
+{
+  // The same layer getUserName() takes the name from
+  if (state1 && state1->getUserName()[0] != '\0')
+    return state1->userNameVerified();
+  if (state0 && state0->getUserName()[0] != '\0')
+    return state0->userNameVerified();
+  return true;
+}
+
 const char* SSecurityStack::getUserName() const
 {
   const char* c = "";

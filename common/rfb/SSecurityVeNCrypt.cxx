@@ -180,6 +180,11 @@ bool SSecurityVeNCrypt::processMsg()
   return ssecurity->processMsg();
 }
 
+bool SSecurityVeNCrypt::userNameVerified() const
+{
+  return ssecurity == nullptr || ssecurity->userNameVerified();
+}
+
 const char* SSecurityVeNCrypt::getUserName() const
 {
   if (ssecurity == nullptr)

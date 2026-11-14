@@ -69,7 +69,8 @@ SConnection::SConnection(network::Socket* s, AccessRights accessRights_)
     authFailureTimer(this, &SConnection::handleAuthFailureTimeout),
     state_(RFBSTATE_UNINITIALISED), id(nextConnectionId++),
     preferredEncoding(encodingRaw),
-    accessRights(accessRights_), hasRemoteClipboard(false),
+    accessRights(accessRights_), userNameVerified(true),
+    hasRemoteClipboard(false),
     hasLocalClipboard(false),
     unsolicitedClipboardAttempt(false)
 {
@@ -277,6 +278,7 @@ bool SConnection::processSecurityMsg()
   state_ = RFBSTATE_QUERYING;
   setAccessRights(accessRights & ssecurity->getAccessRights());
   userName = ssecurity->getUserName();
+  userNameVerified = ssecurity->userNameVerified();
 
   queryConnection();
 
