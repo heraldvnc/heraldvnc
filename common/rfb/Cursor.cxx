@@ -156,8 +156,8 @@ std::vector<uint8_t> Cursor::getBitmap() const
   dither(width(), height(), luminance.data());
 
   // Then conversion to a bit mask
+  // Zeroed already (an empty one's data() may be null for memset())
   std::vector<uint8_t> source((width()+7)/8*height());
-  memset(source.data(), 0, source.size());
   int maskBytesPerRow = (width() + 7) / 8;
   lum_ptr = luminance.data();
   data_ptr = data;
@@ -193,7 +193,6 @@ std::vector<uint8_t> Cursor::getMask() const
 
   // Then conversion to a bit mask
   std::vector<uint8_t> mask((width()+7)/8*height());
-  memset(mask.data(), 0, mask.size());
   int maskBytesPerRow = (width() + 7) / 8;
   alpha_ptr = alpha.data();
   data_ptr = data;
