@@ -38,6 +38,9 @@
 #include <core/i18n.h>
 #include <core/string.h>
 
+#ifdef HAVE_NETTLE
+#include <rfb/SSecurityRSAAES.h>
+#endif
 #include <rfb_win32/AboutDialog.h>
 #include <rfb_win32/CrashDump.h>
 #include <rfb_win32/DataDir.h>
@@ -320,6 +323,15 @@ int WINAPI WinMain(HINSTANCE /*inst*/, HINSTANCE /*prevInst*/, char* /*cmdLine*/
       rfb::win32::installCrashHandler(
         rfb::win32::getDataSubDir(dataDir, "Dumps", true).c_str(),
         "heraldvnc-server", 5);
+#ifdef HAVE_NETTLE
+      // The server's own RSA key, for RA2 without an RSAKey setting:
+      // the service's for administrators only, like its dumps
+      if (!isAgent) {
+        std::string keys = rfb::win32::getDataSubDir(dataDir, "Keys", true);
+        if (!keys.empty())
+          rfb::SSecurityRSAAES::defaultKeyFile = keys + "\\rsa-key.pem";
+      }
+#endif
     }
 
     // - Initialise the available loggers
