@@ -28,6 +28,7 @@
 #include "AgentPipe.h"
 #include "VNCServerWin32.h"
 #include "VNCServerService.h"
+#include "InstallCheck.h"
 #include "AddNewClientDialog.h"
 
 #include <core/Logger_file.h>
@@ -39,6 +40,7 @@
 #include <rfb_win32/AboutDialog.h>
 #include <rfb_win32/CrashDump.h>
 #include <rfb_win32/DataDir.h>
+#include <rfb_win32/ModuleFileName.h>
 #include <rfb_win32/MsgBox.h>
 
 #include <network/TcpSocket.h>
@@ -196,6 +198,15 @@ static void processParams(int argc, char** argv) {
         runServer = false;
         int j = i;
         i = argc;
+
+        // It would refuse to start from here; better to know now
+        std::string problem;
+        if (!install::checkInstallFolder(rfb::win32::ModuleFileName().buf,
+                                         &problem))
+          MsgBoxOrLog(format(_("Warning: the service won't start from "
+                               "this folder, because %s. Install it in "
+                               "Program Files."),
+                             problem.c_str()).c_str(), true);
 
         if (rfb::win32::registerService(VNCServerService::Name,
                                         "HeraldVNC Server",
