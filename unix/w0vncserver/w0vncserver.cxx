@@ -175,6 +175,19 @@ int main(int argc, char** argv)
       else
         createTcpListeners(&tcp_listeners, addr, (int)rfbport);
 
+      // Like the other servers, which addresses may connect at all;
+      // a bad filter refuses everyone rather than nobody
+      static network::TcpFilter* filter = nullptr;
+      try {
+        filter = new network::TcpFilter(hosts);
+      } catch (std::exception& e) {
+        vlog.error(_("Invalid Hosts filter, refusing all connections: "
+                     "%s"), e.what());
+        filter = new network::TcpFilter("-");
+      }
+      for (network::SocketListener* l : tcp_listeners)
+        l->setFilter(filter);
+
       if (!tcp_listeners.empty()) {
         listeners.splice (listeners.end(), tcp_listeners);
         if (localhostOnly)

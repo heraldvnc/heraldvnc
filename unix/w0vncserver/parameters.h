@@ -27,6 +27,7 @@ extern core::IntParameter rfbunixmode;
 extern core::BoolParameter localhostOnly;
 extern core::StringParameter desktopName;
 extern core::StringParameter interface;
+extern core::StringParameter hosts;
 extern core::BoolParameter rawKeyboard;
 extern core::BoolParameter setPrimary;
 extern core::BoolParameter sendPrimary;

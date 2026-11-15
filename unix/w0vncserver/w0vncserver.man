@@ -106,6 +106,12 @@ GnuTLS priority string that controls the TLS session’s handshake algorithms.
 See the GnuTLS manual for possible values. Default is \fBNORMAL\fP.
 .
 .TP
+.B \-Hosts \fIfilter\fP
+Which addresses may connect: a comma-separated list of \fB+\fP\fIaddress\fP[/\fIprefix\fP]
+(allow) and \fB-\fP\fIaddress\fP[/\fIprefix\fP] (refuse) entries; the first that
+matches decides. Default is \fB+\fP, which allows every address.
+.
+.TP
 .B \-IdleTimeout \fIseconds\fP
 The number of seconds after which an idle VNC connection will be dropped.
 Default is 0, which means that idle connections will never be dropped.
