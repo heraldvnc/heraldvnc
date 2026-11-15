@@ -23,91 +23,60 @@
 #include <core/Exception.h>
 #include <core/LogWriter.h>
 #include <core/i18n.h>
+#include <core/string.h>
 
 #include <rdr/RandomStream.h>
 
-#include <time.h>
-#include <stdlib.h>
 #ifndef WIN32
-#include <unistd.h>
 #include <errno.h>
 #else
-#define getpid() GetCurrentProcessId()
-#ifndef RFB_HAVE_WINCRYPT
-#pragma message("  NOTE: Not building WinCrypt-based RandomStream")
+#include <windows.h>
+#include <bcrypt.h>
 #endif
-#endif
+
+#include <stdexcept>
 
 static core::LogWriter vlog("RandomStream");
 
 using namespace rdr;
 
-unsigned int RandomStream::seed;
+// There is no fallback: predictable challenges and keys are worse than a
+// failed connection, so without the system's source every read fails
 
 RandomStream::RandomStream()
 {
-#ifdef RFB_HAVE_WINCRYPT
-  provider = 0;
-  if (!CryptAcquireContext(&provider, nullptr, nullptr,
-                           PROV_RSA_FULL, 0)) {
-    if (GetLastError() == (DWORD)NTE_BAD_KEYSET) {
-      if (!CryptAcquireContext(&provider, nullptr, nullptr,
-                               PROV_RSA_FULL, CRYPT_NEWKEYSET)) {
-        provider = 0;
-      }
-    } else {
-      provider = 0;
-    }
-  }
-  if (!provider) {
-#else
 #ifndef WIN32
   fp = fopen("/dev/urandom", "r");
   if (!fp)
     fp = fopen("/dev/random", "r");
-  if (!fp) {
-#else
-  {
-#endif
-#endif
+  if (!fp)
     vlog.error(_("No system random source available"));
-    seed += (unsigned int) time(nullptr) + getpid() + getpid() * 987654 + rand();
-    srand(seed);
-  }
+#endif
 }
 
 RandomStream::~RandomStream() {
-#ifdef RFB_HAVE_WINCRYPT
-  if (provider)
-    CryptReleaseContext(provider, 0);
-#endif
 #ifndef WIN32
   if (fp) fclose(fp);
 #endif
 }
 
 bool RandomStream::fillBuffer() {
-#ifdef RFB_HAVE_WINCRYPT
-  if (provider) {
-    if (!CryptGenRandom(provider, availSpace(), (uint8_t*)end))
-      throw core::win32_error(_("Failed to generate random data"), GetLastError());
-    end += availSpace();
-  } else {
+#ifdef WIN32
+  // The system's preferred generator: no key container, no handle
+  NTSTATUS status = BCryptGenRandom(nullptr, (uint8_t*)end, (ULONG)availSpace(),
+                                    BCRYPT_USE_SYSTEM_PREFERRED_RNG);
+  if (status < 0)
+    throw std::runtime_error(core::format(
+      "%s: 0x%lx", _("Failed to generate random data"), (unsigned long)status));
+  end += availSpace();
 #else
-#ifndef WIN32
-  if (fp) {
-    size_t n = fread((uint8_t*)end, 1, availSpace(), fp);
-    if (n <= 0)
-      throw core::posix_error(_("Failed to generate random data"), errno);
-    end += n;
-  } else {
-#else
-  {
+  if (!fp)
+    throw std::runtime_error(_("No system random source available"));
+  size_t n = fread((uint8_t*)end, 1, availSpace(), fp);
+  if (n <= 0)
+    throw core::posix_error(_("Failed to generate random data"), errno);
+  end += n;
 #endif
-#endif
-    for (size_t i=availSpace(); i>0; i--)
-      *(uint8_t*)end++ = (int) (256.0*rand()/(RAND_MAX+1.0));
-  }
 
   return true;
 }

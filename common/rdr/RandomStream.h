@@ -22,14 +22,6 @@
 #include <stdio.h>
 #include <rdr/BufferedInStream.h>
 
-#ifdef WIN32
-#include <windows.h>
-#include <wincrypt.h>
-#ifdef WINCRYPT32API
-#define RFB_HAVE_WINCRYPT
-#endif
-#endif
-
 namespace rdr {
 
   class RandomStream : public BufferedInStream {
@@ -43,10 +35,6 @@ namespace rdr {
     bool fillBuffer() override;
 
   private:
-    static unsigned int seed;
-#ifdef RFB_HAVE_WINCRYPT
-    HCRYPTPROV provider;
-#endif
 #ifndef WIN32
     FILE* fp;
 #endif
