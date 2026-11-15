@@ -24,6 +24,9 @@
 
 #include <string.h>
 
+#include <windows.h>
+#include <lm.h>
+
 #include "Agent.h"
 #include "AgentPipe.h"
 #include "VNCServerWin32.h"
@@ -113,7 +116,29 @@ static void programUsage() {
   Configuration::listParams(79, 14);
 }
 
-static void MsgBoxOrLog(const char* msg, bool isError=false) {
+static void MsgBoxOrLog(const char* msg, bool isError=false);
+
+// Creates the local group "HeraldVNC Users" if there is none
+static void ensureUsersGroup()
+{
+  LOCALGROUP_INFO_1 info;
+  NET_API_STATUS status;
+
+  info.lgrpi1_name = (LPWSTR)L"HeraldVNC Users";
+  info.lgrpi1_comment =
+    (LPWSTR)L"Members may connect to HeraldVNC with their Windows account";
+  status = NetLocalGroupAdd(nullptr, 1, (LPBYTE)&info, nullptr);
+  if (status == NERR_Success)
+    MsgBoxOrLog(_("Created the local group \"HeraldVNC Users\": its "
+                  "members, and Administrators, may connect with their "
+                  "Windows account"));
+  else if ((status != NERR_GroupExists) && (status != ERROR_ALIAS_EXISTS))
+    MsgBoxOrLog(format(_("Unable to create the local group \"HeraldVNC "
+                         "Users\": %lu"), (unsigned long)status).c_str(),
+                true);
+}
+
+static void MsgBoxOrLog(const char* msg, bool isError) {
   if (close_console) {
     MsgBox(nullptr, msg, (isError ? MB_ICONERROR : MB_ICONINFORMATION) | MB_OK);
   } else {
@@ -221,6 +246,9 @@ static void processParams(int argc, char** argv) {
                                         "HeraldVNC Server",
                                         "Provides remote access to this machine via the VNC/RFB protocol.",
                                         argc-(j+1), &argv[j+1])) {
+          // The group whose members may log in with their account
+          // (D59), next to Administrators
+          ensureUsersGroup();
           // Locked from the start, not only once the service runs
           if (!lockServiceSettings())
             MsgBoxOrLog(_("The service's settings can't be made readable "

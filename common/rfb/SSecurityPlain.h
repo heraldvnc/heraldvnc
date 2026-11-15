@@ -24,6 +24,8 @@
 #include <rfb/SSecurity.h>
 
 #include <memory>
+#include <string>
+#include <vector>
 
 #include <core/Timer.h>
 
@@ -48,11 +50,21 @@ namespace rfb {
     // Runs it on a thread of its own
     friend class PasswordCheck;
 
+    // Checks the password, and if the user isn't listed by name, that it
+    // is in one of the listed groups
     virtual bool validateInternal(SConnection* sc,
                                   const char *username,
                                   const char *password,
                                   std::string &msg) = 0;
+    // Whether username may log in at all: listed by name ("*" and "%u"
+    // count), or some group is listed, which can only be checked once
+    // the user has logged in
     static bool validUser(const char* username);
+    // Listed by name: no group needed
+    static bool listedByName(const char* username);
+    // The groups listed as "@group" (a name, or on Windows a SID such as
+    // S-1-5-32-544), without the @
+    static std::vector<std::string> listedGroups();
   };
 
   class SSecurityPlain : public SSecurity {

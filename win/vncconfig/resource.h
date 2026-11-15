@@ -93,6 +93,15 @@
 #define ID_CLOSE                        40002
 #define ID_ABOUT                        40003
 
+// The Security page (D59)
+#define IDC_LOGIN_ACCOUNT               1101
+#define IDC_LOGIN_VNCPASS               1102
+#define IDC_GUAC_ACCOUNT                1103
+#define IDC_GUAC_VNCPASS                1104
+#define IDC_USE_X509                    1105
+#define IDC_LEGACY_VNCAUTH              1106
+#define IDC_LEGACY_NONE                 1107
+
 // Next default values for new objects
 // 
 #ifdef APSTUDIO_INVOKED

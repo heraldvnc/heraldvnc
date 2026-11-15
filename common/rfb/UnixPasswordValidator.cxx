@@ -25,6 +25,11 @@
 #include <assert.h>
 #include <string.h>
 #include <security/pam_appl.h>
+#include <grp.h>
+#include <pwd.h>
+
+#include <string>
+#include <vector>
 
 #include <core/Configuration.h>
 #include <core/LogWriter.h>
@@ -97,6 +102,38 @@ static int pam_callback(int count, const struct pam_message **in,
   return PAM_SUCCESS;
 }
 
+// Whether the user is in one of the groups, its primary group included
+static bool inGroups(const char* username,
+                     const std::vector<std::string>& groups)
+{
+  struct passwd* pw;
+  std::vector<gid_t> gids(64);
+  int n;
+
+  if (groups.empty())
+    return false;
+  pw = getpwnam(username);
+  if (!pw)
+    return false;
+  n = gids.size();
+  if (getgrouplist(username, pw->pw_gid, gids.data(), &n) < 0) {
+    gids.resize(n);
+    if (getgrouplist(username, pw->pw_gid, gids.data(), &n) < 0)
+      return false;
+  }
+  gids.resize(n);
+  for (const std::string& name : groups) {
+    struct group* gr = getgrnam(name.c_str());
+    if (!gr)
+      continue;
+    for (gid_t g : gids) {
+      if (g == gr->gr_gid)
+        return true;
+    }
+  }
+  return false;
+}
+
 bool UnixPasswordValidator::validateInternal(SConnection * /* sc */,
 					     const char *username,
 					     const char *password,
@@ -141,6 +178,12 @@ bool UnixPasswordValidator::validateInternal(SConnection * /* sc */,
     goto error;
   }
   pam_end(pamh, PAM_SUCCESS);
+  // Listed by name, or in one of the listed groups
+  if (!listedByName(username) && !inGroups(username, listedGroups())) {
+    vlog.info("%s logged in correctly but isn't allowed (PlainUsers)",
+              username);
+    return false;
+  }
   return true;
 error:
   pam_end(pamh, ret);

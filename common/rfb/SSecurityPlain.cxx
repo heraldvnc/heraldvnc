@@ -48,12 +48,20 @@ using namespace rfb;
 
 core::StringListParameter PasswordValidator::plainUsers
 ("PlainUsers",
- _("Users permitted to access the server"),
+ _("Users permitted to access the server, by name or as @group"),
+#ifdef WIN32
+ // Administrators (by SID: the name depends on the language of Windows)
+ // and a group of our own, which -register creates (D59)
+ {"@S-1-5-32-544", "@HeraldVNC Users"});
+#else
  {});
+#endif
 
-bool PasswordValidator::validUser(const char* username)
+bool PasswordValidator::listedByName(const char* username)
 {
   for (const char* user : plainUsers) {
+    if (user[0] == '@')
+      continue;
     if (strcmp(user, "*") == 0)
       return true;
 #if !defined(WIN32) && !defined(__APPLE__)
@@ -65,10 +73,33 @@ bool PasswordValidator::validUser(const char* username)
 #endif
     // FIXME: We should compare uid, as the usernames might not be case
     //        sensitive, or have other normalisation
+#ifdef WIN32
+    // Windows account names aren't case sensitive
+    if (_stricmp(user, username) == 0)
+      return true;
+#else
     if (strcmp(user, username) == 0)
       return true;
+#endif
   }
   return false;
+}
+
+std::vector<std::string> PasswordValidator::listedGroups()
+{
+  std::vector<std::string> groups;
+  for (const char* user : plainUsers) {
+    if ((user[0] == '@') && user[1])
+      groups.push_back(user + 1);
+  }
+  return groups;
+}
+
+bool PasswordValidator::validUser(const char* username)
+{
+  if (!username[0])
+    return false;
+  return listedByName(username) || !listedGroups().empty();
 }
 
 // Clears a password, in a way the compiler won't leave out because the

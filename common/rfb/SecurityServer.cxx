@@ -64,11 +64,17 @@ core::EnumListParameter SecurityServer::secTypes
  "RA2", "RA2ne", "RA2_256", "RA2ne_256",
 #endif
  },
+#if defined(WIN32) && defined(HAVE_NETTLE)
+ // Encrypted, and with a server key the viewer can check: no VncAuth or
+ // None unless an administrator turns them on (D48, D59)
+ {"RA2_256", "RA2"});
+#else
  {
 #ifdef HAVE_GNUTLS
  "TLSVnc",
 #endif
  "VncAuth"});
+#endif
 
 SSecurity* SecurityServer::GetSSecurity(SConnection* sc, uint32_t secType)
 {
