@@ -59,6 +59,7 @@
 
 #include <FL/Fl.H>
 #include <FL/Fl_Box.H>
+#include <FL/fl_ask.H>
 #include <FL/Fl_Tabs.H>
 #include <FL/Fl_Button.H>
 #include <FL/Fl_Check_Button.H>
@@ -1436,9 +1437,45 @@ void OptionsDialog::handleCancel(Fl_Widget* /*widget*/, void *data)
 }
 
 
+// Whether SecurityTypes has anything unencrypted or without a check of
+// who the server is
+static bool weakTypesOn()
+{
+  for (core::EnumListEntry e : rfb::SecurityClient::secTypes) {
+    std::string t = e.getValueStr();
+    if ((t == "None") || (t == "VncAuth") || (t == "Plain") ||
+        (t.compare(0, 3, "TLS") == 0) || (t.compare(0, 5, "RA2ne") == 0) ||
+        (t == "DH") || (t == "MSLogonII"))
+      return true;
+  }
+  return false;
+}
+
 void OptionsDialog::handleOK(Fl_Widget* /*widget*/, void *data)
 {
   OptionsDialog *dialog = (OptionsDialog*)data;
+
+#if defined(HAVE_GNUTLS) || defined(HAVE_NETTLE)
+  // Turning on what isn't safe gets a warning, once (D49)
+  bool weak = dialog->encNoneCheckbox->value();
+#ifdef HAVE_GNUTLS
+  weak = weak || dialog->encTLSCheckbox->value();
+#endif
+  if (weak && !weakTypesOn()) {
+    fl_message_title(_("Less secure connections"));
+    if (fl_choice("%s", _("Keep them off"), _("Turn them on"), nullptr,
+                  _("Without encryption, or with anonymous TLS, anyone on "
+                    "the network path can read the session or pretend to "
+                    "be the server, and VNC passwords can be worked out "
+                    "from what they see. Use these only with servers that "
+                    "offer nothing better, on a network you trust.")) != 1) {
+      dialog->encNoneCheckbox->value(0);
+#ifdef HAVE_GNUTLS
+      dialog->encTLSCheckbox->value(0);
+#endif
+    }
+  }
+#endif
 
   dialog->hide();
 

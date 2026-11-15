@@ -68,12 +68,15 @@ core::EnumListParameter SecurityClient::secTypes
  "RA2", "RA2ne", "RA2_256", "RA2ne_256", "DH", "MSLogonII",
 #endif
  },
- { "None", "VncAuth", "Plain",
-#ifdef HAVE_GNUTLS
- "TLSNone", "TLSVnc", "TLSPlain", "X509None", "X509Vnc", "X509Plain",
-#endif
+ // Only what is encrypted and checks who the server is (D49): RSA-AES,
+ // whose key the viewer remembers, and X.509. Anonymous TLS, VncAuth,
+ // None and the rest only if turned on.
+ {
 #ifdef HAVE_NETTLE
- "RA2", "RA2ne", "RA2_256", "RA2ne_256", "DH", "MSLogonII",
+ "RA2_256", "RA2",
+#endif
+#ifdef HAVE_GNUTLS
+ "X509Plain", "X509Vnc", "X509None",
 #endif
  });
 

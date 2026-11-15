@@ -34,6 +34,14 @@
 #include <gnutls/x509.h>
 #endif
 
+#ifdef HAVE_NETTLE
+#include <nettle/sha2.h>
+#include <nettle/version.h>
+#endif
+
+#include <fstream>
+#include <sstream>
+
 #include <core/Exception.h>
 #include <core/LogWriter.h>
 #include <core/Timer.h>
@@ -893,24 +901,98 @@ bool CConn::verifyCertificate(unsigned int status,
 #endif
 }
 
+// Servers' RSA-AES keys, remembered like SSH does (D60): one line per
+// server, "host::port sha256-of-the-key"
+static const char* KnownKeysFile = "ra2_known_hosts";
+
+static std::string knownKeysPath()
+{
+  const char* stateDir = core::getvncstatedir();
+  if (stateDir == nullptr)
+    throw std::runtime_error(_("Could not determine VNC state "
+                               "directory path"));
+  return std::string(stateDir) + "/" + KnownKeysFile;
+}
+
+static std::string keyDigest(const uint8_t* key, size_t length)
+{
+#ifdef HAVE_NETTLE
+  struct sha256_ctx ctx;
+  uint8_t d[SHA256_DIGEST_SIZE];
+  std::string hex;
+
+  sha256_init(&ctx);
+  sha256_update(&ctx, length, key);
+#if NETTLE_VERSION_MAJOR >= 4
+  sha256_digest(&ctx, d);
+#else
+  sha256_digest(&ctx, SHA256_DIGEST_SIZE, d);
+#endif
+  for (uint8_t b : d)
+    hex += core::format("%02x", b);
+  return hex;
+#else
+  (void)key;
+  (void)length;
+  throw std::logic_error("RSA-AES support not enabled");
+#endif
+}
+
 bool CConn::verifyHostKey(const uint8_t* key, size_t length,
                           const char* fingerprint)
 {
+  std::string where = core::format("%s::%d", getServerName(), serverPort);
+  std::string digest = keyDigest(key, length);
+  std::string path = knownKeysPath();
+
+  // Known already?
+  std::ifstream known(path);
+  for (std::string line; std::getline(known, line); ) {
+    std::istringstream fields(line);
+    std::string host, sum;
+    if (!(fields >> host >> sum) || (host != where))
+      continue;
+    if (sum == digest) {
+      vlog.info(_("The server's key is the one remembered for %s"),
+                where.c_str());
+      return true;
+    }
+    // Changed: someone may be in between. Never just go on.
+    vlog.error(_("The key of %s has changed"), where.c_str());
+    std::string text = core::format(
+      _("The key of %s has changed since you last connected.\n"
+        "\n"
+        "New fingerprint: %s\n"
+        "\n"
+        "Someone could be pretending to be this server. If you know the "
+        "server has a new key (it was reinstalled, say), remove the line "
+        "for %s from\n%s\nand connect again."),
+      where.c_str(), fingerprint, where.c_str(), path.c_str());
+    fl_message_title(_("Server key changed"));
+    fl_alert("%s", fltk_escape(text).c_str());
+    return false;
+  }
+  known.close();
+
   std::string text = core::format(
-    _("The server has provided the following identifying information:\n"
+    _("You haven't connected to %s before. It has provided the "
+      "following identifying information:\n"
       "\n"
       "Fingerprint: %s\n"
       "\n"
-      "Do you want to continue connecting to this server?"),
-    fingerprint);
+      "Do you want to continue connecting to this server? Its key will "
+      "be remembered, and you'll be warned if it ever changes."),
+    where.c_str(), fingerprint);
   fl_message_title(_("Verify server key"));
   if (fl_choice("%s", nullptr, fl_cancel, _("Continue"),
                 fltk_escape(text).c_str()) != 2)
     return false;
 
-  // FIXME: Should save this for TOFU
-  (void)key;
-  (void)length;
+  std::ofstream out(path, std::ios::app);
+  if (!out)
+    vlog.error(_("Failed to open \"%s\""), path.c_str());
+  else
+    out << where << " " << digest << "\n";
 
   return true;
 }
