@@ -72,16 +72,17 @@ static const char *_XKeysymToString(unsigned ks)
     }
 
     if (ks >= 0x01000100 && ks <= 0x0110ffff) {
+        /* Not malloc(): no caller frees it, and this ran for every
+         * Unicode key event. Only for logging, so a buffer that the
+         * next call reuses will do. */
+        static char name[10];
         unsigned val = ks & 0xffffff;
-        char *s;
+        char *s = name;
         int i;
         if (val & 0xff0000)
             i = 10;
         else
             i = 6;
-        s = malloc(i);
-        if (s == NULL)
-            return s;
         i--;
         s[i--] = '\0';
         for (; i; i--){

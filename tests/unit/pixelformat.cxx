@@ -190,6 +190,11 @@ static std::list<Params> invalidFormats()
   params.push_back(Params{32, 24, false, true, 255, 255, 255, 0, 25, 16});
   params.push_back(Params{32, 24, false, true, 255, 255, 255, 0, 8, 25});
 
+  /* A channel without bits, shifted by the pixel's width */
+
+  params.push_back(Params{32, 16, false, true, 0, 255, 255, 32, 0, 8});
+  params.push_back(Params{16, 10, false, true, 31, 31, 0, 0, 5, 16});
+
   /* Overlapping channels */
 
   params.push_back(Params{32, 24, false, true, 255, 255, 255, 0, 7, 16});

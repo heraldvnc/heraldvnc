@@ -120,6 +120,35 @@ TEST(HostPort, padding)
   EXPECT_EQ(getHostAndPort("    [2001:1234::20:1]:5905    "), result({"2001:1234::20:1", 5905}));
 }
 
+static bool refused(const char* hostAndPort)
+{
+  try {
+    getHostAndPort(hostAndPort);
+  } catch (std::exception&) {
+    return true;
+  }
+  return false;
+}
+
+TEST(HostPost, emptyHostDoesntReadBeforeIt)
+{
+  EXPECT_EQ(getHostAndPort(""), result({"localhost", 5900}));
+  EXPECT_EQ(getHostAndPort("   "), result({"localhost", 5900}));
+  // A colon with no port after it
+  EXPECT_TRUE(refused(":"));
+}
+
+TEST(HostPost, portsOutOfRange)
+{
+  EXPECT_TRUE(refused(":-5"));
+  EXPECT_TRUE(refused("1.2.3.4:+5"));
+  EXPECT_TRUE(refused("1.2.3.4::0"));
+  EXPECT_TRUE(refused("1.2.3.4::65536"));
+  EXPECT_TRUE(refused("1.2.3.4::99999999999"));
+  EXPECT_TRUE(refused("1.2.3.4:x"));
+  EXPECT_EQ(getHostAndPort("1.2.3.4::65535"), result({"1.2.3.4", 65535}));
+}
+
 int main(int argc, char** argv)
 {
   testing::InitGoogleTest(&argc, argv);

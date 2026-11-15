@@ -701,6 +701,11 @@ bool PixelFormat::isSane(void)
   if (totalBits > depth)
     return false;
 
+  // A shift of the type's width or more is undefined; with a channel of
+  // max 0 (no bits) the sums below would still allow 32 at 32 bpp
+  if ((redShift >= bpp) || (greenShift >= bpp) || (blueShift >= bpp))
+    return false;
+
   if ((bits(redMax) + redShift) > bpp)
     return false;
   if ((bits(greenMax) + greenShift) > bpp)

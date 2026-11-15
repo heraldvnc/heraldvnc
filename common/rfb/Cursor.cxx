@@ -39,7 +39,10 @@ Cursor::Cursor(int width, int height, const core::Point& hotspot,
   width_(width), height_(height), hotspot_(hotspot)
 {
   data = new uint8_t[width_*height_*4];
-  memcpy(data, data_, width_*height_*4);
+  // An empty cursor may come with no data at all, and memcpy() from null
+  // is undefined even for no bytes
+  if (width_*height_ > 0)
+    memcpy(data, data_, width_*height_*4);
 }
 
 Cursor::Cursor(const Cursor& other) :
