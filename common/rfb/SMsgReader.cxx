@@ -52,7 +52,7 @@ static core::IntParameter maxCutText(
   256*1024, 0, INT_MAX);
 
 SMsgReader::SMsgReader(SMsgHandler* handler_, rdr::InStream* is_)
-  : handler(handler_), is(is_), state(MSGSTATE_IDLE)
+  : handler(handler_), is(is_), state(MSGSTATE_IDLE), cutTextSkip(0)
 {
 }
 
@@ -312,6 +312,21 @@ bool SMsgReader::readPointerEvent()
 
 bool SMsgReader::readClientCutText()
 {
+  // Draining one that was too large: all there is so far, a buffer at a
+  // time
+  if (cutTextSkip > 0) {
+    while (cutTextSkip > 0) {
+      if (!is->hasData(1))
+        return false;
+      size_t chunk = is->avail();
+      if (chunk > cutTextSkip)
+        chunk = cutTextSkip;
+      is->skip(chunk);
+      cutTextSkip -= chunk;
+    }
+    return true;
+  }
+
   if (!is->hasData(3 + 4))
     return false;
 
@@ -320,9 +335,23 @@ bool SMsgReader::readClientCutText()
   is->skip(3);
   uint32_t len = is->readU32();
 
+  // The extended form gives the length negated; computed unsigned, as
+  // -INT32_MIN doesn't fit
+  uint32_t size = (len & 0x80000000) ? (0u - len) : len;
+  if (size > 0x7fffffff)
+    throw protocol_error(_("Invalid clipboard message"));
+
+  // Too large: don't gather it all first (up to the stream's limit) to
+  // find that out, but drain it as it comes
+  if (size > (uint32_t)maxCutText) {
+    is->clearRestorePoint();
+    vlog.error(_("Clipboard too large (%d bytes)"), (int)size);
+    cutTextSkip = size;
+    return readClientCutText();
+  }
+
   if (len & 0x80000000) {
-    int32_t slen = len;
-    slen = -slen;
+    int32_t slen = size;
     if (readExtendedClipboard(slen)) {
       is->clearRestorePoint();
       return true;
@@ -335,12 +364,6 @@ bool SMsgReader::readClientCutText()
   if (!is->hasDataOrRestore(len))
     return false;
   is->clearRestorePoint();
-
-  if (len > (size_t)maxCutText) {
-    is->skip(len);
-    vlog.error(_("Clipboard too large (%d bytes)"), len);
-    return true;
-  }
 
   std::vector<char> ca(len);
   is->readBytes((uint8_t*)ca.data(), len);
@@ -361,13 +384,9 @@ bool SMsgReader::readExtendedClipboard(int32_t len)
   if (!is->hasData(len))
     return false;
 
+  // (Too large ones never get here: readClientCutText() drains them)
   if (len < 4)
     throw protocol_error(_("Invalid extended clipboard message"));
-  if (len > maxCutText) {
-    vlog.error(_("Clipboard too large (%d bytes)"), len);
-    is->skip(len);
-    return true;
-  }
 
   flags = is->readU32();
   action = flags & clipboardActionMask;
@@ -400,6 +419,8 @@ bool SMsgReader::readExtendedClipboard(int32_t len)
     size_t num;
     size_t lengths[16];
     uint8_t* buffers[16];
+    // Freed however this ends, a bad later format included
+    std::vector<uint8_t> storage[16];
 
     zis.setUnderlying(is, len - 4);
 
@@ -440,7 +461,8 @@ bool SMsgReader::readExtendedClipboard(int32_t len)
       if (!zis.hasData(lengths[num]))
         throw protocol_error(_("Invalid extended clipboard message"));
 
-      buffers[num] = new uint8_t[lengths[num]];
+      storage[num].resize(lengths[num]);
+      buffers[num] = storage[num].data();
       zis.readBytes(buffers[num], lengths[num]);
       num++;
     }
@@ -449,13 +471,6 @@ bool SMsgReader::readExtendedClipboard(int32_t len)
     zis.setUnderlying(nullptr, 0);
 
     handler->clipboardProvide(flags, lengths, buffers);
-
-    num = 0;
-    for (i = 0;i < 16;i++) {
-      if (!(flags & 1 << i))
-        continue;
-      delete [] buffers[num++];
-    }
   } else {
     switch (action) {
     case clipboardRequest:

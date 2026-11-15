@@ -42,6 +42,10 @@ if(UNIX)
 endif()
 gtest_discover_tests(passwordcheck)
 
+add_executable(smsgreader smsgreader.cxx)
+target_link_libraries(smsgreader PRIVATE rfbserver rfb rdr core GTest::gtest_main)
+gtest_discover_tests(smsgreader)
+
 add_executable(gesturehandler gesturehandler.cxx ../../vncviewer/GestureHandler.cxx)
 target_link_libraries(gesturehandler PRIVATE core GTest::gtest_main)
 gtest_discover_tests(gesturehandler)

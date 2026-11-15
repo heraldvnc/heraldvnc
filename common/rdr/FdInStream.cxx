@@ -35,9 +35,8 @@
 #define errorNumber errno
 #endif
 
-/* Old systems have select() in sys/time.h */
-#ifdef HAVE_SYS_SELECT_H
-#include <sys/select.h>
+#ifndef WIN32
+#include <poll.h>
 #endif
 
 #include <core/Exception.h>
@@ -80,6 +79,8 @@ size_t FdInStream::readFd(uint8_t* buf, size_t len)
 {
   int n;
   do {
+#ifdef WIN32
+    // Windows' fd_set is a list of sockets, whatever their values
     fd_set fds;
     struct timeval tv;
 
@@ -88,10 +89,16 @@ size_t FdInStream::readFd(uint8_t* buf, size_t len)
     FD_ZERO(&fds);
     FD_SET(fd, &fds);
     n = select(fd+1, &fds, nullptr, nullptr, &tv);
+#else
+    // poll(), not select(): a descriptor of FD_SETSIZE (1024) or more
+    // would be written past an fd_set
+    struct pollfd p = {fd, POLLIN, 0};
+    n = poll(&p, 1, 0);
+#endif
   } while (n < 0 && errorNumber == EINTR);
 
   if (n < 0)
-    throw core::socket_error("select", errorNumber);
+    throw core::socket_error("poll", errorNumber);
 
   if (n == 0)
     return 0;
