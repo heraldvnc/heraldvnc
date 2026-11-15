@@ -43,7 +43,11 @@ LaunchProcess::LaunchProcess(const char* exeName_, const char* params_)
 }
 
 LaunchProcess::~LaunchProcess() {
-  await();
+  // Not out of a destructor: that would end the process
+  try {
+    await();
+  } catch (std::exception&) {
+  }
 }
 
 
