@@ -11,3 +11,27 @@ They are plain C++ and build on Linux with clang:
 
 - `agentprotocol_fuzz`: the agent pipe's messages (HV-SEC-4), which the
   Windows server reads from the signed-in user's processes.
+
+Targets that need the RFB libraries are built in a container with the
+libraries instrumented too (nothing is installed on the host):
+
+    docker build -t heraldvnc-fuzz tests/fuzz
+    docker run --rm -u $(id -u):$(id -g) -v $PWD:/work/src:ro \
+      -v $BUILD:/work/build heraldvnc-fuzz sh /work/src/tests/fuzz/build.sh
+
+`build.sh` also makes `rsakey.pem` for the RSA-AES security types. Run the
+targets in the same image, with `FUZZ_RSA_KEY` pointing at the key.
+
+- `rfbserver_fuzz`: the server as a remote client sees it, through the real
+  `VNCServerST` over a socketpair: version and security handshakes, the
+  security types (the first input byte picks a set), ClientInit and the
+  client messages. The VNC password is "password".
+- `smsgreader_fuzz`: client messages straight into `SMsgReader`, arriving in
+  pieces of a size the first input byte sets, so that every message is also
+  read split at every point (and too-large clipboards are drained).
+- `tcpfilter_fuzz`: `Hosts` entries. Every input must be refused or accepted
+  without misbehaving, and an accepted entry, printed and parsed again, must
+  come back the same.
+
+`build.sh` builds the libraries on two cores (`JOBS`); pin the container with
+`--cpuset-cpus` too.

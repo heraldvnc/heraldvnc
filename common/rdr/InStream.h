@@ -152,6 +152,10 @@ namespace rdr {
 
     void readBytes(uint8_t* data, size_t length) {
       check(length);
+      // An empty buffer's data() may be null, and memcpy() from or to
+      // null is undefined even for no bytes
+      if (length == 0)
+        return;
       memcpy(data, ptr, length);
       ptr += length;
     }
