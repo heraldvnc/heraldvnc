@@ -44,6 +44,17 @@ settings tool is `heraldvnc-config.exe`. Settings live under
 defaults: it doesn't read or change TigerVNC's settings, and it can be installed
 next to TigerVNC (only one can listen on a given port).
 
+Install the service in a folder only administrators can change, such as
+`C:\Program Files\HeraldVNC`, and register it from there
+(`heraldvnc-server.exe -register`). Before it starts the server, each time, the
+service checks that only SYSTEM, Administrators and TrustedInstaller can change
+or own that folder, the programs and DLLs in it and the folders above it, and
+that no link is in the way; if not, it writes why to the Application event log
+and stops. A folder made directly under `C:\` fails this, since every user may
+change it. `-register` warns about such a folder straight away, and makes the
+service's settings key readable by administrators only (the service does that
+again each time it starts, as it holds the password).
+
 With the service, the tray icon and the Control Panel run in a separate process
 as the signed-in user (`heraldvnc-server.exe -agent`, started by the server and
 logging to `%LOCALAPPDATA%\HeraldVNC\HeraldVNC-agent.log`). It talks to the
