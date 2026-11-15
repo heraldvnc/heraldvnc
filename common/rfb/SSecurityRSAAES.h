@@ -26,6 +26,7 @@
 #include <nettle/rsa.h>
 
 #include <memory>
+#include <string>
 
 #include <core/Timer.h>
 
@@ -63,6 +64,9 @@ namespace rfb {
     }
 
     static core::StringParameter keyFile;
+    // Where the server keeps a key of its own, used when RSAKey is empty
+    // and made the first time it's needed; empty for none
+    static std::string defaultKeyFile;
     static core::BoolParameter requireUsername;
 
   private:
