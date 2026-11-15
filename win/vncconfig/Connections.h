@@ -32,6 +32,7 @@
 #include <rfb_win32/ModuleFileName.h>
 
 #include <rfb/Blacklist.h>
+#include <rfb/ServerCore.h>
 
 #include <network/TcpSocket.h>
 
