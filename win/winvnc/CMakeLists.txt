@@ -15,6 +15,7 @@ add_executable(winvnc4 WIN32
   UiHelpers.cxx
   Policy.cxx
   PromptWindow.cxx
+  SettingsKey.cxx
   STrayIcon.cxx
   TrayVisibility.cxx
   VNCServerService.cxx

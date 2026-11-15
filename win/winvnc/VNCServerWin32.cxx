@@ -28,6 +28,7 @@
 #include "ListConnInfo.h"
 #include "STrayIcon.h"
 #include "Policy.h"
+#include "SettingsKey.h"
 #include "VNCServerService.h"
 
 #include <core/Exception.h>
@@ -292,9 +293,12 @@ int VNCServerWin32::run() {
 
   // - Register for notification of configuration changes
   config.setCallback(this);
-  if (isServiceProcess())
+  if (isServiceProcess()) {
+    // The service checked when it started; again in case someone has
+    // loosened it since
+    lockServiceSettings();
     config.setKey(HKEY_LOCAL_MACHINE, RegConfigPath);
-  else
+  } else
     config.setKey(HKEY_CURRENT_USER, RegConfigPath);
 
   // - Set the address-changed handler for the RFB socket

@@ -28,6 +28,7 @@
 #include "AgentPipe.h"
 #include "VNCServerWin32.h"
 #include "VNCServerService.h"
+#include "SettingsKey.h"
 #include "AddNewClientDialog.h"
 
 #include <core/Logger_file.h>
@@ -200,8 +201,13 @@ static void processParams(int argc, char** argv) {
         if (rfb::win32::registerService(VNCServerService::Name,
                                         "HeraldVNC Server",
                                         "Provides remote access to this machine via the VNC/RFB protocol.",
-                                        argc-(j+1), &argv[j+1]))
+                                        argc-(j+1), &argv[j+1])) {
+          // Locked from the start, not only once the service runs
+          if (!lockServiceSettings())
+            MsgBoxOrLog(_("The service's settings can't be made readable "
+                          "by administrators only"), true);
           MsgBoxOrLog(_("Registered service successfully"));
+        }
       } else if (strcasecmp(argv[i], "-unregister") == 0) {
         printf(_("Attempting to unregister service...\n"));
         runServer = false;
