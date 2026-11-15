@@ -43,7 +43,11 @@ namespace rfb {
 
     // getDataSubDir() returns <dir>\<sub>, creating it if needed (it
     // inherits the DACL of <dir>), or an empty string on failure.
-    std::string getDataSubDir(const std::string& dir, const char* sub);
+    //   With adminsOnly, as LocalSystem, only SYSTEM and Administrators
+    //   get in, whatever <dir> allows, and an existing folder is checked
+    //   and set as getDataDir() does.
+    std::string getDataSubDir(const std::string& dir, const char* sub,
+                              bool adminsOnly=false);
 
   };
 

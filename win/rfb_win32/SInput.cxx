@@ -236,7 +236,6 @@ latin1ToDeadChars_t latin1ToDeadChars[] = {
 // the appropriate scancode corresponding to the supplied virtual keycode.
 
 inline void doKeyboardEvent(BYTE vkCode, DWORD flags) {
-  vlog.debug("vkCode 0x%x flags 0x%lx", vkCode, flags);
   keybd_event(vkCode, MapVirtualKey(vkCode, 0), flags, 0);
 }
 
@@ -417,8 +416,7 @@ void win32::SKeyboard::keyEvent(uint32_t keysym, uint32_t keycode, bool down)
           SHORT dc = VkKeyScan(keysym);
           if (dc != -1) {
             if (down) {
-              vlog.debug("Latin-1 dead key: 0x%x vkCode 0x%x mod 0x%x "
-                         "followed by space", keysym, LOBYTE(dc), HIBYTE(dc));
+              vlog.debug("Latin-1 dead key followed by space");
               doKeyEventWithModifiers(LOBYTE(dc), HIBYTE(dc), true);
               doKeyEventWithModifiers(LOBYTE(dc), HIBYTE(dc), false);
               doKeyEventWithModifiers(VK_SPACE, 0, true);
@@ -443,10 +441,7 @@ void win32::SKeyboard::keyEvent(uint32_t keysym, uint32_t keycode, bool down)
                 SHORT dc = VkKeyScan(latin1ToDeadChars[j].deadChar);
                 SHORT bc = VkKeyScan(latin1ToDeadChars[j].baseChar);
                 if (dc != -1 && bc != -1) {
-                  vlog.debug("Latin-1 key: 0x%x dead key vkCode 0x%x mod 0x%x "
-                             "followed by vkCode 0x%x mod 0x%x",
-                             keysym, LOBYTE(dc), HIBYTE(dc),
-                             LOBYTE(bc), HIBYTE(bc));
+                  vlog.debug("Latin-1 key as a dead key and its base");
                   doKeyEventWithModifiers(LOBYTE(dc), HIBYTE(dc), true);
                   doKeyEventWithModifiers(LOBYTE(dc), HIBYTE(dc), false);
                   doKeyEventWithModifiers(LOBYTE(bc), HIBYTE(bc), true);
@@ -459,15 +454,13 @@ void win32::SKeyboard::keyEvent(uint32_t keysym, uint32_t keycode, bool down)
             break;
           }
         }
-        vlog.info(_("Ignoring unrecognized Latin-1 keysym 0x%x"), keysym);
+        vlog.info(_("Ignoring an unrecognized Latin-1 key"));
       }
       return;
     }
 
     BYTE vkCode = LOBYTE(s);
     BYTE modifierState = HIBYTE(s);
-    vlog.debug("Latin-1 key: 0x%x vkCode 0x%x mod 0x%x down %d",
-               keysym, vkCode, modifierState, down);
     doKeyEventWithModifiers(vkCode, modifierState, down);
 
   } else {
@@ -475,7 +468,7 @@ void win32::SKeyboard::keyEvent(uint32_t keysym, uint32_t keycode, bool down)
     // see if it's a recognised keyboard key, otherwise ignore it
 
     if (vkMap.find(keysym) == vkMap.end()) {
-      vlog.info(_("Ignoring unknown keysym 0x%x"), keysym);
+      vlog.info(_("Ignoring an unknown key"));
       return;
     }
     BYTE vkCode = vkMap[keysym];
@@ -483,8 +476,6 @@ void win32::SKeyboard::keyEvent(uint32_t keysym, uint32_t keycode, bool down)
     if (extendedMap[keysym]) flags |= KEYEVENTF_EXTENDEDKEY;
     if (!down) flags |= KEYEVENTF_KEYUP;
 
-    vlog.debug("Keyboard key: keysym 0x%x vkCode 0x%x ext %d down %d",
-               keysym, vkCode, extendedMap[keysym], down);
     if (down && (vkCode == VK_DELETE) &&
         ((GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0) &&
         ((GetAsyncKeyState(VK_MENU) & 0x8000) != 0))

@@ -41,7 +41,6 @@
 #include <rfb/CSecurity.h>
 #include <rfb/Cursor.h>
 #include <rfb/Decoder.h>
-#include <rfb/KeysymStr.h>
 #include <rfb/PixelBuffer.h>
 #include <rfb/ScreenSet.h>
 #include <rfb/Security.h>
@@ -942,8 +941,9 @@ void CConnection::sendKeyPress(int systemKeyCode,
   downKeys[systemKeyCode].keyCode = keyCode;
   downKeys[systemKeyCode].keySym = keySym;
 
-  vlog.debug("Key pressed: %d => 0x%02x / XK_%s (0x%04x)",
-             systemKeyCode, keyCode, KeySymName(keySym), keySym);
+  // Never which key: the log would hold whatever was typed, passwords
+  // too
+  vlog.debug("Key pressed");
 
   writer()->writeKeyEvent(keySym, keyCode, true);
 }
@@ -956,13 +956,11 @@ void CConnection::sendKeyRelease(int systemKeyCode)
   if (iter == downKeys.end()) {
     // These occur somewhat frequently so let's not spam them unless
     // logging is turned up.
-    vlog.debug("Unexpected release of key code %d", systemKeyCode);
+    vlog.debug("Unexpected release of a key");
     return;
   }
 
-  vlog.debug("Key released: %d => 0x%02x / XK_%s (0x%04x)",
-             systemKeyCode, iter->second.keyCode,
-             KeySymName(iter->second.keySym), iter->second.keySym);
+  vlog.debug("Key released");
 
   writer()->writeKeyEvent(iter->second.keySym,
                           iter->second.keyCode, false);

@@ -302,7 +302,7 @@ int WINAPI WinMain(HINSTANCE /*inst*/, HINSTANCE /*prevInst*/, char* /*cmdLine*/
       logFile = dataDir + (isAgent ? "\\HeraldVNC-agent.log" :
                                      "\\HeraldVNC.log");
       rfb::win32::installCrashHandler(
-        rfb::win32::getDataSubDir(dataDir, "Dumps").c_str(),
+        rfb::win32::getDataSubDir(dataDir, "Dumps", true).c_str(),
         "heraldvnc-server", 5);
     }
 

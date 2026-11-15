@@ -35,6 +35,10 @@ using namespace rfb::win32;
 // Inherited by everything created inside.
 static const char* dataDirSDDL =
   "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)";
+// SYSTEM and Administrators only, for what may hold secrets (crash dumps
+// hold whatever was in memory)
+static const char* adminsDirSDDL =
+  "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)";
 
 bool rfb::win32::isLocalSystem()
 {
@@ -84,7 +88,7 @@ static bool isOwnedBySystemOrAdmins(const std::string& path)
   return result;
 }
 
-static bool createSystemDir(const std::string& path)
+static bool createSystemDir(const std::string& path, const char* sddl)
 {
   SECURITY_ATTRIBUTES sa;
   PSECURITY_DESCRIPTOR sd;
@@ -93,7 +97,7 @@ static bool createSystemDir(const std::string& path)
   bool result;
 
   if (!ConvertStringSecurityDescriptorToSecurityDescriptor(
-        dataDirSDDL, SDDL_REVISION_1, &sd, nullptr))
+        sddl, SDDL_REVISION_1, &sd, nullptr))
     return false;
 
   sa.nLength = sizeof(sa);
@@ -138,7 +142,7 @@ std::string rfb::win32::getDataDir(const char* name)
   path = std::string(base) + "\\" + name;
 
   if (system) {
-    if (!createSystemDir(path))
+    if (!createSystemDir(path, dataDirSDDL))
       return "";
   } else {
     if (!CreateDirectory(path.c_str(), nullptr) &&
@@ -152,7 +156,7 @@ std::string rfb::win32::getDataDir(const char* name)
 }
 
 std::string rfb::win32::getDataSubDir(const std::string& dir,
-                                      const char* sub)
+                                      const char* sub, bool adminsOnly)
 {
   std::string path;
 
@@ -160,6 +164,8 @@ std::string rfb::win32::getDataSubDir(const std::string& dir,
     return "";
 
   path = dir + "\\" + sub;
+  if (adminsOnly && isLocalSystem())
+    return createSystemDir(path, adminsDirSDDL) ? path : "";
   if (!CreateDirectory(path.c_str(), nullptr) &&
       (GetLastError() != ERROR_ALREADY_EXISTS))
     return "";
