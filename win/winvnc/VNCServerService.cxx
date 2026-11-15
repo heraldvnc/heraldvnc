@@ -36,7 +36,6 @@
 
 #include <windows.h>
 #include <wtsapi32.h>
-#include <tlhelp32.h>
 
 using namespace winvnc;
 using namespace core;
@@ -72,43 +71,34 @@ VNCServerService::VNCServerService()
 
 //////////////////////////////////////////////////////////////////////////////
 
-DWORD GetLogonPid(DWORD dwSessionId)
-{
-    DWORD dwLogonPid = 0;
-    HANDLE hSnap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-    if (hSnap != INVALID_HANDLE_VALUE)
-    {
-        PROCESSENTRY32 procEntry;
-        procEntry.dwSize = sizeof procEntry;
-
-        if (Process32First(hSnap, &procEntry)) do
-        {
-            DWORD dwLogonSessionId = 0;
-            if (_stricmp(procEntry.szExeFile, "winlogon.exe") == 0 &&
-                ProcessIdToSessionId(procEntry.th32ProcessID, &dwLogonSessionId) &&
-                dwLogonSessionId == dwSessionId)
-            {
-                dwLogonPid = procEntry.th32ProcessID;
-                break;
-            }
-        } while (Process32Next(hSnap, &procEntry));
-        CloseHandle(hSnap);
-    }
-    return dwLogonPid;
-}
-
-//////////////////////////////////////////////////////////////////////////////
+// The service's own token (SYSTEM), moved to the console session. Not
+// a copy of some process's token there: anyone can run a program with
+// that process's name.
 BOOL GetSessionUserTokenWin(OUT LPHANDLE lphUserToken)
 {
-    BOOL bResult = FALSE;
+    HANDLE self;
     ConsoleSessionId ID_session;
-    DWORD Id = GetLogonPid(ID_session.id);
-    if (HANDLE hProcess = OpenProcess(PROCESS_ALL_ACCESS, FALSE, Id))
-    {
-        bResult = OpenProcessToken(hProcess, TOKEN_ALL_ACCESS, lphUserToken);
-        CloseHandle(hProcess);
+    DWORD session = ID_session.id;
+
+    *lphUserToken = nullptr;
+    if (!OpenProcessToken(GetCurrentProcess(),
+                          TOKEN_DUPLICATE | TOKEN_QUERY, &self))
+        return FALSE;
+    BOOL bResult = DuplicateTokenEx(self, MAXIMUM_ALLOWED, nullptr,
+                                    SecurityImpersonation, TokenPrimary,
+                                    lphUserToken);
+    CloseHandle(self);
+    if (!bResult)
+        return FALSE;
+    if (!SetTokenInformation(*lphUserToken, TokenSessionId, &session,
+                             sizeof(session))) {
+        DWORD err = GetLastError();
+        CloseHandle(*lphUserToken);
+        *lphUserToken = nullptr;
+        SetLastError(err);
+        return FALSE;
     }
-    return bResult;
+    return TRUE;
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -125,6 +115,8 @@ HANDLE LaunchProcessWin(DWORD /*dwSessionId*/)
         STARTUPINFO si;
         ZeroMemory(&si, sizeof si);
         si.cb = sizeof si;
+        // The service's own window station isn't the session's
+        si.lpDesktop = (char*)"winsta0\\default";
         si.dwFlags = STARTF_USESHOWWINDOW;
         PROCESS_INFORMATION	pi;
         if (CreateProcessAsUser(hToken, nullptr, (char*)cmdLine.c_str(),
