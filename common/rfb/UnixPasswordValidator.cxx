@@ -71,12 +71,14 @@ static int pam_callback(int count, const struct pam_message **in,
   for (i = 0; i < count; i++) {
     resp[i].resp_retcode = PAM_SUCCESS;
     switch (in[i]->msg_style) {
+    // For the log, not the client: before it has logged in, it mustn't
+    // learn that an account is locked or its password has expired
     case PAM_TEXT_INFO:
-      auth->msg = in[i]->msg;
+      vlog.info(_("PAM: %s"), in[i]->msg);
       resp[i].resp = nullptr;
       break;
     case PAM_ERROR_MSG:
-      auth->msg = in[i]->msg;
+      vlog.error(_("PAM: %s"), in[i]->msg);
       resp[i].resp = nullptr;
       break;
     case PAM_PROMPT_ECHO_ON:	/* Send Username */
@@ -138,6 +140,7 @@ bool UnixPasswordValidator::validateInternal(SConnection * /* sc */,
                pam_strerror(pamh, ret), ret);
     goto error;
   }
+  pam_end(pamh, PAM_SUCCESS);
   return true;
 error:
   pam_end(pamh, ret);

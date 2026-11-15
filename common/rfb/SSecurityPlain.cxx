@@ -26,6 +26,8 @@
 #include <pwd.h>
 #endif
 
+#include <string.h>
+
 #include <core/Configuration.h>
 #include <core/i18n.h>
 #include <core/string.h>
@@ -66,6 +68,15 @@ bool PasswordValidator::validUser(const char* username)
       return true;
   }
   return false;
+}
+
+// Clears a password, in a way the compiler won't leave out because the
+// buffer isn't read again
+static void wipe(char* buf, size_t len)
+{
+  volatile char* p = buf;
+  while (len--)
+    *p++ = 0;
 }
 
 SSecurityPlain::SSecurityPlain(SConnection* sc_) : SSecurity(sc_)
@@ -112,9 +123,16 @@ bool SSecurityPlain::processMsg()
     is->readBytes((uint8_t*)password, plen);
     password[plen] = 0;
     username[ulen] = 0;
+    // A NUL inside would cut it short, so that "admin\0x" became "admin"
+    if ((strlen(username) != ulen) || (strlen(password) != plen)) {
+      wipe(password, sizeof(password));
+      throw auth_error(_("Authentication failed"));
+    }
     plen = 0;
     std::string msg = _("Authentication failed");
-    if (!valid->validate(sc, username, password, msg))
+    bool ok = valid->validate(sc, username, password, msg);
+    wipe(password, sizeof(password));
+    if (!ok)
       throw auth_error(msg);
   }
 
