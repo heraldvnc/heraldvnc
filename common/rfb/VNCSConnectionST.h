@@ -50,6 +50,19 @@ namespace rfb {
 
     bool accessCheck(AccessRights ar) const override;
     bool isReverseConnection() const override { return reverseConnection; }
+
+    // Where it comes from, for the limits before login: its address (or
+    // IPv6 /64), and whether that is a trusted gateway
+    void setLoginSource(const std::string& group, bool gateway) {
+      loginGroup_ = group; fromGateway_ = gateway;
+    }
+    const std::string& loginGroup() const { return loginGroup_; }
+    bool fromGateway() const { return fromGateway_; }
+
+    // A gateway's users aren't blacklisted, so each failure costs time
+    unsigned authFailureDelay() const override {
+      return fromGateway_ ? 2000 : 100;
+    }
     // Losing key or pointer rights also lets go of what is held down
     void setAccessRights(AccessRights ar) override;
     void close(const char* reason) override;
@@ -183,6 +196,8 @@ namespace rfb {
 
   private:
     bool reverseConnection;
+    std::string loginGroup_;
+    bool fromGateway_;
 
     bool inProcessMessages;
 

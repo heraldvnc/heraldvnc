@@ -53,7 +53,9 @@
 using namespace rfb;
 
 // Number of seconds allowed for authentication
-static const unsigned LOGIN_GRACE_TIME = 120;
+// Number of seconds the local user has to accept a connection that has
+// logged in (the time to log in is rfb::Server::loginTimeout)
+static const unsigned QUERY_GRACE_TIME = 120;
 // Number of seconds allowed to flush a closing socket
 static const unsigned CLOSE_GRACE_TIME = 5;
 
@@ -64,6 +66,7 @@ static std::atomic<uint64_t> nextConnectionId(1);
 SConnection::SConnection(network::Socket* s, AccessRights accessRights_)
   : readyForSetColourMapEntries(false), sock(s),
     socketTimer(this, &SConnection::handleSocketTimeout),
+    firstBytesTimer(this, &SConnection::handleFirstBytesTimeout),
     is(nullptr), os(nullptr),
     reader_(nullptr), writer_(nullptr), ssecurity(nullptr),
     authFailureTimer(this, &SConnection::handleAuthFailureTimeout),
@@ -81,7 +84,8 @@ SConnection::SConnection(network::Socket* s, AccessRights accessRights_)
 
   client.setVersion(defaultMajorVersion, defaultMinorVersion);
 
-  socketTimer.start(core::secsToMillis(LOGIN_GRACE_TIME));
+  socketTimer.start(core::secsToMillis(rfb::Server::loginTimeout));
+  firstBytesTimer.start(core::secsToMillis(rfb::Server::firstBytesTimeout));
 
   setStreams(&sock->inStream(), &sock->outStream());
   peerEndpoint = sock->getPeerEndpoint();
@@ -149,6 +153,7 @@ bool SConnection::processVersionMsg()
   if (!is->hasData(12))
     return false;
 
+  firstBytesTimer.stop();
   is->readBytes((uint8_t*)verStr, 12);
   verStr[12] = '\0';
 
@@ -271,11 +276,13 @@ bool SConnection::processSecurityMsg()
     // Introduce a slight delay of the authentication failure response
     // to make it difficult to brute force a password
     authFailureMsg = e.what();
-    authFailureTimer.start(100);
+    authFailureTimer.start(authFailureDelay());
     return true;
   }
 
   state_ = RFBSTATE_QUERYING;
+  // Logged in: from now on it's the local user's time
+  socketTimer.start(core::secsToMillis(QUERY_GRACE_TIME));
   setAccessRights(accessRights & ssecurity->getAccessRights());
   userName = ssecurity->getUserName();
   userNameVerified = ssecurity->userNameVerified();
@@ -325,6 +332,12 @@ void SConnection::handleSocketTimeout(core::Timer* /*t*/)
   if (state() == RFBSTATE_CLOSING)
     getSock()->shutdownRead();
   else
+    close(_("Authentication timeout"));
+}
+
+void SConnection::handleFirstBytesTimeout(core::Timer* /*t*/)
+{
+  if (state() == RFBSTATE_PROTOCOL_VERSION)
     close(_("Authentication timeout"));
 }
 

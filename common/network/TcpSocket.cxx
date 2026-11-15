@@ -702,6 +702,15 @@ TcpFilter::verifyConnection(Socket* s) {
 }
 
 
+bool TcpFilter::matches(const Pattern& p, Socket* s) {
+  vnc_sockaddr_t sa;
+  socklen_t sa_size = sizeof(sa);
+
+  if (getpeername(s->getFd(), &sa.u.sa, &sa_size) != 0)
+    return false;
+  return patternMatchIP(p, &sa);
+}
+
 TcpFilter::Pattern TcpFilter::parsePattern(const char* s) {
   TcpFilter::Pattern pattern;
 

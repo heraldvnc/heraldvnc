@@ -48,6 +48,12 @@ namespace rfb {
     static core::BoolParameter sendCutText;
     static core::BoolParameter acceptSetDesktopSize;
     static core::BoolParameter queryConnect;
+    // Before login (D57, D58)
+    static core::IntParameter maxUnauthenticated;
+    static core::IntParameter maxUnauthenticatedPerAddress;
+    static core::IntParameter firstBytesTimeout;
+    static core::IntParameter loginTimeout;
+    static core::StringListParameter trustedGateways;
 
   };
 

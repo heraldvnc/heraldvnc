@@ -55,6 +55,18 @@ change it. `-register` warns about such a folder straight away, and makes the
 service's settings key readable by administrators only (the service does that
 again each time it starts, as it holds the password).
 
+Connections that haven't logged in yet are limited, so idle or slow ones can't
+take every place: at most `MaxUnauthenticated` (16) at once, the one that has
+waited longest dropped to make room; at most `MaxUnauthenticatedPerAddress` (4)
+from one address (an IPv6 /64 counts as one), more refused; the VNC handshake
+must start within `FirstBytesTimeout` (10 s) and the login be done within
+`LoginTimeout` (30 s), not counting the wait for the local user to accept it.
+Gateways that many users connect through, such as Apache Guacamole's guacd, go
+in `TrustedGateways` (addresses or prefixes, e.g. `192.0.2.10, 10.0.0.0/24`):
+they skip the per-address limit and the blacklist of failed logins, so one
+user's wrong passwords don't lock out everyone behind the gateway; a failed
+login through one is answered after two seconds instead.
+
 With the service, the tray icon and the Control Panel run in a separate process
 as the signed-in user (`heraldvnc-server.exe -agent`, started by the server and
 logging to `%LOCALAPPDATA%\HeraldVNC\HeraldVNC-agent.log`). It talks to the

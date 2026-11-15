@@ -13,6 +13,7 @@ add_library(rfb STATIC
   JpegDecompressor.cxx
   KeyRemapper.cxx
   LatencyStats.cxx
+  LoginLimits.cxx
   KeysymStr.c
   PixelBuffer.cxx
   PixelFormat.cxx

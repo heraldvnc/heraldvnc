@@ -121,6 +121,11 @@ namespace rfb {
     virtual void setAccessRights(AccessRights ar);
     virtual bool accessCheck(AccessRights ar) const;
 
+    // waitingToLogIn() returns true until the client has passed the
+    // security handshake: what the limits before login count (a client
+    // waiting for the local user to accept it no longer does).
+    bool waitingToLogIn() { return state_ < RFBSTATE_QUERYING; }
+
     // authenticated() returns true if the client has authenticated
     // successfully.
     bool authenticated() { return (state_ == RFBSTATE_INITIALISATION ||
@@ -136,6 +141,9 @@ namespace rfb {
 
     // We connected to a listening viewer, rather than it to us
     virtual bool isReverseConnection() const { return false; }
+
+    // Milliseconds to wait before telling a client its login failed
+    virtual unsigned authFailureDelay() const { return 100; }
 
     network::Socket* getSock() { return sock; }
 
@@ -293,12 +301,14 @@ namespace rfb {
     bool processInitMsg();
 
     void handleSocketTimeout(core::Timer* t);
+    void handleFirstBytesTimeout(core::Timer* t);
     void handleAuthFailureTimeout(core::Timer* t);
 
     int defaultMajorVersion, defaultMinorVersion;
 
     network::Socket* sock;
     core::MethodTimer<SConnection> socketTimer;
+    core::MethodTimer<SConnection> firstBytesTimer;
     std::string peerEndpoint;
 
     rdr::InStream* is;
