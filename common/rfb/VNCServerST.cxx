@@ -65,7 +65,6 @@
 
 #include <rfb/ComparingUpdateTracker.h>
 #include <rfb/KeyRemapper.h>
-#include <rfb/KeysymStr.h>
 #include <rfb/SDesktop.h>
 #include <rfb/Security.h>
 #include <rfb/ServerCore.h>
@@ -564,8 +563,7 @@ void VNCServerST::keyEvent(uint32_t keysym, uint32_t keycode, bool down)
     uint32_t newkey;
     newkey = keyRemapper->remapKey(keysym);
     if (newkey != keysym) {
-      slog.debug("Key remapped to XK_%s (0x%x)",
-                 KeySymName(newkey), newkey);
+      slog.debug("Key remapped");
       keysym = newkey;
     }
   }

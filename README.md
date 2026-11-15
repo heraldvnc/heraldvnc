@@ -111,7 +111,9 @@ setting, e.g. `*:file:100`. Each target in `Log` replaces the one before it for
 the same log names, so `*:file:100,*:EventLog:0` sends everything to the Event
 Log only. If the server crashes, a minidump lands in `Dumps\` (the newest five
 are kept) and the service records the exit code in the Application event log
-before it starts the server again.
+before it starts the server again. The service's `Dumps\` folder is for
+SYSTEM and Administrators only, since a dump holds whatever was in memory. The
+log never says which keys a remote user pressed, at any level.
 
 The Windows server captures the screen with DXGI Desktop Duplication
 (`UpdateMethod 3`, the default), which reports changes as Windows draws them. If

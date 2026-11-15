@@ -511,8 +511,8 @@ KeyCode XDesktop::addKeysym(KeySym keysym)
   changes.num_key_syms = 1;
 
   if (XkbChangeMap(dpy, xkb, &changes)) {
-    vlog.debug("Added unknown keysym XK_%s (0x%04x) to keycode %d",
-               XKeysymToString(keysym), (unsigned)keysym, key);
+    // Never which key: the log would hold whatever was typed
+    vlog.debug("Added an unknown keysym to keycode %d", key);
     addedKeysyms.push_front({ syms[0], (KeyCode)key });
     return key;
   }
@@ -570,8 +570,7 @@ KeyCode XDesktop::keysymToKeycode(KeySym keysym) {
   keycode = addKeysym(keysym);
 
   if (keycode == 0)
-    vlog.error(_("Failed to add new keysym XK_%s (0x%04x)"),
-               XKeysymToString(keysym), (unsigned)keysym);
+    vlog.error(_("Failed to add a new keysym"));
 
   return keycode;
 }
@@ -598,8 +597,7 @@ void XDesktop::keyEvent(uint32_t keysym, uint32_t xtcode, bool down) {
   }
 
   if (!keycode) {
-    vlog.error(_("Could not map keysym XK_%s (0x%04x) to keycode"),
-               XKeysymToString(keysym), (unsigned)keysym);
+    vlog.error(_("Could not map a keysym to a keycode"));
     return;
   }
 
@@ -611,7 +609,7 @@ void XDesktop::keyEvent(uint32_t keysym, uint32_t xtcode, bool down) {
   if (down)
     onKeyUsed(addedKeysyms, keycode);
 
-  vlog.debug("%d %s", keycode, down ? "down" : "up");
+  vlog.debug(down ? "Key down" : "Key up");
 
   XTestFakeKeyEvent(dpy, keycode, down, CurrentTime);
 #else

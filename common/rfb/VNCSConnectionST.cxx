@@ -38,7 +38,6 @@
 #include <rfb/Encoder.h>
 #include <rfb/Exception.h>
 #include <rfb/KeyRemapper.h>
-#include <rfb/KeysymStr.h>
 #include <rfb/Security.h>
 #include <rfb/ServerCore.h>
 #include <rfb/SMsgWriter.h>
@@ -97,8 +96,9 @@ void VNCSConnectionST::releaseKeys(const char* why)
     keycode = pressedKeys.begin()->first;
     pressedKeys.erase(pressedKeys.begin());
 
-    vlog.debug("Releasing key 0x%04x / XK_%s (0x%04x) %s",
-               keycode, KeySymName(keysym), keysym, why);
+    // Never which key, here or anywhere: the log would hold whatever
+    // was typed, passwords too
+    vlog.debug("Releasing a held key %s", why);
     server->keyEvent(keysym, keycode, false);
   }
 }
@@ -562,12 +562,7 @@ void VNCSConnectionST::keyEvent(uint32_t keysym, uint32_t keycode, bool down) {
   //        confusing debug logging without it
   if (!rfb::Server::acceptKeyEvents) return;
 
-  if (down)
-    vlog.debug("Key pressed: 0x%04x / XK_%s (0x%04x)",
-               keycode, KeySymName(keysym), keysym);
-  else
-    vlog.debug("Key released: 0x%04x / XK_%s (0x%04x)",
-               keycode, KeySymName(keysym), keysym);
+  vlog.debug(down ? "Key pressed" : "Key released");
 
   // Avoid lock keys if we don't know the server state
   if ((server->getLEDState() == ledUnknown) &&

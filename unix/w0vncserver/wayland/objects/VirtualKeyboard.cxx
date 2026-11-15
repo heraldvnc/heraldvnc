@@ -31,7 +31,6 @@
 #include <core/LogWriter.h>
 #include <core/i18n.h>
 
-#include <rfb/KeysymStr.h>
 #include <rfb/ledStates.h>
 
 #include "../../w0vncserver.h"
@@ -111,8 +110,8 @@ void VirtualKeyboard::key(uint32_t keysym, uint32_t keycode, bool down)
   if (key == XKB_KEYCODE_INVALID) {
     key = wKeyboard->keysymToKeycode(keysym);
     if ((unsigned int)key == XKB_KEYCODE_INVALID) {
-      vlog.debug("Unable to map keysym XK_%s (0x%04x), ignoring key press",
-                 KeySymName(keysym), keysym);
+      // Never which key: the log would hold whatever was typed
+      vlog.debug("Unable to map a keysym, ignoring key press");
       return;
     }
   }
