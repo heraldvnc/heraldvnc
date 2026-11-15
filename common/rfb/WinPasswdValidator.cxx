@@ -22,6 +22,8 @@
 #include <config.h>
 #endif
 
+#include <core/string.h>
+
 #include <rfb/WinPasswdValidator.h>
 #include <windows.h>
 
@@ -35,8 +37,14 @@ bool WinPasswdValidator::validateInternal(rfb::SConnection* /*sc*/,
 {
 	HANDLE handle;
 
-	BOOL ret = LogonUser(username, ".", password, LOGON32_LOGON_NETWORK,
-			     LOGON32_PROVIDER_DEFAULT, &handle);
+	// What came over the wire is UTF-8; the A version would read it in
+	// the local code page, and non-ASCII names and passwords would fail
+	std::wstring user = core::utf8ToUTF16(username);
+	std::wstring pass = core::utf8ToUTF16(password);
+	BOOL ret = LogonUserW(user.c_str(), L".", pass.c_str(),
+			      LOGON32_LOGON_NETWORK,
+			      LOGON32_PROVIDER_DEFAULT, &handle);
+	SecureZeroMemory(&pass[0], pass.size() * sizeof(wchar_t));
 	if (ret != 0) {
 		CloseHandle(handle);
 		return true;

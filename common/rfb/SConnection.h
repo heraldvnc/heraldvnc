@@ -145,6 +145,10 @@ namespace rfb {
     // Milliseconds to wait before telling a client its login failed
     virtual unsigned authFailureDelay() const { return 100; }
 
+    // The security type has what it was waiting for, without anything
+    // new from the client (a password check on another thread): go on
+    virtual void securityReady() {}
+
     network::Socket* getSock() { return sock; }
 
     // getId() is unique to this connection and never reused while the

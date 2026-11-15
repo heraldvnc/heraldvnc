@@ -23,9 +23,15 @@
 #include <rfb/Security.h>
 #include <rfb/SSecurity.h>
 
+#include <memory>
+
+#include <core/Timer.h>
+
 namespace core { class StringListParameter; }
 
 namespace rfb {
+
+  class PasswordCheck;
 
   class PasswordValidator {
   public:
@@ -39,6 +45,9 @@ namespace rfb {
     virtual ~PasswordValidator() { }
 
   protected:
+    // Runs it on a thread of its own
+    friend class PasswordCheck;
+
     virtual bool validateInternal(SConnection* sc,
                                   const char *username,
                                   const char *password,
@@ -53,12 +62,16 @@ namespace rfb {
     int getType() const override { return secTypePlain; };
     const char* getUserName() const override { return username; }
 
-    virtual ~SSecurityPlain() { }
+    virtual ~SSecurityPlain();
 
   private:
+    void handleCheckTimeout(core::Timer* t);
+
     PasswordValidator* valid;
     unsigned int ulen, plen, state;
     char username[1024];
+    std::unique_ptr<PasswordCheck> check;
+    core::MethodTimer<SSecurityPlain> checkTimer;
   };
 
 }
