@@ -69,12 +69,19 @@ namespace {
     void clipboardRequest(uint32_t) override {}
     void clipboardPeek() override {}
     void clipboardNotify(uint32_t) override {}
-    void clipboardProvide(uint32_t, const size_t* lengths,
+    void clipboardProvide(uint32_t flags, const size_t* lengths,
                           const uint8_t* const* data) override {
-      // Touch what we were given, so that a bad length shows
+      // Touch what we were given, so that a bad length shows. There is
+      // an entry for each format set in flags, and only those.
       volatile uint8_t sum = 0;
-      for (int i = 0; i < 16 && lengths[i] && data[i]; i++)
-        sum ^= data[i][lengths[i] - 1];
+      int n = 0;
+      for (int i = 0; i < 16; i++) {
+        if (!(flags & (1 << i)))
+          continue;
+        if (lengths[n])
+          sum ^= data[n][lengths[n] - 1];
+        n++;
+      }
       (void)sum;
     }
   };
