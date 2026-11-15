@@ -139,9 +139,15 @@ Clipboard::setClipText(const char* text) {
 
     // - Allocate global memory for the data
     clip_handle = ::GlobalAlloc(GMEM_MOVEABLE, (utf16.size() + 1) * 2);
+    if (!clip_handle)
+      throw core::win32_error(_("Unable to allocate clipboard memory"),
+                              GetLastError());
 
     wchar_t* data = (wchar_t*) GlobalLock(clip_handle);
-    wcscpy(data, utf16.c_str());
+    if (!data)
+      throw core::win32_error(_("Unable to allocate clipboard memory"),
+                              GetLastError());
+    memcpy(data, utf16.c_str(), (utf16.size() + 1) * 2);
     GlobalUnlock(clip_handle);
 
     // - Next, we must clear out any existing data

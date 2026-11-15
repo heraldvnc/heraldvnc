@@ -304,7 +304,9 @@ void SDisplayCoreDXGI::readPointerShape(Output& o, unsigned size)
   switch (info.Type) {
   case DXGI_OUTDUPL_POINTER_SHAPE_TYPE_MONOCHROME:
     // The AND mask, then the XOR mask
-    if (info.Height < 2 || (size_t)info.Pitch * info.Height > needed)
+    // Each row has Width bits of each mask, in Pitch bytes
+    if (info.Height < 2 || (size_t)info.Pitch * info.Height > needed ||
+        info.Width > (UINT)info.Pitch * 8)
       return;
     shape = cursorFromMasks(info.Width, info.Height / 2, info.Pitch,
                             shapeBuffer.data(),

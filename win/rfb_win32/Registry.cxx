@@ -23,6 +23,7 @@
 #endif
 
 #include <core/LogWriter.h>
+#include <core/i18n.h>
 #include <core/string.h>
 
 #include <rfb_win32/Registry.h>
@@ -33,6 +34,9 @@
 #include <rdr/HexInStream.h>
 
 #include <stdlib.h>
+#include <string.h>
+
+#include <stdexcept>
 
 // These flags are required to control access control inheritance,
 // but are not defined by VC6's headers.  These definitions comes
@@ -240,8 +244,13 @@ std::string RegKey::getRepresentation(const char* valname) const {
     }
   case REG_DWORD:
     {
+      // reg import, or the API, can store fewer than four bytes
+      if (length < sizeof(DWORD))
+        throw std::invalid_argument(_("Invalid DWORD value in the registry"));
+      DWORD value;
+      memcpy(&value, data.data(), sizeof(value));
       char tmp[16];
-      sprintf(tmp, "%lu", *((DWORD*)data.data()));
+      sprintf(tmp, "%lu", value);
       return tmp;
     }
   case REG_EXPAND_SZ:

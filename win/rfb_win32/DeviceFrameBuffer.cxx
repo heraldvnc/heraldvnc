@@ -158,6 +158,19 @@ void DeviceFrameBuffer::setCursor(HCURSOR hCursor, VNCServer* server)
     height = maskInfo.bmHeight;
     if (!iconInfo.hbmColor)
       height /= 2;
+    // Any program can make a cursor; keep its size sane
+    if ((width <= 0) || (height <= 0) || (width > 1024) || (height > 1024))
+      throw std::invalid_argument("Unsupported cursor size");
+
+    // The buffer is sized from the mask, the colour is read from its own
+    // bitmap: they must be the same size
+    if (iconInfo.hbmColor) {
+      BITMAP colourInfo;
+      if (!GetObject(iconInfo.hbmColor, sizeof(BITMAP), &colourInfo))
+        throw core::win32_error("GetObject", GetLastError());
+      if ((colourInfo.bmWidth != width) || (colourInfo.bmHeight != height))
+        throw std::invalid_argument("Cursor colour and mask differ in size");
+    }
 
     buffer.resize(width * height * 4);
 
