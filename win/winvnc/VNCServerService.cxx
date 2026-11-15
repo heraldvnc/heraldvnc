@@ -24,6 +24,7 @@
 
 #include "VNCServerService.h"
 #include "Policy.h"
+#include "SettingsKey.h"
 
 #include <core/LogWriter.h>
 #include <core/i18n.h>
@@ -157,6 +158,22 @@ DWORD VNCServerService::serviceMain(int /*argc*/, char* /*argv*/ [])
         _("The service's events can't be trusted (someone else has "
           "created them), so it won't run"));
       return ERROR_ALREADY_EXISTS;
+    }
+
+    // The settings hold the password: whoever wrote them, only
+    // administrators may read them. If they can't be made so and there is
+    // a password in them, it would be anyone's.
+    if (!lockServiceSettings()) {
+      if (serviceSettingsHavePassword()) {
+        rfb::win32::reportEvent(Name, EVENTLOG_ERROR_TYPE, "Service",
+          _("The service's settings (HKLM\\SOFTWARE\\HeraldVNC\\Server) "
+            "hold a password and can't be made readable by administrators "
+            "only, so it won't run"));
+        return ERROR_ACCESS_DENIED;
+      }
+      rfb::win32::reportEvent(Name, EVENTLOG_WARNING_TYPE, "Service",
+        _("The service's settings (HKLM\\SOFTWARE\\HeraldVNC\\Server) "
+          "can't be made readable by administrators only"));
     }
 
     // Whatever the Log setting says, an administrator must be able to see
