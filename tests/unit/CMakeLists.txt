@@ -90,6 +90,11 @@ if(WIN32 AND BUILD_WINVNC)
   target_link_libraries(accesscontroller PRIVATE GTest::gtest_main)
   gtest_discover_tests(accesscontroller)
 
+  add_executable(installcheck installcheck.cxx ../../win/winvnc/InstallCheck.cxx)
+  target_include_directories(installcheck PRIVATE ${CMAKE_SOURCE_DIR}/win)
+  target_link_libraries(installcheck PRIVATE GTest::gtest_main)
+  gtest_discover_tests(installcheck)
+
   add_executable(notification notification.cxx ../../win/winvnc/Notification.cxx)
   target_include_directories(notification PRIVATE ${CMAKE_SOURCE_DIR}/win)
   target_link_libraries(notification PRIVATE GTest::gtest_main)

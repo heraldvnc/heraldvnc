@@ -23,6 +23,7 @@
 #endif
 
 #include "VNCServerService.h"
+#include "InstallCheck.h"
 #include "Policy.h"
 #include "SettingsKey.h"
 
@@ -102,6 +103,25 @@ BOOL GetSessionUserTokenWin(OUT LPHANDLE lphUserToken)
     return TRUE;
 }
 
+// Whether only administrators can change the server's folder and files,
+// as they must before it runs as SYSTEM from there. Says why not in the
+// Event Log.
+static bool installIsSafe()
+{
+    ModuleFileName filename;
+    std::string problem;
+
+    if (install::checkInstallFolder(filename.buf, &problem))
+        return true;
+    rfb::win32::reportEvent(VNCServerService::Name, EVENTLOG_ERROR_TYPE,
+      "Service",
+      format(_("The service won't run the server from its folder, because "
+               "%s. Only SYSTEM and Administrators may be able to change "
+               "it; install it in Program Files."),
+             problem.c_str()).c_str());
+    return false;
+}
+
 //////////////////////////////////////////////////////////////////////////////
 // START the app as system 
 HANDLE LaunchProcessWin(DWORD /*dwSessionId*/)
@@ -177,6 +197,9 @@ DWORD VNCServerService::serviceMain(int /*argc*/, char* /*argv*/ [])
           "no notification or banner is shown when someone connects; "
           "connections are still logged"));
 
+    if (!installIsSafe())
+      return ERROR_ACCESS_DENIED;
+
     setStatus(SERVICE_RUNNING);
     while (status.dwCurrentState == SERVICE_RUNNING)
     {
@@ -216,6 +239,11 @@ DWORD VNCServerService::serviceMain(int /*argc*/, char* /*argv*/ [])
                 }
                 if (hProcess == nullptr)
                 {
+                    // Again each time: the folder may have changed
+                    if (!installIsSafe()) {
+                        setStatus(SERVICE_STOP_PENDING);
+                        break;
+                    }
                     hProcess = LaunchProcessWin(dwSessionId.id);
                     // Report a failure once, not every second
                     if (hProcess == nullptr && !launchFailed)
