@@ -27,9 +27,13 @@
 #include <strings.h>
 #include <sys/types.h>
 #include <sys/stat.h>
+#include <poll.h>
 #include <unistd.h>
 #include <errno.h>
 #include <pwd.h>
+
+#include <map>
+#include <vector>
 
 #include <core/Configuration.h>
 #include <core/Logger_stdio.h>
@@ -447,20 +451,30 @@ int main(int argc, char** argv)
 
     while (!caughtSignal) {
       int wait_ms, nextTimeout;
-      struct timeval tv;
-      fd_set rfds, wfds;
+      // poll(), not select(): a descriptor of FD_SETSIZE (1024) or more
+      // would be written past an fd_set
+      std::vector<struct pollfd> pfds;
+      std::map<int, short> ready;
       std::list<network::Socket*> sockets;
       std::list<network::Socket*>::iterator i;
+
+      auto want = [&pfds](int fd, short events) {
+        pfds.push_back({fd, events, 0});
+      };
+      // Readable also when closed or failed, as select() would say
+      auto readable = [&ready](int fd) {
+        return (ready[fd] & (POLLIN | POLLHUP | POLLERR)) != 0;
+      };
+      auto writable = [&ready](int fd) {
+        return (ready[fd] & (POLLOUT | POLLHUP | POLLERR)) != 0;
+      };
 
       // Process any incoming X events
       TXWindow::handleXEvents(dpy);
 
-      FD_ZERO(&rfds);
-      FD_ZERO(&wfds);
-
-      FD_SET(ConnectionNumber(dpy), &rfds);
+      want(ConnectionNumber(dpy), POLLIN);
       // A listener resting after running out of resources still has the
-      // connection waiting, so select() would return at once
+      // connection waiting, so poll() would return at once
       int pause_ms = -1;
       for (network::SocketListener* listener : listeners) {
         int left = listener->pauseRemaining();
@@ -469,7 +483,7 @@ int main(int argc, char** argv)
             pause_ms = left;
           continue;
         }
-        FD_SET(listener->getFd(), &rfds);
+        want(listener->getFd(), POLLIN);
       }
 
       server.getSockets(&sockets);
@@ -481,9 +495,9 @@ int main(int argc, char** argv)
           continue;
         }
 
-        FD_SET((*i)->getFd(), &rfds);
-        if ((*i)->outStream().hasBufferedData())
-          FD_SET((*i)->getFd(), &wfds);
+        want((*i)->getFd(),
+             (*i)->outStream().hasBufferedData() ? (POLLIN | POLLOUT)
+                                                 : POLLIN);
 
         clients_connected++;
       }
@@ -507,27 +521,25 @@ int main(int argc, char** argv)
       if (pause_ms >= 0 && (wait_ms == -1 || pause_ms < wait_ms))
         wait_ms = pause_ms;
 
-      tv.tv_sec = wait_ms / 1000;
-      tv.tv_usec = (wait_ms % 1000) * 1000;
-
       // Do the wait...
       sched.sleepStarted();
-      int n = select(FD_SETSIZE, &rfds, &wfds, nullptr,
-                     wait_ms >= 0 ? &tv : nullptr);
+      int n = poll(pfds.data(), pfds.size(), wait_ms);
       sched.sleepFinished();
 
       if (n < 0) {
         if (errno == EINTR) {
-          vlog.debug("Interrupted select() system call");
+          vlog.debug("Interrupted poll() system call");
           continue;
         } else {
-          throw core::socket_error("select", errno);
+          throw core::socket_error("poll", errno);
         }
       }
+      for (const struct pollfd& p : pfds)
+        ready[p.fd] |= p.revents;
 
       // Accept new VNC connections
       for (network::SocketListener* listener : listeners) {
-        if (FD_ISSET(listener->getFd(), &rfds)) {
+        if (readable(listener->getFd())) {
           bool refused;
           // A failure must not end the server
           network::Socket* sock = listener->tryAccept(&refused);
@@ -551,9 +563,9 @@ int main(int argc, char** argv)
 
       // Process events on existing VNC connections
       for (i = sockets.begin(); i != sockets.end(); i++) {
-        if (FD_ISSET((*i)->getFd(), &rfds))
+        if (readable((*i)->getFd()))
           server.processSocketReadEvent(*i);
-        if (FD_ISSET((*i)->getFd(), &wfds))
+        if (writable((*i)->getFd()))
           server.processSocketWriteEvent(*i);
       }
 

@@ -27,6 +27,10 @@ add_executable(convertlf convertlf.cxx)
 target_link_libraries(convertlf PRIVATE core GTest::gtest_main)
 gtest_discover_tests(convertlf)
 
+add_executable(smsgreader smsgreader.cxx)
+target_link_libraries(smsgreader PRIVATE rfb GTest::gtest_main)
+gtest_discover_tests(smsgreader)
+
 add_executable(gesturehandler gesturehandler.cxx ../../vncviewer/GestureHandler.cxx)
 target_link_libraries(gesturehandler PRIVATE core GTest::gtest_main)
 gtest_discover_tests(gesturehandler)

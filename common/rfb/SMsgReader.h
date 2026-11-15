@@ -70,6 +70,9 @@ namespace rfb {
 
     stateEnum state;
 
+    // What is left of a clipboard message too large to take
+    uint32_t cutTextSkip;
+
     uint8_t currentMsgType;
   };
 }
