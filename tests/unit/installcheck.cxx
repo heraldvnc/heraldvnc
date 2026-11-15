@@ -114,9 +114,20 @@ TEST(InstallCheck, ownerMustBeAnAdministrator)
 
 TEST(InstallCheck, noDaclMeansEveryone)
 {
+  // Built by hand: not every SDDL parser turns NO_ACCESS_CONTROL into a
+  // null DACL
+  SECURITY_DESCRIPTOR sd;
+  PSID admins;
   std::string who;
-  EXPECT_FALSE(passes("O:BAD:NO_ACCESS_CONTROL", Kind::File, &who));
+
+  ASSERT_TRUE(ConvertStringSidToSidA("S-1-5-32-544", &admins));
+  ASSERT_TRUE(InitializeSecurityDescriptor(&sd,
+                                           SECURITY_DESCRIPTOR_REVISION));
+  ASSERT_TRUE(SetSecurityDescriptorOwner(&sd, admins, FALSE));
+  ASSERT_TRUE(SetSecurityDescriptorDacl(&sd, TRUE, nullptr, FALSE));
+  EXPECT_FALSE(onlyAdminsCanChange(&sd, Kind::File, &who));
   EXPECT_EQ(who, "everyone (no permissions set)");
+  LocalFree(admins);
 }
 
 TEST(InstallCheck, readingIsFine)
