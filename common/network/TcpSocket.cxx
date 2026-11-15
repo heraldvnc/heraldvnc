@@ -161,8 +161,9 @@ void network::getHostAndPort(const char* hi, std::string* host,
     }
   }
 
-  // Back up past trailing space
-  while(isspace(*(hostEnd - 1)) && hostEnd > hostStart)
+  // Back up past trailing space (checking the bound first: with an empty
+  // host part, hostEnd - 1 is before the string)
+  while ((hostEnd > hostStart) && isspace(*(hostEnd - 1)))
     hostEnd--;
 
   if (hostStart == hostEnd)
@@ -178,15 +179,20 @@ void network::getHostAndPort(const char* hi, std::string* host,
     if (portStart[0] != ':')
       throw std::runtime_error(_("Invalid port specified"));
 
-    if (portStart[1] != ':')
-      *port = strtol(portStart + 1, &end, 10);
-    else
-      *port = strtol(portStart + 2, &end, 10);
+    // Digits only: strtol() would take "-5" (and "+5"), and with the
+    // display rule below ":-5" became 5895
+    const char* digits = portStart + ((portStart[1] != ':') ? 1 : 2);
+    if (!isdigit(*digits))
+      throw std::runtime_error(_("Invalid port specified"));
+    long value = strtol(digits, &end, 10);
     if (*end != '\0' && ! isAllSpace(end))
       throw std::runtime_error(_("Invalid port specified"));
 
-    if ((portStart[1] != ':') && (*port < 100))
-      *port += basePort;
+    if ((portStart[1] != ':') && (value < 100))
+      value += basePort;
+    if ((value < 1) || (value > 65535))
+      throw std::runtime_error(_("Invalid port specified"));
+    *port = value;
   }
 }
 

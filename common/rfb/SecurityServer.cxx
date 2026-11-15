@@ -96,7 +96,7 @@ SSecurity* SecurityServer::GetSSecurity(SConnection* sc, uint32_t secType)
   case secTypeX509None:
     return new SSecurityStack(sc, secTypeX509None, new SSecurityTLS(sc, false));
   case secTypeX509Vnc:
-    return new SSecurityStack(sc, secTypeX509None, new SSecurityTLS(sc, false), new SSecurityVncAuth(sc));
+    return new SSecurityStack(sc, secTypeX509Vnc, new SSecurityTLS(sc, false), new SSecurityVncAuth(sc));
   case secTypeX509Plain:
     return new SSecurityStack(sc, secTypeX509Plain, new SSecurityTLS(sc, false), new SSecurityPlain(sc));
 #endif
