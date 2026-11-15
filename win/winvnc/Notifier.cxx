@@ -597,8 +597,10 @@ static HWND coveringWindow(HWND banner)
   return nullptr;
 }
 
-// Every half second while the banners show: back on top of the other
-// topmost windows, and notice one that stays over them anyway
+// Every half second while the banners show: back on top of a window
+// that covers them, and notice one that stays over them anyway. Only
+// when covered: each raise counts as a change on screen, which the
+// server would capture and send.
 static void watchBanners(Notifier::Impl* im)
 {
   HWND cover = nullptr;
@@ -606,8 +608,11 @@ static void watchBanners(Notifier::Impl* im)
 
   // Look first: right after we go on top, nothing would be above us
   for (const Banner& b : im->banners) {
+    HWND over = coveringWindow(b.hwnd);
+    if (!over)
+      continue;
     if (!cover)
-      cover = coveringWindow(b.hwnd);
+      cover = over;
     SetWindowPos(b.hwnd, HWND_TOPMOST, 0, 0, 0, 0,
                  SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE |
                  SWP_NOOWNERZORDER);
