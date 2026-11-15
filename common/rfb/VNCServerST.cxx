@@ -55,6 +55,8 @@
 #include <assert.h>
 #include <stdlib.h>
 
+#include <vector>
+
 #include <core/LogWriter.h>
 #include <core/i18n.h>
 #include <core/time.h>
@@ -62,9 +64,11 @@
 #include <rdr/FdOutStream.h>
 
 #include <network/Socket.h>
+#include <network/TcpSocket.h>
 
 #include <rfb/ComparingUpdateTracker.h>
 #include <rfb/KeyRemapper.h>
+#include <rfb/LoginLimits.h>
 #include <rfb/SDesktop.h>
 #include <rfb/Security.h>
 #include <rfb/ServerCore.h>
@@ -72,9 +76,6 @@
 #include <rfb/VNCSConnectionST.h>
 #include <rfb/ledStates.h>
 
-// Limit the number of unauthenticated clients to mitigate the effects
-// of a denial-of-service attack
-static const size_t MAX_UNAUTH_CLIENTS = 40;
 
 using namespace rfb;
 
@@ -142,12 +143,35 @@ VNCServerST::~VNCServerST()
 
 // VNCServer methods
 
+// Whether the socket comes from one of the TrustedGateways
+static bool fromTrustedGateway(network::Socket* sock)
+{
+  for (const char* entry : rfb::Server::trustedGateways) {
+    try {
+      network::TcpFilter::Pattern p;
+      p = network::TcpFilter::parsePattern((std::string("+") + entry).c_str());
+      if (network::TcpFilter::matches(p, sock))
+        return true;
+    } catch (std::exception& e) {
+      connectionsLog.error(_("Ignoring the trusted gateway \"%s\": %s"),
+                           entry, e.what());
+    }
+  }
+  return false;
+}
+
 bool VNCServerST::addSocket(network::Socket* sock, bool outgoing, AccessRights accessRights)
 {
-  // - Check the connection isn't black-marked
-  // *** do this in getSecurity instead?
   const char *address = sock->getPeerAddress();
-  if (blacklist.isBlackmarked(address)) {
+  // One source: an IPv6 /64 is one machine, not 2^64 of them
+  std::string group = login::groupOf(address);
+  bool gateway = fromTrustedGateway(sock);
+
+  // - Check the connection isn't black-marked. Not a gateway's: many
+  //   users share its address, and one's mistakes mustn't lock out all
+  //   of them (their failures are answered slowly instead)
+  // *** do this in getSecurity instead?
+  if (!gateway && blacklist.isBlackmarked(group.c_str())) {
     connectionsLog.error(_("Blacklisted: %s"), address);
     try {
       rdr::OutStream& os = sock->outStream();
@@ -164,28 +188,51 @@ bool VNCServerST::addSocket(network::Socket* sock, bool outgoing, AccessRights a
     return false;
   }
 
-  // Limit the number of unauthenticated connections to mitigate the
-  // effects of a denial-of-service attack
-  if (clients.size() >= MAX_UNAUTH_CLIENTS) {
-    size_t unauth;
+  // - Limit the connections waiting to log in (D58), so that idle or
+  //   slow ones can't take every place. Not ours to the viewers we were
+  //   asked to connect to.
+  if (!outgoing) {
+    std::vector<login::Waiting> waiting;
+    std::vector<VNCSConnectionST*> waitingClients;
+    size_t drop;
 
-    unauth = 0;
-    for (VNCSConnectionST* client : clients) {
-      if (!client->authenticated())
-        unauth++;
+    // Oldest first (new clients go to the front)
+    for (auto i = clients.rbegin(); i != clients.rend(); ++i) {
+      if (!(*i)->waitingToLogIn() || (*i)->isReverseConnection())
+        continue;
+      waiting.push_back({(*i)->loginGroup(), (*i)->fromGateway()});
+      waitingClients.push_back(*i);
     }
 
-    if (unauth >= MAX_UNAUTH_CLIENTS) {
-      connectionsLog.error(_("Too many unauthenticated connections: %s"),
-                           sock->getPeerEndpoint());
+    switch (login::decide(waiting, group, gateway,
+                          rfb::Server::maxUnauthenticated,
+                          rfb::Server::maxUnauthenticatedPerAddress,
+                          &drop)) {
+    case login::Verdict::RefuseAddress:
+      connectionsLog.error(_("Too many connections from %s waiting to "
+                             "log in: refused %s"),
+                           group.c_str(), sock->getPeerEndpoint());
       return false;
+    case login::Verdict::DropOldest:
+      for (size_t n = 0; n < drop; n++) {
+        connectionsLog.error(_("Too many connections waiting to log in: "
+                               "dropped %s, which had waited longest"),
+                             waitingClients[n]->getPeerEndpoint());
+        waitingClients[n]->close(_("Too many connections waiting to log "
+                                   "in"));
+      }
+      break;
+    case login::Verdict::Accept:
+      break;
     }
   }
 
-  connectionsLog.info(_("Accepted: %s"), sock->getPeerEndpoint());
+  connectionsLog.info(_("Accepted: %s%s"), sock->getPeerEndpoint(),
+                      gateway ? _(" (a trusted gateway)") : "");
 
   try {
     VNCSConnectionST* client = new VNCSConnectionST(this, sock, outgoing, accessRights);
+    client->setLoginSource(group, gateway);
     clients.push_front(client);
     client->init();
   } catch (std::exception& e) {
@@ -792,7 +839,8 @@ void VNCServerST::handleTimeout(core::Timer* t)
 void VNCServerST::queryConnection(VNCSConnectionST* client)
 {
   // - Authentication succeeded - clear from blacklist
-  blacklist.clearBlackmark(client->getSock()->getPeerAddress());
+  if (!client->fromGateway())
+    blacklist.clearBlackmark(client->loginGroup().c_str());
 
   // - Prepare the desktop for that the client will start requiring
   // resources after this

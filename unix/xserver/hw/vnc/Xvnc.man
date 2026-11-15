@@ -37,6 +37,11 @@ other possible values are 16 and 32. Anything else is likely to cause strange
 behaviour by applications and may prevent the server from starting at all.
 .
 .TP
+.B \-FirstBytesTimeout \fIseconds\fP
+The number of seconds a new connection has to start the VNC handshake.
+Default is 10.
+.
+.TP
 .B \-geometry \fIwidth\fPx\fIheight\fP
 Specify the size of the desktop to be created. Default is 1024x768.
 .
@@ -48,6 +53,22 @@ List all the options and parameters
 .B \-inetd
 This significantly changes Xvnc's behaviour so that it can be launched from
 inetd.  See the section below on usage with inetd.
+.
+.TP
+.B \-LoginTimeout \fIseconds\fP
+The number of seconds a new connection has to log in, not counting the wait
+for the local user to accept it.  Default is 30.
+.
+.TP
+.B \-MaxUnauthenticated \fInumber\fP
+The most connections that may be waiting to log in at once.  When a new one
+comes, the one that has waited longest is dropped.  Default is 16.
+.
+.TP
+.B \-MaxUnauthenticatedPerAddress \fInumber\fP
+The most connections from one address (for IPv6, one /64) that may be waiting
+to log in at once; more are refused.  Trusted gateways have no such limit.
+Default is 4.
 .
 .TP
 .B \-pixelformat \fIformat\fP
@@ -311,6 +332,14 @@ clipboard selection. Default is on.
 .B \-SetPrimary
 Set the primary selection as well as the clipboard selection.
 Default is on.
+.
+.TP
+.B \-TrustedGateways \fIaddresses\fP
+Comma-separated addresses or prefixes (e.g. 192.0.2.10, [2001:db8::10],
+10.0.0.0/24) of gateways that many users connect through, such as Apache
+Guacamole's guacd.  They skip the per-address limit and the blacklist of failed
+logins; their failed logins are answered after two seconds instead.  Default is
+none.
 .
 .TP
 .B \-UseBlacklist

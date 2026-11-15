@@ -111,6 +111,9 @@ namespace network {
       vnc_sockaddr_t mask; // computed from address and prefix
     };
     static Pattern parsePattern(const char* s);
+    // Whether the socket's peer is in the pattern's range (whatever its
+    // action)
+    static bool matches(const Pattern& p, Socket* s);
     static std::string patternToStr(const Pattern& p);
   protected:
     std::list<Pattern> filter;

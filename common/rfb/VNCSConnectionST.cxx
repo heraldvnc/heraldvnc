@@ -61,7 +61,7 @@ static Cursor emptyCursor(0, 0, {0, 0}, nullptr);
 VNCSConnectionST::VNCSConnectionST(VNCServerST* server_, network::Socket *s,
                                    bool reverse, AccessRights ar)
   : SConnection(s, ar),
-    reverseConnection(reverse),
+    reverseConnection(reverse), fromGateway_(false),
     inProcessMessages(false),
     pendingSyncFence(false), syncFence(false), fenceFlags(0),
     fenceDataLen(0), fenceData(nullptr), congestionTimer(this),

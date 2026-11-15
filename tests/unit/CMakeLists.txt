@@ -31,6 +31,10 @@ add_executable(randomstream randomstream.cxx)
 target_link_libraries(randomstream PRIVATE rdr core GTest::gtest_main)
 gtest_discover_tests(randomstream)
 
+add_executable(loginlimits loginlimits.cxx)
+target_link_libraries(loginlimits PRIVATE rfb GTest::gtest_main)
+gtest_discover_tests(loginlimits)
+
 add_executable(gesturehandler gesturehandler.cxx ../../vncviewer/GestureHandler.cxx)
 target_link_libraries(gesturehandler PRIVATE core GTest::gtest_main)
 gtest_discover_tests(gesturehandler)

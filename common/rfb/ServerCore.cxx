@@ -109,3 +109,32 @@ core::BoolParameter rfb::Server::queryConnect
 ("QueryConnect",
  _("Prompt the local user to accept or reject incoming connections"),
  false);
+
+core::IntParameter rfb::Server::maxUnauthenticated
+("MaxUnauthenticated",
+ _("The most connections that may be waiting to log in at once; when a "
+   "new one comes, the one that has waited longest is dropped"),
+ 16, 1, INT_MAX);
+core::IntParameter rfb::Server::maxUnauthenticatedPerAddress
+("MaxUnauthenticatedPerAddress",
+ _("The most connections from one address (for IPv6, one /64) that may "
+   "be waiting to log in at once; more are refused. Trusted gateways "
+   "have no such limit"),
+ 4, 1, INT_MAX);
+core::IntParameter rfb::Server::firstBytesTimeout
+("FirstBytesTimeout",
+ _("The number of seconds a new connection has to start the VNC "
+   "handshake"),
+ 10, 1, INT_MAX);
+core::IntParameter rfb::Server::loginTimeout
+("LoginTimeout",
+ _("The number of seconds a new connection has to log in (not counting "
+   "the wait for the local user to accept it)"),
+ 30, 1, INT_MAX);
+core::StringListParameter rfb::Server::trustedGateways
+("TrustedGateways",
+ _("Addresses of gateways that many users connect through, such as "
+   "Apache Guacamole's guacd (e.g. 192.0.2.10, [2001:db8::10], "
+   "10.0.0.0/24). They skip the per-address limit and the blacklist of "
+   "failed logins; their failed logins are answered more slowly instead"),
+ {});
