@@ -18,112 +18,187 @@
 #ifndef WINVNCCONF_AUTHENTICATION
 #define WINVNCCONF_AUTHENTICATION
 
-// FIXME: The implementation should be moved to Authentication.cxx so we
-//        don't have all of these #includes polluting everything
+// How people log in (D59), as HeraldVNC thinks of it rather than as a grid
+// of encryption and authentication: direct viewers over RSA-AES, with a
+// Windows account and/or the VNC password; Apache Guacamole's guacd over
+// anonymous TLS; X.509 if there is a certificate; and, only if asked
+// for, the unencrypted kinds. Security types the page doesn't show are
+// kept as they were.
 
 #include <windows.h>
 #include <commctrl.h>
 
-#include "PasswordDialog.h"
+#include <algorithm>
+#include <list>
+#include <string>
 
+#include "PasswordDialog.h"
+#include "resource.h"
+
+#include <core/Configuration.h>
 #include <core/i18n.h>
 
+#include <rfb_win32/Dialog.h>
 #include <rfb_win32/Registry.h>
-#include <rfb_win32/SecurityPage.h>
 #include <rfb_win32/MsgBox.h>
-#include <rfb/ServerCore.h>
-#include <rfb/Security.h>
+#include <rfb_win32/resource.h>
 #include <rfb/SecurityServer.h>
 #include <rfb/SSecurityVncAuth.h>
-#ifdef HAVE_GNUTLS
-#include <rfb/SSecurityTLS.h>
+#ifdef HAVE_NETTLE
+#include <rfb/SSecurityRSAAES.h>
 #endif
 
 namespace rfb {
 
   namespace win32 {
 
-    class SecPage : public SecurityPage {
+    class SecPage : public PropSheetPage {
     public:
       SecPage(const RegKey& rk)
-        : SecurityPage(nullptr), regKey(rk) {
-        security = new SecurityServer();
-      }
+        : PropSheetPage(GetModuleHandle(nullptr),
+                        MAKEINTRESOURCE(IDD_SECURITY)),
+          regKey(rk) {}
 
       void initDialog() override {
-        SecurityPage::initDialog();
+        types.clear();
+        for (core::EnumListEntry e : SecurityServer::secTypes)
+          types.push_back(e.getValueStr());
 
-        onCommand(IDC_AUTH_NONE, 0);
+        bool ra2 = has("RA2_256") || has("RA2");
+        bool account = false, vncPassword = false;
+#ifdef HAVE_NETTLE
+        bool requireUsername = SSecurityRSAAES::requireUsername;
+        for (core::EnumListEntry e : SSecurityRSAAES::ra2Login) {
+          if (e == "Account")
+            account = true;
+          else if (e == "VncPassword")
+            vncPassword = true;
+        }
+        if (requireUsername) {
+          account = true;
+          vncPassword = false;
+        }
+#else
+        enableItem(IDC_LOGIN_ACCOUNT, false);
+        enableItem(IDC_LOGIN_VNCPASS, false);
+#endif
+        // X.509 follows the same two choices
+        if (has("X509Plain"))
+          account = true;
+        if (has("X509Vnc"))
+          vncPassword = true;
+        setItemChecked(IDC_LOGIN_ACCOUNT, ra2 && account);
+        setItemChecked(IDC_LOGIN_VNCPASS, ra2 && vncPassword);
+        setItemChecked(IDC_GUAC_ACCOUNT, has("TLSPlain"));
+        setItemChecked(IDC_GUAC_VNCPASS, has("TLSVnc"));
+        setItemChecked(IDC_USE_X509, has("X509Plain") || has("X509Vnc"));
+        setItemChecked(IDC_LEGACY_VNCAUTH, has("VncAuth"));
+        setItemChecked(IDC_LEGACY_NONE, has("None"));
+        update();
       }
 
-      bool onCommand(int id, int cmd) override {
-        SecurityPage::onCommand(id, cmd);
-
-        setChanged(true);
-
+      bool onCommand(int id, int /*cmd*/) override {
         if (id == IDC_AUTH_VNC_PASSWD) {
           PasswordDialog passwdDlg(regKey, registryInsecure);
           passwdDlg.showDialog(handle);
         } else if (id == IDC_LOAD_CERT) {
-          std::string filter;
-          filter += _("X.509 certificates");
-          filter += " (*.crt;*.cer;*.pem)";
-          filter += '\0';
-          filter += "*.crt;*.cer;*.pem";
-          filter += '\0';
-          filter += _("All");
-          filter += '\0';
-          filter += "*.*";
-          filter += '\0';
-          showFileChooser(regKey, _("X.509 certificate"),
-                          filter.c_str(), handle);
+          chooseFile("X509Cert", _("X.509 certificate"),
+                     _("X.509 certificates"), "*.crt;*.cer;*.pem");
         } else if (id == IDC_LOAD_CERTKEY) {
-          std::string filter;
-          filter += _("X.509 keys");
-          filter += " (*.key;*.pem)";
-          filter += '\0';
-          filter += "*.key;*.pem";
-          filter += '\0';
-          filter += _("All");
-          filter += '\0';
-          filter += "*.*";
-          filter += '\0';
-          showFileChooser(regKey, _("X.509 key"),
-                          filter.c_str(), handle);
+          chooseFile("X509Key", _("X.509 key"), _("X.509 keys"),
+                     "*.key;*.pem");
         }
-
+        update();
+        setChanged(true);
         return true;
       }
-      bool onOk() override {
-        SecurityPage::onOk();
 
-        if (isItemChecked(IDC_AUTH_VNC))
+      bool onOk() override {
+        bool account = isItemChecked(IDC_LOGIN_ACCOUNT);
+        bool vncPassword = isItemChecked(IDC_LOGIN_VNCPASS);
+        bool x509 = isItemChecked(IDC_USE_X509);
+        std::list<std::string> chosen;
+
+        // Most wanted first: the server offers them in this order
+        if (account || vncPassword) {
+          chosen.push_back("RA2_256");
+          chosen.push_back("RA2");
+        }
+        if (x509 && account)
+          chosen.push_back("X509Plain");
+        if (x509 && vncPassword)
+          chosen.push_back("X509Vnc");
+        if (isItemChecked(IDC_GUAC_ACCOUNT))
+          chosen.push_back("TLSPlain");
+        if (isItemChecked(IDC_GUAC_VNCPASS))
+          chosen.push_back("TLSVnc");
+        if (isItemChecked(IDC_LEGACY_VNCAUTH))
+          chosen.push_back("VncAuth");
+        if (isItemChecked(IDC_LEGACY_NONE))
+          chosen.push_back("None");
+        // What this page doesn't show stays
+        for (const std::string& t : types) {
+          if (!shown(t) &&
+              std::find(chosen.begin(), chosen.end(), t) == chosen.end())
+            chosen.push_back(t);
+        }
+
+        if (chosen.empty()) {
+          MsgBox(nullptr, _("With no way to log in selected, nobody could "
+                            "connect. Select at least one."),
+                 MB_ICONERROR | MB_OK);
+          return false;
+        }
+        if (isItemChecked(IDC_LEGACY_NONE) &&
+            MsgBox(nullptr, _("\"No password\" lets anyone who can reach "
+                              "this computer see and control it. Allow "
+                              "it anyway?"),
+                   MB_ICONWARNING | MB_YESNO) != IDYES)
+          return false;
+        if (isItemChecked(IDC_LEGACY_VNCAUTH) &&
+            MsgBox(nullptr, _("Without encryption, the session can be "
+                              "read on the network and the VNC password "
+                              "worked out from it. Allow it anyway?"),
+                   MB_ICONWARNING | MB_YESNO) != IDYES)
+          return false;
+
+        bool usesVncPassword = vncPassword ||
+                               isItemChecked(IDC_GUAC_VNCPASS) ||
+                               isItemChecked(IDC_LEGACY_VNCAUTH);
+        if (usesVncPassword)
           verifyVncPassword(regKey);
         else if (haveVncPassword() &&
                  MsgBox(nullptr,
-                        _("The VNC authentication method is disabled, "
-                          "but a password is still stored for it.\nDo "
-                          "you want to remove the VNC authentication "
-                          "password from the registry?"),
+                        _("No way to log in uses the VNC password any "
+                          "more, but one is still stored.\nDo you want to "
+                          "remove it?"),
                         MB_ICONWARNING | MB_YESNO) == IDYES) {
           regKey.setBinary("Password", nullptr, 0);
         }
 
-#ifdef HAVE_GNUTLS
-        if (isItemChecked(IDC_ENC_X509)) {
-          SSecurityTLS::X509_CertFile.setParam(regKey.getString("X509Cert").c_str());
-          SSecurityTLS::X509_CertFile.setParam(regKey.getString("X509Key").c_str());
+        std::string list;
+        for (const std::string& t : chosen)
+          list += (list.empty() ? "" : ",") + t;
+        regKey.setString("SecurityTypes", list.c_str());
+#ifdef HAVE_NETTLE
+        if (account || vncPassword) {
+          std::string login;
+          if (account)
+            login = "Account";
+          if (vncPassword)
+            login += login.empty() ? "VncPassword" : ",VncPassword";
+          regKey.setString("RA2Login", login.c_str());
+          // The page decides now: RequireUsername would allow accounts
+          // only
+          regKey.setBool("RequireUsername", false);
         }
 #endif
-
-        regKey.setString("SecurityTypes", security->ToString());
-
         return true;
       }
+
       void setWarnPasswdInsecure(bool warn) {
         registryInsecure = warn;
       }
-
 
       static bool haveVncPassword() {
         std::string password, passwordReadOnly;
@@ -134,8 +209,8 @@ namespace rfb {
       static void verifyVncPassword(const RegKey& regKey) {
         if (!haveVncPassword()) {
           MsgBox(nullptr,
-                 _("The VNC authentication method is enabled, but no "
-                   "password is specified.\nThe password dialog will "
+                 _("A way to log in with the VNC password is selected, "
+                   "but no password is set.\nThe password dialog will "
                    "now be shown."),
                  MB_ICONINFORMATION | MB_OK);
           PasswordDialog passwd(regKey, registryInsecure);
@@ -143,57 +218,67 @@ namespace rfb {
         }
       }
 
-      void loadX509Certs(void) override {}
-      void enableX509Dialogs(void) override {
-        enableItem(IDC_LOAD_CERT, true);
-        enableItem(IDC_LOAD_CERTKEY, true);
-      }
-      void disableX509Dialogs(void) override {
-        enableItem(IDC_LOAD_CERT, false);
-        enableItem(IDC_LOAD_CERTKEY, false);
-      }
-      void loadVncPasswd() override {
-        enableItem(IDC_AUTH_VNC_PASSWD, isItemChecked(IDC_AUTH_VNC));
-      }
-
     protected:
-      RegKey regKey;
-      static bool registryInsecure;
-    private:
-      inline void modifyAuthMethod(int enc_idc, int auth_idc, bool enable)
-      {
-        setItemChecked(enc_idc, enable);
-        setItemChecked(auth_idc, enable);
+      bool has(const char* type) const {
+        return std::find(types.begin(), types.end(), type) != types.end();
       }
-      inline bool showFileChooser(const RegKey& /*rk*/,
-                                  const char* title,
-                                  const char* filter,
-                                  HWND hwnd)
-      {
-        OPENFILENAME ofn;
-        char filename[MAX_PATH];
 
-        ZeroMemory(&ofn, sizeof(ofn));
-        ZeroMemory(&filename, sizeof(filename));
-        filename[0] = '\0';
-        ofn.lStructSize = sizeof(ofn);
-        ofn.hwndOwner = hwnd;
-        ofn.lpstrFile = filename;
-        ofn.nMaxFile = sizeof(filename);
-        ofn.lpstrFilter = (char*)filter;
-        ofn.nFilterIndex = 1;
-        ofn.lpstrFileTitle = nullptr;
-        ofn.nMaxFileTitle = 0;
-        ofn.lpstrTitle = (char*)title;
-        ofn.lpstrInitialDir = nullptr;
-        ofn.Flags = OFN_PATHMUSTEXIST | OFN_FILEMUSTEXIST;
-
-        if (GetOpenFileName(&ofn)==TRUE) {
-          regKey.setString(title, filename);
-          return true;
+      static bool shown(const std::string& t) {
+        static const char* const onPage[] = {
+          "RA2_256", "RA2", "X509Plain", "X509Vnc", "TLSPlain", "TLSVnc",
+          "VncAuth", "None"
+        };
+        for (const char* p : onPage) {
+          if (t == p)
+            return true;
         }
         return false;
       }
+
+      // Only what can take effect is available
+      void update() {
+        bool vncPassword = isItemChecked(IDC_LOGIN_VNCPASS) ||
+                           isItemChecked(IDC_GUAC_VNCPASS) ||
+                           isItemChecked(IDC_LEGACY_VNCAUTH);
+        bool x509 = isItemChecked(IDC_USE_X509);
+        enableItem(IDC_AUTH_VNC_PASSWD, vncPassword);
+        enableItem(IDC_LOAD_CERT, x509);
+        enableItem(IDC_LOAD_CERTKEY, x509);
+      }
+
+      void chooseFile(const char* valueName, const char* title,
+                      const char* what, const char* patterns) {
+        OPENFILENAME ofn;
+        char filename[MAX_PATH] = "";
+        std::string filter;
+
+        filter = std::string(what) + " (" + patterns + ")";
+        filter += '\0';
+        filter += patterns;
+        filter += '\0';
+        filter += _("All");
+        filter += '\0';
+        filter += "*.*";
+        filter += '\0';
+
+        ZeroMemory(&ofn, sizeof(ofn));
+        ofn.lStructSize = sizeof(ofn);
+        ofn.hwndOwner = handle;
+        ofn.lpstrFile = filename;
+        ofn.nMaxFile = sizeof(filename);
+        ofn.lpstrFilter = filter.c_str();
+        ofn.nFilterIndex = 1;
+        ofn.lpstrTitle = title;
+        ofn.Flags = OFN_PATHMUSTEXIST | OFN_FILEMUSTEXIST;
+        // Under the setting's own name (it used to be stored under the
+        // dialog's title, which nothing read)
+        if (GetOpenFileName(&ofn) == TRUE)
+          regKey.setString(valueName, filename);
+      }
+
+      RegKey regKey;
+      std::list<std::string> types;
+      static bool registryInsecure;
     };
 
   };

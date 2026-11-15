@@ -66,31 +66,26 @@ IDI_ICON                ICON    DISCARDABLE     "vncconfig.ico"
 // Dialog
 //
 
-IDD_SECURITY DIALOG DISCARDABLE  0, 0, 180, 220
+IDD_SECURITY DIALOG DISCARDABLE  0, 0, 218, 232
 STYLE DS_MODALFRAME | DS_CONTROL | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "Security"
 FONT 8, "MS Sans Serif"
 BEGIN
-    GROUPBOX		"Session encryption", IDC_STATIC, 7,10,120,60
-    CONTROL		"None", IDC_ENC_NONE, "Button", BS_AUTOCHECKBOX | WS_TABSTOP,
-			10,20,50,15
-    CONTROL		"Anonymous TLS", IDC_ENC_TLS, "Button",
-			BS_AUTOCHECKBOX | WS_TABSTOP, 10,35,80,15
-    CONTROL		"TLS with X.509 certificates", IDC_ENC_X509, "Button",
-			BS_AUTOCHECKBOX | WS_TABSTOP, 10,50,110,15
-    GROUPBOX		"X.509 certificates", IDC_STATIC, 7,75,185,30
-    PUSHBUTTON		"Load X.509 Certificate", IDC_LOAD_CERT, 10,85,80,15
-    PUSHBUTTON		"Load X.509 Certificate key", IDC_LOAD_CERTKEY, 90,85,100,15
-    GROUPBOX		"Authentication", IDC_STATIC, 7,110,170,60
-    CONTROL		"None", IDC_AUTH_NONE, "Button", BS_AUTOCHECKBOX | WS_TABSTOP,
-			10,120,50,15
-    CONTROL		"Standard VNC", IDC_AUTH_VNC, "Button",
-			BS_AUTOCHECKBOX | WS_TABSTOP, 10,135,80,15
-    PUSHBUTTON		"Configure", IDC_AUTH_VNC_PASSWD, 100,135,61,15
-/*
-    CONTROL		"Plaintext", IDC_AUTH_PLAIN, "Button",
-			BS_AUTOCHECKBOX | WS_TABSTOP, 10,150,70,15
-*/
+    GROUPBOX        "Viewers connecting directly (RSA-AES, encrypted)",IDC_STATIC,7,7,204,58
+    CONTROL         "Windows account",IDC_LOGIN_ACCOUNT,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,14,19,190,10
+    LTEXT           "Administrators and members of HeraldVNC Users (PlainUsers)",IDC_STATIC,26,30,180,8
+    CONTROL         "VNC password",IDC_LOGIN_VNCPASS,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,14,45,100,10
+    PUSHBUTTON      "Set password...",IDC_AUTH_VNC_PASSWD,136,43,68,14
+    GROUPBOX        "Apache Guacamole (anonymous TLS: protect the path to guacd)",IDC_STATIC,7,70,204,40
+    CONTROL         "Windows account (TLSPlain)",IDC_GUAC_ACCOUNT,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,14,82,190,10
+    CONTROL         "VNC password (TLSVnc)",IDC_GUAC_VNCPASS,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,14,95,190,10
+    GROUPBOX        "X.509 certificate",IDC_STATIC,7,115,204,46
+    CONTROL         "Also offer TLS with this certificate",IDC_USE_X509,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,14,127,190,10
+    PUSHBUTTON      "Certificate...",IDC_LOAD_CERT,14,141,90,14
+    PUSHBUTTON      "Private key...",IDC_LOAD_CERTKEY,114,141,90,14
+    GROUPBOX        "Not encrypted (not recommended)",IDC_STATIC,7,166,204,40
+    CONTROL         "VNC password without encryption (VncAuth)",IDC_LEGACY_VNCAUTH,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,14,178,190,10
+    CONTROL         "No password (None)",IDC_LEGACY_NONE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,14,191,190,10
 END
 
 IDD_ACCESS DIALOG DISCARDABLE  0, 0, 218, 232

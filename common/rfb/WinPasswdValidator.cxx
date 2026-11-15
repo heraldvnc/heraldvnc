@@ -22,14 +22,77 @@
 #include <config.h>
 #endif
 
+#include <windows.h>
+#include <sddl.h>
+
+#include <vector>
+
+#include <core/LogWriter.h>
 #include <core/string.h>
 
 #include <rfb/WinPasswdValidator.h>
-#include <windows.h>
 
 using namespace rfb;
 
-// This method will only work for Windows NT, 2000, and XP (and possibly Vista)
+static core::LogWriter vlog("WinPasswdValidator");
+
+// Whether the logged-on account is in one of the groups. A local
+// administrator's network logon is filtered, Administrators only being
+// there to deny, but the account is still a member: so every group in
+// the token counts, whatever its attributes.
+static bool inGroups(HANDLE token, const std::vector<std::string>& groups)
+{
+	DWORD len = 0;
+	std::vector<uint8_t> buf;
+
+	GetTokenInformation(token, TokenGroups, nullptr, 0, &len);
+	if (len == 0)
+		return false;
+	buf.resize(len);
+	if (!GetTokenInformation(token, TokenGroups, buf.data(), len, &len))
+		return false;
+	TOKEN_GROUPS* tg = (TOKEN_GROUPS*)buf.data();
+
+	for (const std::string& group : groups) {
+		PSID sid = nullptr;
+		std::vector<uint8_t> named;
+
+		if (group.compare(0, 2, "S-") == 0) {
+			if (!ConvertStringSidToSidA(group.c_str(), &sid))
+				continue;
+		} else {
+			DWORD sidLen = 0, domLen = 0;
+			SID_NAME_USE use;
+			std::wstring name = core::utf8ToUTF16(group.c_str());
+			LookupAccountNameW(nullptr, name.c_str(), nullptr, &sidLen,
+			                   nullptr, &domLen, &use);
+			if (sidLen == 0) {
+				vlog.debug("No such group: %s", group.c_str());
+				continue;
+			}
+			named.resize(sidLen);
+			std::vector<wchar_t> dom(domLen + 1);
+			if (!LookupAccountNameW(nullptr, name.c_str(), named.data(),
+			                        &sidLen, dom.data(), &domLen, &use))
+				continue;
+		}
+
+		PSID want = sid ? sid : (PSID)named.data();
+		bool found = false;
+		for (DWORD i = 0; i < tg->GroupCount; i++) {
+			if (EqualSid(tg->Groups[i].Sid, want)) {
+				found = true;
+				break;
+			}
+		}
+		if (sid)
+			LocalFree(sid);
+		if (found)
+			return true;
+	}
+	return false;
+}
+
 bool WinPasswdValidator::validateInternal(rfb::SConnection* /*sc*/,
 					  const char* username,
 					  const char* password,
@@ -45,10 +108,14 @@ bool WinPasswdValidator::validateInternal(rfb::SConnection* /*sc*/,
 			      LOGON32_LOGON_NETWORK,
 			      LOGON32_PROVIDER_DEFAULT, &handle);
 	SecureZeroMemory(&pass[0], pass.size() * sizeof(wchar_t));
-	if (ret != 0) {
-		CloseHandle(handle);
-		return true;
-	}
+	if (ret == 0)
+		return false;
 
-	return false;
+	// Listed by name, or in one of the listed groups
+	bool ok = listedByName(username) || inGroups(handle, listedGroups());
+	CloseHandle(handle);
+	if (!ok)
+		vlog.info("%s logged in correctly but isn't allowed (PlainUsers)",
+		          username);
+	return ok;
 }

@@ -34,6 +34,7 @@
 
 namespace core {
   class BoolParameter;
+  class EnumListParameter;
   class StringParameter;
 }
 
@@ -56,7 +57,8 @@ namespace rfb {
     bool processMsg() override;
     const char* getUserName() const override;
     // Only the password counts unless RequireUsername is on
-    bool userNameVerified() const override { return requireUsername; }
+    // Only when an account logged in, not with the VNC password
+    bool userNameVerified() const override { return verified; }
     int getType() const override {return secType;}
     AccessRights getAccessRights() const override
     {
@@ -68,6 +70,7 @@ namespace rfb {
     // and made the first time it's needed; empty for none
     static std::string defaultKeyFile;
     static core::BoolParameter requireUsername;
+    static core::EnumListParameter ra2Login;
 
   private:
     void cleanup();
@@ -85,6 +88,7 @@ namespace rfb {
     void writeSubtype();
     bool readCredentials();
     void startUserPassCheck();
+    void wipePassword();
     void handleCheckTimeout(core::Timer* t);
     void verifyPass();
 
@@ -115,6 +119,7 @@ namespace rfb {
 
     std::unique_ptr<PasswordCheck> check;
     core::MethodTimer<SSecurityRSAAES> checkTimer;
+    bool verified;
   };
 
 }

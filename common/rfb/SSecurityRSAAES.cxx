@@ -38,6 +38,7 @@
 #include <nettle/asn1.h>
 #include <nettle/version.h>
 
+#include <core/Configuration.h>
 #include <core/Exception.h>
 #include <core/LogWriter.h>
 #include <core/i18n.h>
@@ -85,6 +86,44 @@ core::BoolParameter SSecurityRSAAES::requireUsername(
   "RequireUsername",
   _("Require a username for the RSA-AES security types"),
   false);
+core::EnumListParameter SSecurityRSAAES::ra2Login(
+  "RA2Login",
+  _("How users of the RSA-AES security types log in: Account (an account "
+    "of this system allowed by PlainUsers, checked by the system), "
+    "VncPassword (the VNC password; the user name given isn't checked). "
+    "RequireUsername means Account only"),
+  {"Account", "VncPassword"},
+#ifdef WIN32
+  // Both (D59): accounts log in verified, others with the VNC password
+  {"Account", "VncPassword"});
+#else
+  {"VncPassword"});
+#endif
+
+// Whether a system account may log in, and whether the VNC password may
+static bool accountLogin()
+{
+#if defined(HAVE_PAM) || defined(WIN32)
+  if (SSecurityRSAAES::requireUsername)
+    return true;
+  for (core::EnumListEntry e : SSecurityRSAAES::ra2Login) {
+    if (e == "Account")
+      return true;
+  }
+#endif
+  return SSecurityRSAAES::requireUsername;
+}
+
+static bool vncPasswordLogin()
+{
+  if (SSecurityRSAAES::requireUsername)
+    return false;
+  for (core::EnumListEntry e : SSecurityRSAAES::ra2Login) {
+    if (e == "VncPassword")
+      return true;
+  }
+  return false;
+}
 
 static core::LogWriter vlog("SSecurityRSAAES");
 
@@ -97,7 +136,7 @@ SSecurityRSAAES::SSecurityRSAAES(SConnection* sc_, uint32_t _secType,
     clientKeyN(nullptr), clientKeyE(nullptr),
     accessRights(AccessDefault),
     rais(nullptr), raos(nullptr), rawis(nullptr), rawos(nullptr),
-    checkTimer(this, &SSecurityRSAAES::handleCheckTimeout)
+    checkTimer(this, &SSecurityRSAAES::handleCheckTimeout), verified(false)
 {
   assert(keySize == 128 || keySize == 256);
 }
@@ -322,19 +361,31 @@ bool SSecurityRSAAES::processMsg()
     case ReadCredentials:
       if (!readCredentials())
         return false;
-      if (!requireUsername) {
+      // A name was asked for: an account first (D59), then perhaps the
+      // VNC password
+      if (accountLogin() && username[0]) {
+        startUserPassCheck();
+        state = CheckCredentials;
+      } else {
         verifyPass();
+        wipePassword();
         return true;
       }
-      startUserPassCheck();
-      state = CheckCredentials;
       /* fall through */
     case CheckCredentials:
       if (!check->done())
         return false;
       checkTimer.stop();
-      if (!check->succeeded())
-        throw auth_error(_("Authentication failed"));
+      if (check->succeeded()) {
+        verified = true;
+        accessRights = AccessDefault;
+        wipePassword();
+        return true;
+      }
+      // Not that account: the VNC password, if allowed, and the name
+      // stays unverified
+      verifyPass();
+      wipePassword();
       return true;
   }
 
@@ -655,7 +706,8 @@ void SSecurityRSAAES::clearSecrets()
 
 void SSecurityRSAAES::writeSubtype()
 {
-  if (requireUsername)
+  // Ask for a name whenever an account may log in
+  if (accountLogin())
     raos->writeU8(secTypeRA2UserPass);
   else
     raos->writeU8(secTypeRA2Pass);
@@ -695,9 +747,7 @@ void SSecurityRSAAES::startUserPassCheck()
   check.reset(new PasswordCheck(new UnixPasswordValidator(), username,
                                 password));
 #endif
-  volatile char* p = password;
-  for (size_t i = 0; i < sizeof(password); i++)
-    p[i] = 0;
+  // The password stays until the answer: it may still be the VNC one
   checkTimer.start(CheckPollMs);
 #else
   throw std::logic_error("No password validator configured");
@@ -714,6 +764,11 @@ void SSecurityRSAAES::handleCheckTimeout(core::Timer* /*t*/)
 
 void SSecurityRSAAES::verifyPass()
 {
+  if (!vncPasswordLogin()) {
+    wipePassword();
+    throw auth_error(_("Authentication failed"));
+  }
+
   VncAuthPasswdGetter* pg = &SSecurityVncAuth::vncAuthPasswd;
   std::string passwd, passwdReadOnly;
   pg->getVncAuthPasswd(&passwd, &passwdReadOnly);
@@ -731,7 +786,15 @@ void SSecurityRSAAES::verifyPass()
     return;
   }
 
+  wipePassword();
   throw auth_error(_("Authentication failed"));
+}
+
+void SSecurityRSAAES::wipePassword()
+{
+  volatile char* p = password;
+  for (size_t i = 0; i < sizeof(password); i++)
+    p[i] = 0;
 }
 
 const char* SSecurityRSAAES::getUserName() const
