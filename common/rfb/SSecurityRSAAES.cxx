@@ -47,6 +47,7 @@
 #include <rdr/AESOutStream.h>
 #include <rdr/RandomStream.h>
 
+#include <rfb/PasswordCheck.h>
 #include <rfb/SSecurityRSAAES.h>
 #include <rfb/SConnection.h>
 #include <rfb/Exception.h>
@@ -64,6 +65,7 @@ enum {
   ReadRandom,
   ReadHash,
   ReadCredentials,
+  CheckCredentials,
 };
 
 const int MinKeyLength = 1024;
@@ -91,7 +93,8 @@ SSecurityRSAAES::SSecurityRSAAES(SConnection* sc_, uint32_t _secType,
     serverKeyN(nullptr), serverKeyE(nullptr),
     clientKeyN(nullptr), clientKeyE(nullptr),
     accessRights(AccessDefault),
-    rais(nullptr), raos(nullptr), rawis(nullptr), rawos(nullptr)
+    rais(nullptr), raos(nullptr), rawis(nullptr), rawos(nullptr),
+    checkTimer(this, &SSecurityRSAAES::handleCheckTimeout)
 {
   assert(keySize == 128 || keySize == 256);
 }
@@ -302,10 +305,19 @@ bool SSecurityRSAAES::processMsg()
     case ReadCredentials:
       if (!readCredentials())
         return false;
-      if (requireUsername)
-        verifyUserPass();
-      else
+      if (!requireUsername) {
         verifyPass();
+        return true;
+      }
+      startUserPassCheck();
+      state = CheckCredentials;
+      /* fall through */
+    case CheckCredentials:
+      if (!check->done())
+        return false;
+      checkTimer.stop();
+      if (!check->succeeded())
+        throw auth_error(_("Authentication failed"));
       return true;
   }
 
@@ -633,23 +645,35 @@ bool SSecurityRSAAES::readCredentials()
   return true;
 }
 
-void SSecurityRSAAES::verifyUserPass()
+// How often to look whether the check has an answer
+static const int CheckPollMs = 20;
+
+void SSecurityRSAAES::startUserPassCheck()
 {
 #if defined(HAVE_PAM) || defined(WIN32)
+  // On a thread of its own: the server's one thread would wait for it
 #ifdef WIN32
-  WinPasswdValidator* valid = new WinPasswdValidator();
+  check.reset(new PasswordCheck(new WinPasswdValidator(), username,
+                                password));
 #elif defined(HAVE_PAM)
-  UnixPasswordValidator *valid = new UnixPasswordValidator();
+  check.reset(new PasswordCheck(new UnixPasswordValidator(), username,
+                                password));
 #endif
-  std::string msg = _("Authentication failed");
-  if (!valid->validate(sc, username, password, msg)) {
-    delete valid;
-    throw auth_error(msg);
-  }
-  delete valid;
+  volatile char* p = password;
+  for (size_t i = 0; i < sizeof(password); i++)
+    p[i] = 0;
+  checkTimer.start(CheckPollMs);
 #else
   throw std::logic_error("No password validator configured");
 #endif
+}
+
+void SSecurityRSAAES::handleCheckTimeout(core::Timer* /*t*/)
+{
+  if (check && check->done())
+    sc->securityReady();
+  else
+    checkTimer.repeat(CheckPollMs);
 }
 
 void SSecurityRSAAES::verifyPass()

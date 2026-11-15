@@ -137,6 +137,10 @@ namespace rfb {
     // We connected to a listening viewer, rather than it to us
     virtual bool isReverseConnection() const { return false; }
 
+    // The security type has what it was waiting for, without anything
+    // new from the client (a password check on another thread): go on
+    virtual void securityReady() {}
+
     network::Socket* getSock() { return sock; }
 
     // getId() is unique to this connection and never reused while the

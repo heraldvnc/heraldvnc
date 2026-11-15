@@ -25,12 +25,18 @@
 
 #include <nettle/rsa.h>
 
+#include <memory>
+
+#include <core/Timer.h>
+
 #include <rfb/SSecurity.h>
 
 namespace core {
   class BoolParameter;
   class StringParameter;
 }
+
+namespace rfb { class PasswordCheck; }
 
 namespace rdr {
   class InStream;
@@ -74,7 +80,8 @@ namespace rfb {
     void clearSecrets();
     void writeSubtype();
     bool readCredentials();
-    void verifyUserPass();
+    void startUserPassCheck();
+    void handleCheckTimeout(core::Timer* t);
     void verifyPass();
 
     int state;
@@ -101,6 +108,9 @@ namespace rfb {
 
     rdr::InStream* rawis;
     rdr::OutStream* rawos;
+
+    std::unique_ptr<PasswordCheck> check;
+    core::MethodTimer<SSecurityRSAAES> checkTimer;
   };
 
 }

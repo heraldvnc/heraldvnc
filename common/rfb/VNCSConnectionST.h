@@ -67,6 +67,7 @@ namespace rfb {
     // called on the connection's Socket if an error occurs, via the
     // close() call.
     void processSocketReadEvent();
+    void securityReady() override { processSocketReadEvent(); }
 
     // processSocketWriteEvent() pushes any unwritten data on to the
     // network.

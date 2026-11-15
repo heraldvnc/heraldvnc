@@ -40,6 +40,7 @@ add_library(rfbserver STATIC
   SMsgWriter.cxx
   ServerCore.cxx
   SecurityServer.cxx
+  PasswordCheck.cxx
   SSecurityPlain.cxx
   SSecurityStack.cxx
   SSecurityVncAuth.cxx
@@ -81,6 +82,8 @@ target_link_libraries(rfbclient PRIVATE core rdr rfb)
 # systems where pthread is a separate library, e.g. glibc < 2.34)
 if(UNIX)
   target_link_libraries(rfbclient PRIVATE pthread)
+  # PasswordCheck
+  target_link_libraries(rfbserver PRIVATE pthread)
 endif()
 
 if(HAVE_H264)

@@ -26,6 +26,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <mutex>
+
 #include <core/Logger.h>
 #include <core/LogWriter.h>
 #include <core/i18n.h>
@@ -50,10 +52,14 @@ void Logger::write(int level, const char *logname, const char* format,
   //   actual log_message function
   //   The log level is included as a hint for loggers capable of representing
   //   different log levels in some way.
+  // Other threads log too (password checks, screen capture), and the
+  // loggers keep state of their own (an open file, the last time stamp)
+  static std::mutex writing;
   char buf1[4096];
   vsnprintf(buf1, sizeof(buf1)-1, format, ap);
   buf1[sizeof(buf1)-1] = 0;
   char *buf = buf1;
+  std::lock_guard<std::mutex> lock(writing);
   while (true) {
     char *end = strchr(buf, '\n');
     if (end)

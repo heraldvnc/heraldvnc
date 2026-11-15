@@ -32,6 +32,7 @@
 #include <core/i18n.h>
 #include <core/string.h>
 
+#include <rfb/PasswordCheck.h>
 #include <rfb/SSecurityPlain.h>
 #include <rfb/SConnection.h>
 #include <rfb/Exception.h>
@@ -79,7 +80,8 @@ static void wipe(char* buf, size_t len)
     *p++ = 0;
 }
 
-SSecurityPlain::SSecurityPlain(SConnection* sc_) : SSecurity(sc_)
+SSecurityPlain::SSecurityPlain(SConnection* sc_)
+  : SSecurity(sc_), checkTimer(this, &SSecurityPlain::handleCheckTimeout)
 {
 #ifdef WIN32
   valid = new WinPasswdValidator();
@@ -92,12 +94,29 @@ SSecurityPlain::SSecurityPlain(SConnection* sc_) : SSecurity(sc_)
   state = 0;
 }
 
+SSecurityPlain::~SSecurityPlain()
+{
+  // Unless a check has it
+  delete valid;
+}
+
+// How often to look whether the check has an answer
+static const int CheckPollMs = 20;
+
+void SSecurityPlain::handleCheckTimeout(core::Timer* /*t*/)
+{
+  if (check && check->done())
+    sc->securityReady();
+  else
+    checkTimer.repeat(CheckPollMs);
+}
+
 bool SSecurityPlain::processMsg()
 {
   rdr::InStream* is = sc->getInStream();
   char password[1024];
 
-  if (!valid)
+  if (!valid && (state < 3))
     throw std::logic_error("No password validator configured");
 
   if (state == 0) {
@@ -129,11 +148,20 @@ bool SSecurityPlain::processMsg()
       throw auth_error(_("Authentication failed"));
     }
     plen = 0;
-    std::string msg = _("Authentication failed");
-    bool ok = valid->validate(sc, username, password, msg);
+    // Not here: the server's one thread would wait for it
+    check.reset(new PasswordCheck(valid, username, password));
+    valid = nullptr;
     wipe(password, sizeof(password));
-    if (!ok)
-      throw auth_error(msg);
+    state = 3;
+    checkTimer.start(CheckPollMs);
+  }
+
+  if (state == 3) {
+    if (!check->done())
+      return false;
+    checkTimer.stop();
+    if (!check->succeeded())
+      throw auth_error(_("Authentication failed"));
   }
 
   return true;

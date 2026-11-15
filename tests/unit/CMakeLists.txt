@@ -27,6 +27,13 @@ add_executable(convertlf convertlf.cxx)
 target_link_libraries(convertlf PRIVATE core GTest::gtest_main)
 gtest_discover_tests(convertlf)
 
+add_executable(passwordcheck passwordcheck.cxx)
+target_link_libraries(passwordcheck PRIVATE rfbserver rfb rdr core GTest::gtest_main)
+if(UNIX)
+  target_link_libraries(passwordcheck PRIVATE pthread)
+endif()
+gtest_discover_tests(passwordcheck)
+
 add_executable(gesturehandler gesturehandler.cxx ../../vncviewer/GestureHandler.cxx)
 target_link_libraries(gesturehandler PRIVATE core GTest::gtest_main)
 gtest_discover_tests(gesturehandler)
