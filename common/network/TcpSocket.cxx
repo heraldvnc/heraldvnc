@@ -414,14 +414,22 @@ TcpListener::TcpListener(const struct sockaddr *listenaddr,
 #endif
 
   // SO_REUSEADDR is broken on Windows. It allows binding to a port
-  // that already has a listening socket on it. SO_EXCLUSIVEADDRUSE
-  // might do what we want, but requires investigation.
+  // that already has a listening socket on it. Ask for the port to
+  // ourselves instead, so nothing else can bind it next to us, not even
+  // the same account.
 #ifndef WIN32
   if (setsockopt(sock, SOL_SOCKET, SO_REUSEADDR,
                  (char *)&one, sizeof(one)) < 0) {
     int e = errorNumber;
     closesocket(sock);
     throw core::socket_error(_("Failed to set SO_REUSEADDR"), e);
+  }
+#else
+  if (setsockopt(sock, SOL_SOCKET, SO_EXCLUSIVEADDRUSE,
+                 (char *)&one, sizeof(one)) < 0) {
+    int e = errorNumber;
+    closesocket(sock);
+    throw core::socket_error(_("Failed to set SO_EXCLUSIVEADDRUSE"), e);
   }
 #endif
 
