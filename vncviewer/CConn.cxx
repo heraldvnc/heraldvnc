@@ -941,7 +941,7 @@ static std::string keyDigest(const uint8_t* key, size_t length)
 bool CConn::verifyHostKey(const uint8_t* key, size_t length,
                           const char* fingerprint)
 {
-  std::string server = core::format("%s::%d", getServerName(), serverPort);
+  std::string where = core::format("%s::%d", getServerName(), serverPort);
   std::string digest = keyDigest(key, length);
   std::string path = knownKeysPath();
 
@@ -950,15 +950,15 @@ bool CConn::verifyHostKey(const uint8_t* key, size_t length,
   for (std::string line; std::getline(known, line); ) {
     std::istringstream fields(line);
     std::string host, sum;
-    if (!(fields >> host >> sum) || (host != server))
+    if (!(fields >> host >> sum) || (host != where))
       continue;
     if (sum == digest) {
       vlog.info(_("The server's key is the one remembered for %s"),
-                server.c_str());
+                where.c_str());
       return true;
     }
     // Changed: someone may be in between. Never just go on.
-    vlog.error(_("The key of %s has changed"), server.c_str());
+    vlog.error(_("The key of %s has changed"), where.c_str());
     std::string text = core::format(
       _("The key of %s has changed since you last connected.\n"
         "\n"
@@ -967,7 +967,7 @@ bool CConn::verifyHostKey(const uint8_t* key, size_t length,
         "Someone could be pretending to be this server. If you know the "
         "server has a new key (it was reinstalled, say), remove the line "
         "for %s from\n%s\nand connect again."),
-      server.c_str(), fingerprint, server.c_str(), path.c_str());
+      where.c_str(), fingerprint, where.c_str(), path.c_str());
     fl_message_title(_("Server key changed"));
     fl_alert("%s", fltk_escape(text).c_str());
     return false;
@@ -982,7 +982,7 @@ bool CConn::verifyHostKey(const uint8_t* key, size_t length,
       "\n"
       "Do you want to continue connecting to this server? Its key will "
       "be remembered, and you'll be warned if it ever changes."),
-    server.c_str(), fingerprint);
+    where.c_str(), fingerprint);
   fl_message_title(_("Verify server key"));
   if (fl_choice("%s", nullptr, fl_cancel, _("Continue"),
                 fltk_escape(text).c_str()) != 2)
@@ -992,7 +992,7 @@ bool CConn::verifyHostKey(const uint8_t* key, size_t length,
   if (!out)
     vlog.error(_("Failed to open \"%s\""), path.c_str());
   else
-    out << server << " " << digest << "\n";
+    out << where << " " << digest << "\n";
 
   return true;
 }
