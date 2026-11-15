@@ -88,6 +88,10 @@ void LegacyPage::LoadPrefs()
                   // Split the pattern into IP address parts and process
                   std::vector<std::string> parts;
                   parts = split(&patterns[i][1], '.');
+                  // An IPv4 address has four parts; more would run past
+                  // pattern[]
+                  if (parts.size() > 4)
+                    throw std::invalid_argument("Invalid IP address");
                   for (size_t j = 0; j < parts.size(); j++) {
                     if (bits)
                       strcat(pattern, ".");
