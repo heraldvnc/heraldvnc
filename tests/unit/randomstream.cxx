@@ -49,7 +49,9 @@ TEST(RandomStream, twoStreamsDiffer)
   rdr::RandomStream rs1, rs2;
   uint8_t a[32], b[32];
 
+  ASSERT_TRUE(rs1.hasData(sizeof(a)));
   rs1.readBytes(a, sizeof(a));
+  ASSERT_TRUE(rs2.hasData(sizeof(b)));
   rs2.readBytes(b, sizeof(b));
   EXPECT_NE(memcmp(a, b, sizeof(a)), 0);
 }
@@ -59,7 +61,11 @@ TEST(RandomStream, moreThanOneBuffer)
   rdr::RandomStream rs;
   std::vector<uint8_t> big(100000);
 
-  rs.readBytes(big.data(), big.size());
+  // In pieces, as streams are read: each must be asked for first
+  for (size_t i = 0; i < big.size(); i += 1000) {
+    ASSERT_TRUE(rs.hasData(1000));
+    rs.readBytes(&big[i], 1000);
+  }
   // Not all one value
   EXPECT_NE(std::count(big.begin(), big.end(), big[0]), (long)big.size());
 }
