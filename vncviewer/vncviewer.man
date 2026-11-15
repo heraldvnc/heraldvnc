@@ -312,8 +312,12 @@ Specify which security schemes to attempt to use when authenticating with
 the server.  Valid values are a comma separated list of \fBNone\fP,
 \fBVncAuth\fP, \fBPlain\fP, \fBTLSNone\fP, \fBTLSVnc\fP, \fBTLSPlain\fP,
 \fBX509None\fP, \fBX509Vnc\fP, \fBX509Plain\fP, \fBRA2\fP, \fBRA2ne\fP,
-\fBRA2_256\fP and \fBRA2ne_256\fP. Default is to attempt
-every supported scheme. 
+\fBRA2_256\fP and \fBRA2ne_256\fP. Default is \fBRA2_256,RA2,X509Plain,X509Vnc,X509None\fP:
+only schemes that encrypt the session and check who the server is. The others
+(anonymous TLS, \fBVncAuth\fP, \fBNone\fP) must be named here to be used.
+The first time the viewer meets an RSA-AES server it asks about the server's
+key and then remembers it; if a known server's key ever changes, it refuses to
+connect.
 .
 .TP
 .B \-SendClipboard
@@ -412,6 +416,12 @@ Default certificate revocation list.
 .TQ
 \fI$HOME/.local/share/tigervnc/x509_known_hosts\fP
 Known hosts database for certificate-based authentication.
+.TP
+\fI$XDG_STATE_HOME/tigervnc/ra2_known_hosts\fP
+.TQ
+\fI$HOME/.local/state/tigervnc/ra2_known_hosts\fP
+Keys of RSA-AES servers connected to before, one per line: the server, then the
+SHA-256 of its key. Remove a server's line to accept a new key.
 .TP
 \fI$XDG_STATE_HOME/tigervnc/heraldvnc.history\fP
 .TQ

@@ -242,6 +242,7 @@ bool CConnection::processSecurityTypesMsg()
   int secType = secTypeInvalid;
 
   std::list<uint8_t> secTypes;
+  std::string offered;
   secTypes = security.GetEnabledSecTypes();
 
   if (server.isVersion(3,3)) {
@@ -288,6 +289,8 @@ bool CConnection::processSecurityTypesMsg()
       uint8_t serverSecType = is->readU8();
       vlog.debug("Server offers security type %s(%d)",
                  secTypeName(serverSecType), serverSecType);
+      offered += std::string(offered.empty() ? "" : ", ") +
+                 secTypeName(serverSecType);
 
       /*
        * Use the first type sent by server which matches client's type.
@@ -312,7 +315,14 @@ bool CConnection::processSecurityTypesMsg()
   if (secType == secTypeInvalid) {
     state_ = RFBSTATE_INVALID;
     vlog.error(_("No matching security types"));
-    throw protocol_error(_("No matching security types"));
+    if (offered.empty())
+      throw protocol_error(_("No matching security types"));
+    // Most likely an older server, with only what isn't on by default
+    throw protocol_error(core::format(
+      _("The server only offers %s, which aren't turned on here: they "
+        "aren't encrypted, or don't check that the server is who it says "
+        "it is. If you trust the network, turn them on under Options, "
+        "Security."), offered.c_str()));
   }
 
   state_ = RFBSTATE_SECURITY;
