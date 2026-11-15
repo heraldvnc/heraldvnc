@@ -24,6 +24,11 @@
 #include <stdio.h>
 #include <assert.h>
 #include <sys/select.h>
+#include <sys/stat.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <errno.h>
+#include <string.h>
 #include <linux/input-event-codes.h>
 
 #include <string>
@@ -737,7 +742,7 @@ bool RemoteDesktop::storeRestoreToken(const char* newToken)
     return false;
   }
 
-  if (core::mkdir_p(stateDir, 0755) == -1) {
+  if (core::mkdir_p(stateDir, 0700) == -1) {
     if (errno != EEXIST) {
       vlog.error(_("Could not create VNC state directory \"%s\": %s"),
                   stateDir, strerror(errno));
@@ -748,9 +753,18 @@ bool RemoteDesktop::storeRestoreToken(const char* newToken)
   snprintf(filepath, sizeof(filepath), "%s/%s", stateDir,
            RESTORE_TOKEN_FILENAME);
 
-  f = fopen(filepath, "w");
+  // For its owner only, an existing file too
+  int fd = open(filepath, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+  if ((fd < 0) || (fchmod(fd, 0600) != 0)) {
+    vlog.error(_("Failed to open \"%s\": %s"), filepath, strerror(errno));
+    if (fd >= 0)
+      close(fd);
+    return false;
+  }
+  f = fdopen(fd, "w");
   if (!f) {
     vlog.error(_("Failed to open \"%s\": %s"), filepath, strerror(errno));
+    close(fd);
     return false;
   }
 

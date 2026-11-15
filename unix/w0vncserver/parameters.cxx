@@ -47,6 +47,12 @@ core::StringParameter
 core::StringParameter
   interface("interface",
             _("Listen on the specified network address"), "all");
+core::StringParameter
+  hosts("Hosts",
+        _("Which addresses may connect, as a comma-separated list of "
+          "+address[/prefix] (allow) and -address[/prefix] (refuse), "
+          "first match wins"),
+        "+");
 
 core::BoolParameter
   rawKeyboard("RawKeyboard",

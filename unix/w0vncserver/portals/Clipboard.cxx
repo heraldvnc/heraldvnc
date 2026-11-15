@@ -21,6 +21,9 @@
 #endif
 
 #include <assert.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <poll.h>
 #include <sys/stat.h>
 
 #include <gio/gio.h>
@@ -29,6 +32,7 @@
 #include <glib-object.h>
 #include <glib.h>
 
+#include <core/Configuration.h>
 #include <core/LogWriter.h>
 #include <core/i18n.h>
 #include <core/string.h>
@@ -181,7 +185,9 @@ void Clipboard::selectionWrite(PendingData pendingData, const char* data)
 
   if (error) {
     vlog.error(_("Failed to update the clipboard: %s"), error->message);
-    g_variant_unref(response);
+    // There is no response on an error
+    if (response)
+      g_variant_unref(response);
     g_error_free(error);
     selectionWriteDone(serial, false);
     return;
@@ -215,8 +221,25 @@ void Clipboard::selectionWrite(PendingData pendingData, const char* data)
     return;
   }
 
+  // On the main loop, so a reader that is slow (or never reads) mustn't
+  // hold up every connection: a second for all of it, then give up
+  fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
+  int64_t deadline = g_get_monotonic_time() + 1000 * 1000;
   while (remaining > 0) {
     written = write(fd, buf, remaining);
+
+    if ((written < 0) && (errno == EAGAIN || errno == EINTR)) {
+      int64_t left = (deadline - g_get_monotonic_time()) / 1000;
+      struct pollfd p = {fd, POLLOUT, 0};
+      if ((left <= 0) || (poll(&p, 1, (int)left) < 0 && errno != EINTR)) {
+        vlog.error(_("Failed to update the clipboard: %s"),
+                   _("The application took too long to read it"));
+        selectionWriteDone(serial, false);
+        close(fd);
+        return;
+      }
+      continue;
+    }
 
     if (written < 0) {
       vlog.error(_("Failed to update the clipboard: %s"),
@@ -562,6 +585,25 @@ void Clipboard::handleReadDataCallback(GAsyncResult* res)
   }
 
   data = (const char*)g_bytes_get_data(bytes, &dataSize);
+
+  // No more than a viewer would take (MaxCutText), however much the
+  // local application offers
+  core::IntParameter* maxCutText =
+    (core::IntParameter*)core::Configuration::getParam("MaxCutText");
+  size_t limit = maxCutText ? (size_t)(int)*maxCutText : 256 * 1024;
+  if (readBuffer.size() + dataSize > limit) {
+    vlog.error(_("Clipboard too large (more than %d bytes)"), (int)limit);
+    g_bytes_unref(bytes);
+    g_cancellable_cancel(readCancellable);
+    g_object_unref(readStream);
+    g_object_unref(readCancellable);
+    readStream = nullptr;
+    readCancellable = nullptr;
+    readBuffer.clear();
+    delete readContext;
+    readContext = nullptr;
+    return;
+  }
 
   readBuffer.append(data, dataSize);
   g_bytes_unref(bytes);
