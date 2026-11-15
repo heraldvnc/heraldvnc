@@ -410,12 +410,31 @@ bool SSecurityRSAAES::readRandom()
   mpz_t x;
   nettle_mpz_init_set_str_256_u(x, size, buffer);
   delete[] buffer;
-  if (!rsa_decrypt(&serverKey, &randomSize, clientRandom, x) ||
-    randomSize != (size_t)keySize / 8) {
+
+  // Without side channels, and with no answer of its own for a bad
+  // padding, which would let a client test ciphertexts against our key
+  // one connection at a time: carry on with random bytes instead, and the
+  // handshake fails at the hash check like any other mismatch
+  rdr::RandomStream rs;
+  uint8_t fallback[sizeof(clientRandom)];
+  struct rsa_public_key pub;
+  random_func(&rs, randomSize, fallback);
+  rsa_public_key_init(&pub);
+  nettle_mpz_set_str_256_u(pub.n, serverKey.size, serverKeyN);
+  nettle_mpz_set_str_256_u(pub.e, serverKey.size, serverKeyE);
+  if (!rsa_public_key_prepare(&pub)) {
+    rsa_public_key_clear(&pub);
     mpz_clear(x);
-    throw protocol_error(_("Failed to decrypt data"));
+    throw std::runtime_error(_("Invalid RSA key"));
   }
+  int ok = rsa_sec_decrypt(&pub, &serverKey, &rs, random_func, randomSize,
+                           clientRandom, x);
+  rsa_public_key_clear(&pub);
   mpz_clear(x);
+  // ok is 0 or 1: all ones or all zeros, without a branch
+  uint8_t keep = (uint8_t)(0 - (unsigned)ok);
+  for (size_t i = 0; i < randomSize; i++)
+    clientRandom[i] = (clientRandom[i] & keep) | (fallback[i] & ~keep);
   return true;
 }
 
