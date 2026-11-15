@@ -46,6 +46,15 @@ add_executable(smsgreader smsgreader.cxx)
 target_link_libraries(smsgreader PRIVATE rfbserver rfb rdr core GTest::gtest_main)
 gtest_discover_tests(smsgreader)
 
+if(NETTLE_FOUND)
+  add_executable(rsakeyfile rsakeyfile.cxx)
+  target_include_directories(rsakeyfile SYSTEM PRIVATE ${NETTLE_INCLUDE_DIRS})
+  target_link_libraries(rsakeyfile PRIVATE rfbserver rfb rdr core
+                        ${HOGWEED_LIBRARIES} ${NETTLE_LIBRARIES}
+                        GTest::gtest_main)
+  gtest_discover_tests(rsakeyfile)
+endif()
+
 add_executable(gesturehandler gesturehandler.cxx ../../vncviewer/GestureHandler.cxx)
 target_link_libraries(gesturehandler PRIVATE core GTest::gtest_main)
 gtest_discover_tests(gesturehandler)

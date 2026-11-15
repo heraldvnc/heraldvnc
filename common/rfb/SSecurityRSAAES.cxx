@@ -48,6 +48,7 @@
 #include <rdr/RandomStream.h>
 
 #include <rfb/PasswordCheck.h>
+#include <rfb/RSAKeyFile.h>
 #include <rfb/SSecurityRSAAES.h>
 #include <rfb/SConnection.h>
 #include <rfb/Exception.h>
@@ -69,6 +70,8 @@ enum {
 };
 
 const int MinKeyLength = 1024;
+// For the key the server makes itself
+static const unsigned DefaultKeyBits = 3072;
 const int MaxKeyLength = 8192;
 const size_t MaxKeyFileSize = 32 * 1024;
 
@@ -182,12 +185,27 @@ static bool loadPEM(uint8_t* data, size_t size, const char *begin,
   return true;
 }
 
+std::string SSecurityRSAAES::defaultKeyFile;
+
 void SSecurityRSAAES::loadPrivateKey()
 {
-  FILE* file = fopen(keyFile, "rb");
+  // RSAKey, else the server's own key, made the first time it's needed
+  std::string path = (const char*)keyFile;
+  if (path.empty() && !defaultKeyFile.empty()) {
+    path = defaultKeyFile;
+    FILE* existing = fopen(path.c_str(), "rb");
+    if (existing) {
+      fclose(existing);
+    } else if (errno == ENOENT) {
+      vlog.info(_("Making the server's RSA key in \"%s\""), path.c_str());
+      generateRSAKeyFile(path.c_str(), DefaultKeyBits);
+    }
+  }
+
+  FILE* file = fopen(path.c_str(), "rb");
   if (!file)
     throw core::posix_error(
-      core::format(_("Failed to open \"%s\""), (const char*)keyFile),
+      core::format(_("Failed to open \"%s\""), path.c_str()),
       errno);
   fseek(file, 0, SEEK_END);
   size_t size = ftell(file);
@@ -200,8 +218,7 @@ void SSecurityRSAAES::loadPrivateKey()
   if (fread(data.data(), 1, data.size(), file) != size) {
     fclose(file);
     throw core::posix_error(
-      core::format(_("Failed reading from \"%s\""),
-                   (const char*)keyFile),
+      core::format(_("Failed reading from \"%s\""), path.c_str()),
       errno);
   }
   fclose(file);
