@@ -55,6 +55,29 @@ change it. `-register` warns about such a folder straight away, and makes the
 service's settings key readable by administrators only (the service does that
 again each time it starts, as it holds the password).
 
+How people log in (the config tool's Security page): a fresh install offers
+only RSA-AES (`SecurityTypes` `RA2_256,RA2`), which encrypts the session and has
+a key the viewer can check; the server makes that key itself the first time
+it's needed (`Keys\rsa-key.pem` next to the log, for SYSTEM and Administrators
+only in the service), unless `RSAKey` names one. The viewer is asked for a user
+name and password: a Windows account allowed by `PlainUsers` logs in, and its
+name is shown as verified; otherwise the VNC password is accepted and the name
+is shown "(unverified)" (`RA2Login`, `Account,VncPassword` by default;
+`RequireUsername` means accounts only). `PlainUsers` takes accounts and groups
+(`@group`, a name or a SID); by default Administrators and the local group
+"HeraldVNC Users", which `-register` creates. VncAuth and None are off unless an
+administrator turns them on; older viewers without RSA-AES need that.
+
+With Apache Guacamole, guacd can only send a user name and password over
+anonymous TLS: turn on TLSPlain (Windows account) or TLSVnc (VNC password) on
+the Security page, put guacd's address in `Hosts` and `TrustedGateways`, and
+protect the path between guacd and this computer (the same machine, an isolated
+network, or a tunnel), since anonymous TLS doesn't check who is at the other end.
+In the Guacamole connection, a user name of `${GUAC_USERNAME}` and a password of
+`${GUAC_PASSWORD}` pass on the Guacamole user's own login: when Guacamole signs
+users in against the same directory as Windows, HeraldVNC shows each one's
+verified name.
+
 Connections that haven't logged in yet are limited, so idle or slow ones can't
 take every place: at most `MaxUnauthenticated` (16) at once, the one that has
 waited longest dropped to make room; at most `MaxUnauthenticatedPerAddress` (4)
