@@ -312,16 +312,19 @@ bool SMsgReader::readPointerEvent()
 
 bool SMsgReader::readClientCutText()
 {
-  // Draining one that was too large, a piece at a time
+  // Draining one that was too large: all there is so far, a buffer at a
+  // time
   if (cutTextSkip > 0) {
-    if (!is->hasData(1))
-      return false;
-    size_t chunk = is->avail();
-    if (chunk > cutTextSkip)
-      chunk = cutTextSkip;
-    is->skip(chunk);
-    cutTextSkip -= chunk;
-    return cutTextSkip == 0;
+    while (cutTextSkip > 0) {
+      if (!is->hasData(1))
+        return false;
+      size_t chunk = is->avail();
+      if (chunk > cutTextSkip)
+        chunk = cutTextSkip;
+      is->skip(chunk);
+      cutTextSkip -= chunk;
+    }
+    return true;
   }
 
   if (!is->hasData(3 + 4))
