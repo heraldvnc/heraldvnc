@@ -116,10 +116,15 @@ static void MsgBoxOrLog(const char* msg, bool isError=false) {
     if (isError) {
       try {
         vlog.error("%s", msg);
+#ifdef _DEBUG
+        // The stderr logger has shown it already
         return;
+#endif
       } catch (...) {
       }
     }
+    // Release builds log to the file only: whoever ran the command must
+    // see it too
     fprintf(stderr, "%s\n", msg);
   }
 }
