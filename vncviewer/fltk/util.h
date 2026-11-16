@@ -28,6 +28,8 @@
 
 #include <FL/Fl_Menu_.H>
 
+#include "wrap.h"
+
 /* Escapes all @ in text as those have special meaning in labels */
 static inline std::string fltk_escape(const std::string& in)
 {
