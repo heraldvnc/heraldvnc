@@ -28,6 +28,7 @@ namespace rfb {
     public:
       PasswordDialog(const RegKey& rk, bool registryInsecure_);
       bool showDialog(HWND owner=nullptr);
+      void initDialog() override;
       bool onOk() override;
     protected:
       const RegKey& regKey;

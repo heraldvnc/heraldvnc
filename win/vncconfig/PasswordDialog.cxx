@@ -23,6 +23,8 @@
 #include "resource.h"
 #include "PasswordDialog.h"
 
+#include <core/i18n.h>
+
 #include <rfb_win32/MsgBox.h>
 #include <rfb/obfuscate.h>
 
@@ -37,9 +39,23 @@ bool PasswordDialog::showDialog(HWND owner) {
   return Dialog::showDialog(MAKEINTRESOURCE(IDD_AUTH_VNC_PASSWD), owner);
 }
 
+void PasswordDialog::initDialog() {
+  // The VNC password format holds 8 characters: more would be dropped
+  // without a word
+  SendDlgItemMessage(handle, IDC_PASSWORD1, EM_LIMITTEXT, 8, 0);
+  SendDlgItemMessage(handle, IDC_PASSWORD2, EM_LIMITTEXT, 8, 0);
+  setItemToolTip(IDC_PASSWORD1,
+                 _("At most 8 characters: the VNC password format holds no "
+                   "more. Windows account logins don't have this limit."));
+}
+
 bool PasswordDialog::onOk() {
   std::string password1(getItemString(IDC_PASSWORD1));
   std::string password2(getItemString(IDC_PASSWORD2));
+  if (password1.empty()) {
+    MsgBox(nullptr, _("Enter a password."), MB_ICONEXCLAMATION | MB_OK);
+    return false;
+  }
   if (password1 != password2) {
     MsgBox(nullptr, "The supplied passwords do not match",
            MB_ICONEXCLAMATION | MB_OK);
