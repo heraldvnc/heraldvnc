@@ -400,6 +400,7 @@ void VNCServerWin32::queryConnection(rfb::SConnection* conn)
 
   // Control means whatever the security type allows
   fullRights[id] = conn->getAccessRights();
+  connectedAt[id] = time(nullptr);
   // One the local user asked for (or an administrator, D46) goes in, but
   // through the same rules: audited, shown, and held while the
   // notifications are down
@@ -415,6 +416,7 @@ void VNCServerWin32::connectionClosed(rfb::SConnection* conn)
   uint64_t id = conn->getId();
   accessControl.disconnected(id, GetTickCount64());
   fullRights.erase(id);
+  connectedAt.erase(id);
 }
 
 void VNCServerWin32::configError(const std::string& message)
@@ -1246,12 +1248,10 @@ void VNCServerWin32::sendClients(int client)
   }
 
   if (!info.Empty()) {
-    for (info.iBegin(); !info.iEnd(); info.iNext()) {
-      const char* text[2];
-      info.iGetCharInfo(text);
-      entries.push_back({info.iGetConn(), text[0],
-                         (uint8_t)info.iGetStatus()});
-    }
+    for (info.iBegin(); !info.iEnd(); info.iNext())
+      entries.push_back({info.iGetConn(), info.iGetAddress(),
+                         (uint8_t)info.iGetStatus(), info.iGetName(),
+                         info.iGetSince()});
   }
 
   agent::MessageWriter msg(agent::MsgClients);
@@ -1431,7 +1431,20 @@ void VNCServerWin32::getConnInfo(ListConnInfo * listConn)
     else
       status = 2;
 
-    listConn->addInfo(conn->getId(), (*i)->getPeerAddress(), status);
+    std::string name;
+    uint64_t since = 0;
+    if (conn->authenticated()) {
+      // Safe to show, and marked if the security type didn't check it
+      access::Identity who = {access::cleanName(conn->getUserName()), "",
+                              !conn->isUserNameVerified()};
+      name = access::label(who);
+    }
+    auto at = connectedAt.find(conn->getId());
+    if (at != connectedAt.end())
+      since = at->second;
+
+    listConn->addInfo(conn->getId(), (*i)->getPeerAddress(), status,
+                      name.c_str(), since);
   }
 }
 

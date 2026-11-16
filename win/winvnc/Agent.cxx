@@ -215,7 +215,8 @@ void Agent::handle(MessageReader& msg)
       clients.Clear();
       clients.setDisable(!acceptNew);
       for (const ClientEntry& e : entries)
-        clients.addInfo(e.id, e.address.c_str(), e.status);
+        clients.addInfo(e.id, e.address.c_str(), e.status, e.name.c_str(),
+                        e.since);
       return;
     }
 

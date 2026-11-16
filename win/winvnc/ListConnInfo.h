@@ -21,6 +21,7 @@
 #define __RFB_LISTCONNINFO_INCLUDED__
 
 #include <stdint.h>
+#include <time.h>
 
 #include <list>
 #include <string>
@@ -34,6 +35,8 @@ namespace winvnc {
       conn.clear();
       IP_address.clear();
       status.clear();
+      names.clear();
+      sinces.clear();
     }
 
     bool Empty() { return conn.empty();}
@@ -42,6 +45,8 @@ namespace winvnc {
       ci = conn.begin();
       Ii = IP_address.begin();
       si = status.begin();
+      ni = names.begin();
+      ti = sinces.begin();
     }
 
     bool iEnd() { return ci == conn.end();}
@@ -50,31 +55,56 @@ namespace winvnc {
       ci++;
       Ii++;
       si++;
+      ni++;
+      ti++;
     }
 
-    // Conn is the connection's SConnection::getId()
-    void addInfo(uint64_t Conn, const char* IP, int Status) {
+    // Conn is the connection's SConnection::getId(); Name is as shown
+    // (with "(unverified)"), empty if there is none; Since is when it
+    // connected (time(), 0 if not known)
+    void addInfo(uint64_t Conn, const char* IP, int Status,
+                 const char* Name = "", uint64_t Since = 0) {
       conn.push_back(Conn);
       IP_address.push_back(IP);
       status.push_back(Status);
+      names.push_back(Name);
+      sinces.push_back(Since);
     }
 
-    void iGetCharInfo(const char* buf[2]) {
-      buf[0] = Ii->c_str();
+    // The columns of the connections list: name, address, when it
+    // connected, status
+    void iGetCharInfo(const char* buf[4]) {
+      buf[0] = ni->empty() ? "(no name)" : ni->c_str();
+      buf[1] = Ii->c_str();
+      sinceText.clear();
+      if (*ti) {
+        time_t t = (time_t)*ti;
+        struct tm* lt = localtime(&t);
+        char text[16];
+        if (lt && strftime(text, sizeof(text), "%H:%M", lt))
+          sinceText = text;
+      }
+      buf[2] = sinceText.c_str();
       switch (*si) {
       case 0:
-        buf[1] = "Full control";
+        buf[3] = "Full control";
         break;
       case 1:
-        buf[1] = "View only";
+        buf[3] = "View only";
         break;
       case 2:
-        buf[1] = "Stop updating";
+        buf[3] = "Stop updating";
         break;
       default:
-        buf[1] = "Unknown";
+        buf[3] = "Logging in";
       }
     }
+
+    const std::string& iGetAddress() { return *Ii;}
+
+    const std::string& iGetName() { return *ni;}
+
+    uint64_t iGetSince() { return *ti;}
 
     uint64_t iGetConn() { return *ci;}
 
@@ -92,9 +122,9 @@ namespace winvnc {
     }
 
     void iAdd (ListConnInfo* InputList) {
-      const char* buf[2];
-      InputList->iGetCharInfo(buf);
-      addInfo(InputList->iGetConn(), buf[0], InputList->iGetStatus());
+      addInfo(InputList->iGetConn(), InputList->iGetAddress().c_str(),
+              InputList->iGetStatus(), InputList->iGetName().c_str(),
+              InputList->iGetSince());
     }
 
     void setDisable(bool disable) {disableClients = disable;}
@@ -111,9 +141,14 @@ namespace winvnc {
     std::list<uint64_t> conn;
     std::list<std::string> IP_address;
     std::list<int> status;
+    std::list<std::string> names;
+    std::list<uint64_t> sinces;
     std::list<uint64_t>::iterator ci;
     std::list<std::string>::iterator Ii;
     std::list<int>::iterator si;
+    std::list<std::string>::iterator ni;
+    std::list<uint64_t>::iterator ti;
+    std::string sinceText;
     bool disableClients;
   };
 };

@@ -188,23 +188,23 @@ END
 IDD_CONTROL_PANEL DIALOG DISCARDABLE  0, 0, 267, 238
 STYLE DS_MODALFRAME | DS_SETFOREGROUND | DS_CENTER | DS_CONTEXTHELP | 
     WS_VISIBLE | WS_CAPTION | WS_SYSMENU
-CAPTION "Control panel"
+CAPTION "Connections"
 FONT 8, "MS Sans Serif"
 BEGIN
     CONTROL         "List1",IDC_LIST_CONNECTIONS,"SysListView32",LVS_REPORT | 
                     LVS_SHOWSELALWAYS | LVS_ALIGNLEFT | LVS_NOSORTHEADER | 
                     WS_BORDER | WS_TABSTOP,7,25,253,76
-    LTEXT           "Authorized clients list",IDC_STATIC_KLIENTS_LIST,87,7,
-                    74,11,SS_CENTERIMAGE
-    GROUPBOX        "Control of selected clients",
+    LTEXT           "Connected users",IDC_STATIC_KLIENTS_LIST,7,7,
+                    253,11,SS_CENTERIMAGE
+    GROUPBOX        "Selected users",
                     IDC_STATIC_SELECTED_KLIENTS,7,108,124,103
     PUSHBUTTON      "View-only",IDC_VIEW_ONLY,13,121,111,14
-    PUSHBUTTON      "Full control ",IDC_FULL_CONTROL,13,145,112,14
+    PUSHBUTTON      "Full control",IDC_FULL_CONTROL,13,145,112,14
     PUSHBUTTON      "Stop updating",IDC_STOP_UPDATE,13,167,111,14
-    PUSHBUTTON      "Kill clients",IDC_KILL_SEL_CLIENT,13,190,111,14
-    PUSHBUTTON      "Properties",IDC_PROPERTIES,144,121,111,14
+    PUSHBUTTON      "Disconnect",IDC_KILL_SEL_CLIENT,13,190,111,14
+    PUSHBUTTON      "Options...",IDC_PROPERTIES,144,121,111,14
     PUSHBUTTON      "Add new client",IDC_ADD_CLIENT,144,145,111,14
-    PUSHBUTTON      "Kill all clients",IDC_KILL_ALL,144,167,111,14
+    PUSHBUTTON      "Disconnect all",IDC_KILL_ALL,144,167,111,14
     CONTROL         "Disable new clients",IDC_DISABLE_CLIENTS,"Button",
                     BS_AUTOCHECKBOX | WS_TABSTOP,144,191,111,13
     PUSHBUTTON      "Close",IDCANCEL,144,217,111,14

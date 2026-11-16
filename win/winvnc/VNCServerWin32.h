@@ -19,6 +19,8 @@
 #ifndef __VNCSERVER_WIN32_H__
 #define __VNCSERVER_WIN32_H__
 
+#include <time.h>
+
 #include <condition_variable>
 #include <map>
 #include <mutex>
@@ -247,6 +249,8 @@ namespace winvnc {
     // What each connection's security type allows, for when it gets
     // control (view-only takes some of it away)
     std::map<uint64_t, rfb::AccessRights> fullRights;
+    // When each connection got past its login, for the connections list
+    std::map<uint64_t, time_t> connectedAt;
     std::vector<access::Prompt> prompts;
     // The prompt in this process: without the service on the user's
     // desktop, with it on the lock and logon screens

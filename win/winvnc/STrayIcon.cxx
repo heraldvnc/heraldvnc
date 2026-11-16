@@ -127,7 +127,8 @@ public:
         bool allowClose = !thread.server.closeDisabled() && userKnown;
 
         switch (lParam) {
-        case WM_LBUTTONDBLCLK:
+        // One click opens the connections list
+        case WM_LBUTTONUP:
           SendMessage(getHandle(), WM_COMMAND, ID_CONTR0L_PANEL, 0);
           break;
         case WM_RBUTTONUP:
@@ -189,7 +190,11 @@ public:
     case WM_COMMAND:
       switch (LOWORD(wParam)) {
       case ID_CONTR0L_PANEL:
-        CPanel->showDialog();
+        // Already open: bring it forward
+        if (CPanel->GetHandle() && IsWindow(CPanel->GetHandle()))
+          SetForegroundWindow(CPanel->GetHandle());
+        else
+          CPanel->showDialog();
         break;
       case ID_DISABLE_NEW_CLIENTS:
         {

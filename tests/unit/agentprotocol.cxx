@@ -159,8 +159,9 @@ TEST(AgentProtocol, stringTooLong)
 TEST(AgentProtocol, clients)
 {
   std::vector<ClientEntry> in = {
-    {1, "192.0.2.1::5000", ClientFullControl},
-    {0xffffffffffULL, "198.51.100.7::6000", ClientViewOnly},
+    {1, "192.0.2.1::5000", ClientFullControl, "vnctest", 1794800000},
+    {0xffffffffffULL, "198.51.100.7::6000", ClientViewOnly,
+     "IT Helpdesk (unverified)", 0},
   };
   MessageWriter w(MsgClients);
   writeClients(w, true, in, true);
@@ -178,6 +179,9 @@ TEST(AgentProtocol, clients)
   EXPECT_EQ(out[1].id, 0xffffffffffULL);
   EXPECT_EQ(out[1].address, "198.51.100.7::6000");
   EXPECT_EQ(out[1].status, ClientViewOnly);
+  EXPECT_EQ(out[0].name, "vnctest");
+  EXPECT_EQ(out[0].since, 1794800000u);
+  EXPECT_EQ(out[1].name, "IT Helpdesk (unverified)");
 }
 
 TEST(AgentProtocol, clientsRejected)
