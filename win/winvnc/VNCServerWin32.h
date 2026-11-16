@@ -99,6 +99,7 @@ namespace winvnc {
     bool isService() const override { return false; }
     bool optionsDisabled() const override;
     bool closeDisabled() const override;
+    bool addClientShown() const override;
     bool followInputDesktop() const override { return true; }
     bool indicatorDisabled() const override;
     agent::AccessState accessState() const override;
@@ -218,7 +219,7 @@ namespace winvnc {
     core::MethodTimer<VNCServerWin32> agentTimer;
     rfb::win32::LaunchProcess agentProcess;
     // The tray's tools, started as the user
-    rfb::win32::LaunchProcess settingsTool, stopTool;
+    rfb::win32::LaunchProcess settingsTool;
     uint64_t agentLaunchedAt;
     HANDLE watchedAgent;
     uint64_t agentHeardAt;

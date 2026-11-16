@@ -29,6 +29,7 @@ namespace winvnc {
     ControlPanel(HWND hSTIcon) : Dialog(GetModuleHandle(nullptr)), ListViewControl(){
       m_hSTIcon = hSTIcon;
       stop_updating = false;
+      newDisabled = false;
     };
     virtual bool showDialog();
     void initDialog() override;
@@ -45,6 +46,9 @@ namespace winvnc {
     ListConnInfo ListConn;
     ListConnInfo ListSelConn;
     bool stop_updating;
+    // Refusing new connections, as the server last said (the tray's
+    // Control Session Access menu changes it)
+    bool newDisabled;
   };
 };
 

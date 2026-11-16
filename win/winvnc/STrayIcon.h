@@ -47,6 +47,7 @@ namespace winvnc {
 
     static core::BoolParameter disableOptions;
     static core::BoolParameter disableClose;
+    static core::BoolParameter showAddClient;
 
     friend class STrayIcon;
   protected:

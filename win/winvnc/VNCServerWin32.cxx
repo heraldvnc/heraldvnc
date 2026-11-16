@@ -160,7 +160,6 @@ VNCServerWin32::VNCServerWin32()
     agentProcess("heraldvnc-server.exe", "-noconsole -agent Log=*:file:30"),
     settingsTool("heraldvnc-config.exe",
                  isServiceProcess() ? "-noconsole -service" : "-noconsole -user"),
-    stopTool("heraldvnc-server.exe", "-noconsole -stop"),
     agentLaunchedAt(0), watchedAgent(nullptr), agentHeardAt(0),
     agentFailures(0), indicatorDownReported(false),
     sessionsTimer(this, &VNCServerWin32::checkSessions),
@@ -376,6 +375,10 @@ bool VNCServerWin32::optionsDisabled() const {
 
 bool VNCServerWin32::closeDisabled() const {
   return STrayIconThread::disableClose;
+}
+
+bool VNCServerWin32::addClientShown() const {
+  return STrayIconThread::showAddClient;
 }
 
 bool VNCServerWin32::indicatorDisabled() const {
@@ -684,7 +687,8 @@ void VNCServerWin32::reverseConnect(const std::string& host)
 
 void VNCServerWin32::launchTool(Tool tool)
 {
-  LaunchProcess& proc = tool == Tool::Settings ? settingsTool : stopTool;
+  LaunchProcess& proc = settingsTool;
+  (void)tool;  // the settings tool is the only one
   HANDLE token = INVALID_HANDLE_VALUE;
   DWORD session;
 
@@ -1114,6 +1118,8 @@ void VNCServerWin32::sendHello(int client)
     policy |= agent::PolicyIndicatorOff;
   if (!showTrayIcon)
     policy |= agent::PolicyNoTrayIcon;
+  if (STrayIconThread::showAddClient)
+    policy |= agent::PolicyShowAddClient;
 
   agent::MessageWriter hello(agent::MsgHello);
   hello.u16(agent::ProtocolVersion);
@@ -1360,7 +1366,7 @@ void VNCServerWin32::agentMessage(int client, const Sender& from,
   case agent::MsgLaunch:
     {
       uint8_t tool = msg.u8();
-      if (!msg.complete() || (tool > (uint8_t)Tool::StopService))
+      if (!msg.complete() || (tool > (uint8_t)Tool::Settings))
         break;
       launchTool((Tool)tool);
       return;

@@ -82,7 +82,9 @@ namespace winvnc {
       PolicyIndicatorOff = 8,
       // No tray icon (ShowTrayIcon off); the toast, banner and prompts
       // stay
-      PolicyNoTrayIcon = 16
+      PolicyNoTrayIcon = 16,
+      // "Add new client" in the tray menu (ShowAddNewClient)
+      PolicyShowAddClient = 32
     };
 
     enum PromptFlags : uint8_t {

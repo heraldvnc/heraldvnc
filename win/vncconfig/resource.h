@@ -101,6 +101,7 @@
 #define IDC_USE_X509                    1105
 #define IDC_LEGACY_VNCAUTH              1106
 #define IDC_LEGACY_NONE                 1107
+#define IDC_SHOW_ADD_CLIENT             1108
 
 // Next default values for new objects
 // 

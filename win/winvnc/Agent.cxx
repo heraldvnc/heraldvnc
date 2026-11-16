@@ -374,3 +374,9 @@ bool Agent::closeDisabled() const
   const std::lock_guard<std::mutex> a(lock);
   return policy & PolicyDisableClose;
 }
+
+bool Agent::addClientShown() const
+{
+  const std::lock_guard<std::mutex> a(lock);
+  return policy & PolicyShowAddClient;
+}

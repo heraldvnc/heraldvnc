@@ -120,12 +120,10 @@ IDR_TRAY MENU DISCARDABLE
 BEGIN
     POPUP "Tray Menu"
     BEGIN
-        MENUITEM "Control &panel",              ID_CONTR0L_PANEL
-        MENUITEM SEPARATOR
+        MENUITEM "&Connections...",             ID_CONTR0L_PANEL
         MENUITEM "&Options...",                 ID_OPTIONS
         MENUITEM "Add &new client...",          ID_CONNECT
-        MENUITEM "&Disconnect clients",         ID_DISCONNECT
-        MENUITEM "D&isable new clients",        ID_DISABLE_NEW_CLIENTS
+        MENUITEM "Disconnect &All Clients",     ID_DISCONNECT
         MENUITEM SEPARATOR
         MENUITEM "&Close VNC server",           ID_CLOSE
         MENUITEM "&About...",                   ID_ABOUT
@@ -203,10 +201,7 @@ BEGIN
     PUSHBUTTON      "Stop updating",IDC_STOP_UPDATE,13,167,111,14
     PUSHBUTTON      "Disconnect",IDC_KILL_SEL_CLIENT,13,190,111,14
     PUSHBUTTON      "Options...",IDC_PROPERTIES,144,121,111,14
-    PUSHBUTTON      "Add new client",IDC_ADD_CLIENT,144,145,111,14
-    PUSHBUTTON      "Disconnect all",IDC_KILL_ALL,144,167,111,14
-    CONTROL         "Disable new clients",IDC_DISABLE_CLIENTS,"Button",
-                    BS_AUTOCHECKBOX | WS_TABSTOP,144,191,111,13
+    PUSHBUTTON      "Disconnect all",IDC_KILL_ALL,144,145,111,14
     PUSHBUTTON      "Close",IDCANCEL,144,217,111,14
 END
 

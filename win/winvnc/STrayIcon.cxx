@@ -57,6 +57,10 @@ BoolParameter STrayIconThread::disableOptions(
 BoolParameter STrayIconThread::disableClose(
   "DisableClose",
   _("Disable the Close entry in the VNC server tray menu"), false);
+BoolParameter STrayIconThread::showAddClient(
+  "ShowAddNewClient",
+  _("Show \"Add new client\" in the tray menu, which connects out to a "
+    "listening viewer"), false);
 
 //
 // -=- AboutDialog global values
@@ -136,16 +140,19 @@ public:
           HMENU trayMenu = GetSubMenu(menu, 0);
 
 
-          // Default item is Options, if available, or About if not
-          SetMenuDefaultItem(trayMenu, ID_CONTR0L_PANEL, FALSE);
-          
+          // Connecting out only when the administrator wants it there;
+          // the service is stopped by an administrator, not from here
+          if (!thread.server.addClientShown())
+            DeleteMenu(trayMenu, ID_CONNECT, MF_BYCOMMAND);
+          if (thread.server.isService())
+            DeleteMenu(trayMenu, ID_CLOSE, MF_BYCOMMAND);
+
           // Enable/disable options as required
           EnableMenuItem(trayMenu, ID_OPTIONS, (!allowOptions ? MF_GRAYED : MF_ENABLED) | MF_BYCOMMAND);
           EnableMenuItem(trayMenu, ID_CONNECT, (!userKnown ? MF_GRAYED : MF_ENABLED) | MF_BYCOMMAND);
           EnableMenuItem(trayMenu, ID_CLOSE, (!allowClose ? MF_GRAYED : MF_ENABLED) | MF_BYCOMMAND);
 
           thread.server.getClientsInfo(&LCInfo);
-          CheckMenuItem(trayMenu, ID_DISABLE_NEW_CLIENTS, (LCInfo.getDisable() ? MF_CHECKED : MF_UNCHECKED) | MF_BYCOMMAND);
 
           // At the top: who may get control, and who waits for it
           access = thread.server.accessState();
@@ -167,8 +174,14 @@ public:
               flags |= MF_GRAYED;
             AppendMenu(modes, flags, ID_MODE_FIRST + m, modeLabel((access::Mode)m));
           }
-          InsertMenu(trayMenu, item++, MF_BYPOSITION | MF_POPUP, (UINT_PTR)modes,
-                     _("Remote access for this session"));
+          // Nobody new at all, whatever the mode
+          AppendMenu(modes, MF_SEPARATOR, 0, nullptr);
+          AppendMenu(modes, MF_STRING | (LCInfo.getDisable() ? MF_CHECKED : 0),
+                     ID_DISABLE_NEW_CLIENTS, _("Refuse new connections"));
+          InsertMenu(trayMenu, item, MF_BYPOSITION | MF_POPUP, (UINT_PTR)modes,
+                     _("Control Session Access"));
+          // The main entry, in bold
+          SetMenuDefaultItem(trayMenu, item++, TRUE);
           InsertMenu(trayMenu, item++, MF_BYPOSITION | MF_SEPARATOR, 0, nullptr);
 
           // SetForegroundWindow is required, otherwise Windows ignores the
@@ -208,6 +221,8 @@ public:
         thread.server.launchTool(TrayServer::Tool::Settings);
         break;
       case ID_CONNECT:
+        if (!thread.server.addClientShown())
+          break;
         {
           // Asked here and sent by us, not by a separate -connect
           // process: the command pipe doesn't take connections from
@@ -224,16 +239,13 @@ public:
         thread.server.disconnectClients("tray menu disconnect");
         break;
       case ID_CLOSE:
+        // Only a server the user started themselves; an administrator
+        // stops the service
+        if (thread.server.isService())
+          break;
         if (MsgBox(nullptr, _("Are you sure you want to close the server?"),
-                   MB_ICONQUESTION | MB_YESNO | MB_DEFBUTTON2) == IDYES) {
-          if (thread.server.isService()) {
-            // Stopping the service needs administrator rights, which
-            // the stop process asks for through UAC
-            thread.server.launchTool(TrayServer::Tool::StopService);
-          } else {
-            thread.server.stop();
-          }
-        }
+                   MB_ICONQUESTION | MB_YESNO | MB_DEFBUTTON2) == IDYES)
+          thread.server.stop();
         break;
       case ID_ABOUT:
         AboutDialog::instance.showDialog();

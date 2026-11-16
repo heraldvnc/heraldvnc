@@ -49,9 +49,6 @@ bool ControlPanel::onCommand(int item, int /*cmd*/)
   case IDC_PROPERTIES:
     SendMessage(m_hSTIcon, WM_COMMAND, ID_OPTIONS, 0);
     return false;
-  case IDC_ADD_CLIENT:
-    SendMessage(m_hSTIcon, WM_COMMAND, ID_CONNECT, 0);
-    return false;
   case IDC_KILL_ALL:
     {
       SendCommand(DisconnectAll, -1);
@@ -78,12 +75,6 @@ bool ControlPanel::onCommand(int item, int /*cmd*/)
       EndDialog(handle, 0);
       return false;
     }
-  case IDC_DISABLE_CLIENTS:
-    {   
-      ListConnStatus.setDisable(isItemChecked(IDC_DISABLE_CLIENTS));
-      SendCommand(SetStatus, -1);
-      return false;
-    }
   }
   return false;
   
@@ -93,7 +84,7 @@ void ControlPanel::UpdateListView(ListConnInfo* LCInfo)
 {
   getSelConnInfo();
   DeleteAllLVItem(IDC_LIST_CONNECTIONS, handle);
-  setItemChecked(IDC_DISABLE_CLIENTS, LCInfo->getDisable());
+  newDisabled = LCInfo->getDisable();
 
   if(LCInfo->Empty()) 
     return;
@@ -158,7 +149,7 @@ void ControlPanel::SendCommand(DWORD command, int data)
   if (data != -1) {
     ListConnStatus.Copy(&ListSelConn);
     ListConnStatus.setAllStatus(data);
-    ListConnStatus.setDisable(isItemChecked(IDC_DISABLE_CLIENTS));
+    ListConnStatus.setDisable(newDisabled);
   } else {
     ListConnStatus.Clear();
   }

@@ -50,6 +50,8 @@ namespace winvnc {
     virtual bool isService() const = 0;
     virtual bool optionsDisabled() const = 0;
     virtual bool closeDisabled() const = 0;
+    // "Add new client" (connecting out) is in the menu
+    virtual bool addClientShown() const = 0;
     // A SYSTEM tray follows the input desktop (Winlogon, UAC); the
     // agent's stays on the user's desktop
     virtual bool followInputDesktop() const = 0;
@@ -67,7 +69,7 @@ namespace winvnc {
 
     // Start one of the user's tools, as the user (never as the agent or
     // SYSTEM: anything needing more asks through UAC)
-    enum class Tool { Settings, StopService };
+    enum class Tool { Settings };
     virtual void launchTool(Tool tool) = 0;
   };
 
