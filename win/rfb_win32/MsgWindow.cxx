@@ -57,8 +57,9 @@ LRESULT CALLBACK MsgWindowProc(HWND wnd, UINT msg, WPARAM wParam, LPARAM lParam)
   else if (msg == WM_DESTROY)
     SetWindowLongPtr(wnd, GWLP_USERDATA, 0);
   MsgWindow* _this = (MsgWindow*) GetWindowLongPtr(wnd, GWLP_USERDATA);
+  // Normal before WM_CREATE and from WM_DESTROY on
   if (!_this) {
-    vlog.info("Null _this in %p, message %x", wnd, msg);
+    vlog.debug("Null _this in %p, message %x", wnd, msg);
     return SafeDefWindowProc(wnd, msg, wParam, lParam);
   }
 
