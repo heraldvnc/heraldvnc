@@ -255,7 +255,8 @@ bool Controller::promptVisible() const
 {
   // The lock and logon screens show the server's own prompt; a UAC
   // prompt covers everything; without the indicator there is no prompt
-  return (local != Local::SecureDesktop) && indicator;
+  return (local != Local::SecureDesktop) && indicator &&
+         !((local == Local::Locked) && !config.promptOnLockScreen);
 }
 
 uint64_t Controller::newPrompt(uint64_t conn, const Identity& who,
@@ -695,15 +696,16 @@ std::vector<Action> Controller::setLocal(Local newLocal, uint64_t now)
 {
   std::vector<Action> actions;
   Local old = local;
+  bool wasVisible = promptVisible();
   local = newLocal;
 
   if (newLocal == old)
     return actions;
 
   // A countdown nobody can see doesn't count (R4)
-  if (newLocal == Local::SecureDesktop)
+  if (wasVisible && !promptVisible())
     pausePrompts(now);
-  else if (old == Local::SecureDesktop)
+  else if (!wasVisible && promptVisible())
     resumePrompts(now);
 
   bool nobodyNow = (newLocal == Local::Locked) ||

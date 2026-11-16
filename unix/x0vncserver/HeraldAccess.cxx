@@ -90,7 +90,7 @@ static const size_t MaxQueued = 256 * 1024;
 HeraldAccess::HeraldAccess(rfb::VNCServer* server_)
   : server(server_), localState(access::Local::Active), child(-1),
     channel(-1), launchedAt(0), heardAt(0), failures(0),
-    indicatorDownReported(false), helloSent(false)
+    indicatorDownReported(false), helloSent(false), lockReported(false)
 {
   accessCfg = config();
   controller.setConfig(accessCfg);
@@ -137,6 +137,9 @@ access::Config HeraldAccess::config()
   c.approvalMinutes = approvalMinutesParam;
   c.cooldownSeconds = cooldownSecondsParam;
   c.requireUserName = requireUserNameParam;
+  // The lock screen can't show our prompt (there is no server-side asking
+  // there as on Windows), so a prompt waits for the unlock
+  c.promptOnLockScreen = false;
   return c;
 }
 
@@ -252,6 +255,7 @@ void HeraldAccess::launchAgent()
     return;
   launchedAt = t;
   heardAt = 0;
+  lockReported = false;
 
   std::string path = agentPath();
   int sv[2];
@@ -265,6 +269,13 @@ void HeraldAccess::launchAgent()
   char arg[32];
   snprintf(arg, sizeof(arg), "%d", sv[1]);
 
+  // Every descriptor but the channel is closed in the child: the X
+  // connection, the listeners and the clients' sockets stay ours
+  long maxFd = sysconf(_SC_OPEN_MAX);
+  if (maxFd < 0 || maxFd > 65536)
+    maxFd = 65536;
+  pid_t parent = getpid();
+
   pid_t pid = fork();
   if (pid < 0) {
     vlog.error(_("Unable to start the agent: %s"), strerror(errno));
@@ -275,12 +286,17 @@ void HeraldAccess::launchAgent()
   if (pid == 0) {
     // The agent is not ours to outlive us
     prctl(PR_SET_PDEATHSIG, SIGTERM);
-    if (getppid() == 1)
+    // Gone already? (not getppid() == 1: a subreaper may adopt us)
+    if (getppid() != parent)
       _exit(1);
     // Its end loses the close-on-exec flag; nothing else crosses
     int fl = fcntl(sv[1], F_GETFD);
     if (fl >= 0)
       fcntl(sv[1], F_SETFD, fl & ~FD_CLOEXEC);
+    for (int fd = 3; fd < maxFd; fd++) {
+      if (fd != sv[1])
+        close(fd);
+    }
     signal(SIGINT, SIG_DFL);
     signal(SIGTERM, SIG_DFL);
     signal(SIGHUP, SIG_DFL);
@@ -331,6 +347,7 @@ void HeraldAccess::agentGone(const char* why, bool reaped)
     child = -1;
   }
   heardAt = 0;
+  lockReported = false;
   // Its prompts go with it. The last lock state stays: the screen may
   // well still be locked, and the new agent says so when it starts
   prompts.clear();
@@ -342,10 +359,12 @@ void HeraldAccess::updateIndicator()
   uint64_t t = now();
   bool alive = child > 0 && channel >= 0;
   bool heard = heardAt && (t - heardAt < AgentSilenceLimit);
-  bool up = alive && heard;
+  // Up once it has also said whether the screen is locked: before that a
+  // prompt could be started for a screen nobody can see
+  bool up = alive && heard && lockReported;
   // A new agent gets a moment to say hello before its absence counts as
   // a fault; remote users wait either way
-  bool starting = !up && alive && !heardAt && launchedAt &&
+  bool starting = !up && alive && !(heardAt && lockReported) && launchedAt &&
                   (t - launchedAt < AgentSilenceLimit);
   bool changed = up != controller.indicatorUp();
 
@@ -491,6 +510,9 @@ void HeraldAccess::handle(agent::MessageReader& msg)
         localState = local;
         applyAccess(controller.setLocal(local, now()));
       }
+      // The lock state is known: the notifications can count as up
+      lockReported = true;
+      updateIndicator();
       return;
     }
 

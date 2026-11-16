@@ -640,3 +640,67 @@ TEST(AccessController, connectedOutWaitsForTheNotifications)
   EXPECT_TRUE(c.connectedOut(1, {"", "192.0.2.5::5500", false}, 0).empty());
   EXPECT_TRUE(has(c.setIndicator(true, 1 * S), Action::Accept, 1));
 }
+
+// Linux: nothing asks on the lock screen, so a question nobody can see
+// must not let anyone in (a locked screen pauses the prompt)
+static Controller makeNoLockPrompts(Mode mode)
+{
+  Controller c;
+  Config cfg;
+  cfg.mode = mode;
+  cfg.promptOnLockScreen = false;
+  c.setConfig(cfg);
+  return c;
+}
+
+TEST(AccessController, lockedScreenPausesTheAllowTimer)
+{
+  Controller c = makeNoLockPrompts(Mode::AllowUnlessRefused);
+  c.setLocal(Local::Locked, 0);
+
+  // Connected while locked: view-only, and the timer doesn't run
+  EXPECT_TRUE(has(c.connected(1, alice, 1 * S), Action::AcceptViewOnly, 1));
+  ASSERT_EQ(c.prompts(1 * S).size(), 1u);
+  EXPECT_TRUE(c.prompts(1 * S)[0].paused);
+  EXPECT_TRUE(c.tick(600 * S).empty());
+  EXPECT_FALSE(c.hasControl(1));
+
+  // Unlocked: the full time to answer starts then
+  EXPECT_TRUE(c.setLocal(Local::Active, 700 * S).empty());
+  EXPECT_FALSE(c.prompts(700 * S)[0].paused);
+  EXPECT_TRUE(c.tick(709 * S).empty());
+  EXPECT_TRUE(has(c.tick(710 * S), Action::GrantControl, 1));
+}
+
+TEST(AccessController, lockingStopsARunningAllowTimer)
+{
+  Controller c = makeNoLockPrompts(Mode::AllowUnlessRefused);
+  c.connected(1, alice, 0);
+  EXPECT_TRUE(c.tick(4 * S).empty());
+
+  // 6 s were left when the screen locked, and they stand still
+  c.setLocal(Local::Locked, 4 * S);
+  EXPECT_TRUE(c.prompts(100 * S)[0].paused);
+  EXPECT_TRUE(c.tick(100 * S).empty());
+  c.setLocal(Local::Active, 100 * S);
+  EXPECT_TRUE(c.tick(105 * S).empty());
+  EXPECT_TRUE(has(c.tick(106 * S), Action::GrantControl, 1));
+
+  // Refusing still works from the keyboard once it's back
+  Controller d = makeNoLockPrompts(Mode::AllowUnlessRefused);
+  d.setLocal(Local::Locked, 0);
+  d.connected(1, alice, 0);
+  d.setLocal(Local::Active, 5 * S);
+  uint64_t prompt = d.prompts(5 * S)[0].id;
+  EXPECT_TRUE(has(d.answer(prompt, false, 0, 6 * S), Action::Disconnect, 1));
+}
+
+TEST(AccessController, windowsLockScreenStillLetsTheTimerRun)
+{
+  // The default (Windows): the server asks on the lock screen itself
+  Controller c = make(Mode::AllowUnlessRefused);
+  c.setLocal(Local::Locked, 0);
+  c.connected(1, alice, 0);
+  EXPECT_FALSE(c.prompts(0)[0].paused);
+  EXPECT_TRUE(has(c.tick(10 * S), Action::GrantControl, 1));
+}

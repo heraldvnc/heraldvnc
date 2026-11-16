@@ -103,6 +103,8 @@ private:
   std::vector<herald::access::Prompt> prompts;
   herald::agent::AccessState accessShown;
   bool helloSent;
+  // The agent has said whether the screen is locked
+  bool lockReported;
 };
 
 #endif

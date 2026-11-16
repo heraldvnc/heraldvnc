@@ -28,6 +28,7 @@
 #include <unistd.h>
 
 #include <QApplication>
+#include <QTextCodec>
 
 #include "Agent.h"
 
@@ -52,6 +53,11 @@ int main(int argc, char** argv)
   }
 
   QApplication app(argc, argv);
+#if QT_VERSION < 0x050000
+  // Qt 4 reads the strings in the source as Latin-1 unless told
+  QTextCodec::setCodecForTr(QTextCodec::codecForName("UTF-8"));
+  QTextCodec::setCodecForCStrings(QTextCodec::codecForName("UTF-8"));
+#endif
   QApplication::setApplicationName("HeraldVNC");
   QApplication::setQuitOnLastWindowClosed(false);
 
