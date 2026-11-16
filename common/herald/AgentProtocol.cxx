@@ -331,3 +331,17 @@ bool herald::agent::readAccess(MessageReader& r, AccessState* state)
   }
   return r.complete();
 }
+
+void herald::agent::writeLocal(MessageWriter& w, access::Local local)
+{
+  w.u8((uint8_t)local);
+}
+
+bool herald::agent::readLocal(MessageReader& r, access::Local* local)
+{
+  uint8_t v = r.u8();
+  if (!r.complete() || v > (uint8_t)access::Local::SecureDesktop)
+    return false;
+  *local = (access::Local)v;
+  return true;
+}

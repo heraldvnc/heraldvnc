@@ -306,3 +306,31 @@ TEST(AgentProtocol, access)
   ASSERT_TRUE(b2.next(&r));
   EXPECT_FALSE(readAccess(r, &out));
 }
+
+TEST(AgentProtocol, local)
+{
+  for (int v = 0; v <= (int)herald::access::Local::SecureDesktop; v++) {
+    MessageWriter w(MsgLocal);
+    writeLocal(w, (herald::access::Local)v);
+    MessageBuffer b;
+    MessageReader r;
+    b.feed(w.data().data(), w.data().size());
+    ASSERT_TRUE(b.next(&r));
+    EXPECT_EQ(r.type(), MsgLocal);
+    herald::access::Local out = herald::access::Local::Active;
+    ASSERT_TRUE(readLocal(r, &out));
+    EXPECT_EQ((int)out, v);
+  }
+
+  // A state that doesn't exist, an empty message and a long one
+  std::vector<std::vector<uint8_t>> bad = {{9}, {}, {0, 0}};
+  for (const std::vector<uint8_t>& payload : bad) {
+    std::vector<uint8_t> f = frame(2 + payload.size(), MsgLocal, payload);
+    MessageBuffer b;
+    MessageReader r;
+    b.feed(f.data(), f.size());
+    ASSERT_TRUE(b.next(&r));
+    herald::access::Local out = herald::access::Local::Active;
+    EXPECT_FALSE(readLocal(r, &out));
+  }
+}

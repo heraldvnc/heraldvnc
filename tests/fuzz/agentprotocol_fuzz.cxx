@@ -54,12 +54,13 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 
       // Everything either side might do with it
       MessageReader r = msg;
-      switch (msg.type() % 7) {
+      switch (msg.type() % 8) {
       case 0: readClients(r, &acceptNew, &clients, true); break;
       case 1: readClients(r, &acceptNew, &clients, false); break;
       case 2: readSessions(r, &sessions); break;
       case 3: readPrompts(r, &minutes, &prompts); break;
       case 4: readAccess(r, &access); break;
+      case 7: { herald::access::Local l; readLocal(r, &l); break; }
       case 5: r.u64(); r.u8(); r.u16(); r.complete(); break;
       default: r.str(); r.str(); r.complete(); break;
       }
