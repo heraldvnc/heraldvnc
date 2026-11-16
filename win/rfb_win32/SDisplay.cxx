@@ -109,7 +109,8 @@ static int fastestRefreshRate()
 
 SDisplay::SDisplay()
   : server(nullptr), pb(nullptr), device(nullptr),
-    core(nullptr), ptr(nullptr), kbd(nullptr), clipboard(nullptr),
+    core(nullptr), coreMethod(0), retryCore(false),
+    ptr(nullptr), kbd(nullptr), clipboard(nullptr),
     inputs(nullptr), monitor(nullptr), pixelBufferFailed(false),
     cleanDesktop(nullptr), cursor(nullptr),
     statusLocation(nullptr), queryConnectionHandler(nullptr), ledState(0),
@@ -255,6 +256,7 @@ void SDisplay::startCore() {
 
   // Create the SDisplayCore
   updateMethod_ = updateMethod;
+  retryCore = false;
   int tryMethod = updateMethod_;
   while (!core) {
     try {
@@ -273,6 +275,7 @@ void SDisplay::startCore() {
       vlog.error("%s", e.what());
     }
   }
+  coreMethod = tryMethod;
   vlog.info("Capturing with %s", core->methodName());
 
   // Don't grab with GDI over what the core provides
@@ -331,6 +334,13 @@ bool SDisplay::isRestartRequired() {
 
   // - Check that the last display change was handled
   if (pixelBufferFailed)
+    return true;
+
+  // - Check that the core can go on, and whether a display change may
+  //   let the selected method work again
+  if (core && core->failed())
+    return true;
+  if (retryCore)
     return true;
 
   // - Check that we are in the input desktop
@@ -458,6 +468,12 @@ SDisplay::notifyDisplayEvent(WMMonitor::Notifier::DisplayEventType evt) {
       break;
     default:
       vlog.error(_("Unknown display event received"));
+    }
+    // A simpler method stood in for the selected one (DXGI on a rotated
+    // display): try the selected one again
+    if (core && (coreMethod != updateMethod_) && !retryCore) {
+      retryCore = true;
+      SetEvent(updateEvent);
     }
   } catch (std::exception& e) {
     vlog.error("%s", e.what());

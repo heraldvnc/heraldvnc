@@ -60,6 +60,9 @@ namespace rfb {
       virtual bool providesCursor() const { return false; }
       // Passes the cursor's changes since the last call to the server
       virtual void flushCursor(VNCServer* /*server*/) {}
+      // True once the core can't go on (e.g. a display was rotated), so
+      // that SDisplay starts a simpler one
+      virtual bool failed() const { return false; }
       virtual const char* methodName() const = 0;
     };
 
@@ -174,6 +177,10 @@ namespace rfb {
       // -=- Internal SDisplay implementation
       SDisplayCore* core;
       int updateMethod_;
+      // The method the core actually uses, and whether a display change
+      // should try the selected one again
+      int coreMethod;
+      bool retryCore;
 
       // Inputs
       SPointer* ptr;

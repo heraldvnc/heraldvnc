@@ -58,7 +58,7 @@ SDisplayCoreDXGI::SDisplayCoreDXGI(SDisplay* d, UpdateTracker* ut)
     pointerReported(false), pointerVisible(false), pointerTime(0),
     pointerOwner(0),
     pointerMoved(false), pointerShapeChanged(false), signalled(false),
-    sentVisible(false), thread(nullptr)
+    sentVisible(false), rotated(false), thread(nullptr)
 {
   DeviceFrameBuffer* pb;
 
@@ -71,6 +71,9 @@ SDisplayCoreDXGI::SDisplayCoreDXGI(SDisplay* d, UpdateTracker* ut)
   // back to another method
   if (!openOutputs()) {
     closeOutputs();
+    if (rotated)
+      throw std::runtime_error("DXGI: a display is rotated, which "
+                               "this core doesn't handle");
     throw std::runtime_error("DXGI Desktop Duplication is not available");
   }
 
@@ -217,8 +220,8 @@ bool SDisplayCoreDXGI::openOutputs()
       o.dup->GetDesc(&dd);
       if ((dd.Rotation != DXGI_MODE_ROTATION_IDENTITY) &&
           (dd.Rotation != DXGI_MODE_ROTATION_UNSPECIFIED)) {
-        vlog.error("DXGI: %ls is rotated, which isn't supported",
-                   desc.DeviceName);
+        vlog.info("DXGI: %ls is rotated", desc.DeviceName);
+        rotated = true;
         goto fail;
       }
 
@@ -505,6 +508,13 @@ void SDisplayCoreDXGI::threadMain()
       changeDesktop();
       if (!openOutputs()) {
         closeOutputs();
+        // Retrying won't help until the display changes again; SDisplay
+        // starts another core meanwhile
+        if (rotated) {
+          SetEvent(display->getUpdateEvent());
+          WaitForSingleObject(stopEvent, INFINITE);
+          break;
+        }
         WaitForSingleObject(stopEvent, 100);
         continue;
       }

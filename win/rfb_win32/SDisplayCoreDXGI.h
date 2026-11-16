@@ -61,6 +61,7 @@ namespace rfb {
       bool providesCursor() const override { return pointerReported; }
       void flushCursor(VNCServer* server) override;
       const char* methodName() const override { return "DXGI"; }
+      bool failed() const override { return rotated; }
 
     private:
       struct Output {
@@ -114,6 +115,10 @@ namespace rfb {
 
       // SDisplay's thread only: whether the server shows a cursor
       bool sentVisible;
+
+      // A display is rotated, which this core doesn't turn upright: SDisplay
+      // then captures another way until the next display change
+      std::atomic<bool> rotated;
 
       Handle stopEvent;
       std::thread* thread;
