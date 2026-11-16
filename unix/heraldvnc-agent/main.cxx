@@ -28,7 +28,9 @@
 #include <unistd.h>
 
 #include <QApplication>
+#if QT_VERSION < 0x050000
 #include <QTextCodec>
+#endif
 
 #include "Agent.h"
 
