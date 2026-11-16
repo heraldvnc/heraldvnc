@@ -41,7 +41,7 @@
 namespace herald {
   namespace agent {
 
-    const uint16_t ProtocolVersion = 2;
+    const uint16_t ProtocolVersion = 3;
 
     // Longest message, and longest string, either side accepts
     const uint32_t MaxMessage = 64 * 1024;
@@ -71,7 +71,8 @@ namespace herald {
       MsgRaiseMode = 105,     // u8 mode: stricter than the admin's, for this session
       MsgGiveControl = 106,   // u64 id of a user waiting for control
       MsgLaunch = 107,        // u8 TrayServer::Tool, started as the user
-      MsgBannerCovered = 108  // u8 covered, str program covering it
+      MsgBannerCovered = 108, // u8 covered, str program covering it
+      MsgLocal = 109          // u8 access::Local: the agent says whether the screen is locked
     };
 
     enum PolicyFlags : uint32_t {
@@ -205,6 +206,11 @@ namespace herald {
     };
     void writeAccess(MessageWriter& w, const AccessState& state);
     bool readAccess(MessageReader& r, AccessState* state);
+
+    // The local desktop's state as the agent sees it (Linux: the screen
+    // saver's lock). False on a value outside access::Local.
+    void writeLocal(MessageWriter& w, access::Local local);
+    bool readLocal(MessageReader& r, access::Local* local);
 
     // The connected remote users, for the notifications
     void writeSessions(MessageWriter& w, const std::vector<Session>& sessions);

@@ -65,6 +65,11 @@ namespace herald {
       int approvalMinutes = 60;   // the drop-down's default, up to 24 h
       int cooldownSeconds = 10;   // after a refusal, 3 s - 10 min
       bool requireUserName = false;
+      // Whether somebody can answer on the lock screen (Windows: the
+      // server asks there itself). If not, a prompt waits for the screen
+      // to be unlocked and its timer stands still, so nobody is let in
+      // by a question nobody saw (Linux).
+      bool promptOnLockScreen = true;
     };
 
     // The local session

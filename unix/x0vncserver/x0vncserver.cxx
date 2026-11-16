@@ -33,6 +33,7 @@
 #include <pwd.h>
 
 #include <map>
+#include <memory>
 #include <vector>
 
 #include <core/Configuration.h>
@@ -62,6 +63,7 @@
 #include <X11/Xutil.h>
 
 #include "XDesktop.h"
+#include "HeraldAccess.h"
 #include "Geometry.h"
 #include "Image.h"
 #include "PollingScheduler.h"
@@ -390,7 +392,8 @@ int main(int argc, char** argv)
   std::list<network::SocketListener*> listeners;
 
   try {
-    TXWindow::init(dpy,"x0vncserver");
+    // Only the old connection dialog needs a font
+    TXWindow::init(dpy, "x0vncserver", !HeraldAccess::enabled());
     Geometry geo(DisplayWidth(dpy, DefaultScreen(dpy)),
                  DisplayHeight(dpy, DefaultScreen(dpy)));
     if (geo.getRect().is_empty()) {
@@ -400,6 +403,18 @@ int main(int argc, char** argv)
     XDesktop desktop(dpy, &geo);
 
     rfb::VNCServerST server(desktopName, &desktop);
+    // The access modes, and the agent that asks the local user
+    std::unique_ptr<HeraldAccess> access;
+    if (HeraldAccess::enabled()) {
+      access.reset(new HeraldAccess(&server));
+      desktop.setAccess(access.get());
+    }
+    // The desktop outlives it: the server may still report connections
+    // closing while it goes
+    struct Detach {
+      XDesktop& d;
+      ~Detach() { d.setAccess(nullptr); }
+    } detach{desktop};
 
     FileTcpFilter fileTcpFilter(hostsFile);
 
@@ -486,6 +501,10 @@ int main(int argc, char** argv)
         want(listener->getFd(), POLLIN);
       }
 
+      if (access && access->fd() >= 0)
+        want(access->fd(), access->wantsWrite() ? (POLLIN | POLLOUT)
+                                                 : POLLIN);
+
       server.getSockets(&sockets);
       int clients_connected = 0;
       for (i = sockets.begin(); i != sockets.end(); i++) {
@@ -512,6 +531,13 @@ int main(int argc, char** argv)
         if (wait_ms > 500) {
           wait_ms = 500;
         }
+      }
+
+      // The agent, the prompts' countdowns and the access timers
+      if (access) {
+        int ms = access->service();
+        if (wait_ms == -1 || ms < wait_ms)
+          wait_ms = ms;
       }
 
       // Trigger timers and check when the next will expire
@@ -550,6 +576,14 @@ int main(int argc, char** argv)
             vlog.info(_("Client connection rejected"));
           }
         }
+      }
+
+      if (access && access->fd() >= 0) {
+        int afd = access->fd();
+        if (writable(afd))
+          access->handleWrite();
+        if (access->fd() == afd && readable(afd))
+          access->handleRead();
       }
 
       core::Timer::checkTimeouts();
