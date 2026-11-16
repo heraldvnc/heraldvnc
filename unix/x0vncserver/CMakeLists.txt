@@ -13,13 +13,14 @@ add_executable(x0vncserver
   x0vncserver.cxx
   XPixelBuffer.cxx
   XDesktop.cxx
+  HeraldAccess.cxx
   RandrGlue.c
   XSelection.cxx
   ../vncconfig/QueryConnectDialog.cxx
 )
 
 target_include_directories(x0vncserver SYSTEM PUBLIC ${X11_INCLUDE_DIR})
-target_link_libraries(x0vncserver PRIVATE tx rfbserver rfb network rdr unixcommon core)
+target_link_libraries(x0vncserver PRIVATE tx rfbserver rfb network rdr unixcommon core herald)
 
 # systemd support (socket activation)
 if (SYSTEMD_FOUND)

@@ -53,7 +53,8 @@ char* TXWindow::defaultWindowClass;
 
 TXGlobalEventHandler* TXWindow::globalEventHandler = nullptr;
 
-void TXWindow::init(Display* dpy, const char* defaultWindowClass_)
+void TXWindow::init(Display* dpy, const char* defaultWindowClass_,
+                    bool needFont)
 {
   cmap = DefaultColormap(dpy,DefaultScreen(dpy));
   wmProtocols = XInternAtom(dpy, "WM_PROTOCOLS", False);
@@ -86,7 +87,7 @@ void TXWindow::init(Display* dpy, const char* defaultWindowClass_)
   defaultFS = XCreateFontSet(
     dpy, "-*-helvetica-medium-r-*-*-12-*-*-*-*-*-*-*,fixed",
     &missing_charset_list, &missing_charset_count, nullptr);
-  if (!defaultFS) {
+  if (!defaultFS && needFont) {
     fprintf(stderr,"Failed to load any font\n");
     exit(1);
   }

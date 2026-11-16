@@ -31,6 +31,7 @@
 #endif
 
 #include "../vncconfig/QueryConnectDialog.h"
+#include "HeraldAccess.h"
 
 #include "XSelection.h"
 
@@ -62,6 +63,10 @@ public:
   void terminate() override;
   bool isRunning();
   void queryConnection(rfb::SConnection* conn) override;
+  bool decidesAccess() const override { return herald != nullptr; }
+  void connectionClosed(rfb::SConnection* conn) override;
+  // The access modes and the agent that asks; none uses the old dialog
+  void setAccess(HeraldAccess* a) { herald = a; }
   void pointerEvent(const core::Point& pos,
                     uint16_t buttonMask) override;
   void keyEvent(uint32_t keysym, uint32_t xtcode, bool down) override;
@@ -89,6 +94,7 @@ protected:
   rfb::VNCServer* server;
   QueryConnectDialog* queryConnectDialog;
   rfb::SConnection* pendingQuery;
+  HeraldAccess* herald;
   XSelection selection;
   uint16_t oldButtonMask;
   bool haveXtest;

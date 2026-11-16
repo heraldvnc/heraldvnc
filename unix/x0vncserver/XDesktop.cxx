@@ -89,7 +89,7 @@ static const char * ledNames[XDESKTOP_N_LEDS] = {
 
 XDesktop::XDesktop(Display* dpy_, Geometry *geometry_)
   : dpy(dpy_), geometry(geometry_), pb(nullptr), server(nullptr),
-    queryConnectDialog(nullptr), pendingQuery(nullptr), selection(dpy_, this),
+    queryConnectDialog(nullptr), pendingQuery(nullptr), herald(nullptr), selection(dpy_, this),
     oldButtonMask(0), haveXtest(false), haveDamage(false),
     maxButtons(0), running(false), ledMasks(), ledState(0),
     codeMap(nullptr), codeMapLen(0)
@@ -321,9 +321,21 @@ bool XDesktop::isRunning() {
   return running;
 }
 
+void XDesktop::connectionClosed(rfb::SConnection* conn)
+{
+  if (herald)
+    herald->connectionClosed(conn);
+}
+
 void XDesktop::queryConnection(rfb::SConnection* conn)
 {
   const char* userName;
+
+  // The access modes decide, and the agent asks
+  if (herald) {
+    herald->queryConnection(conn);
+    return;
+  }
 
   assert(isRunning());
 

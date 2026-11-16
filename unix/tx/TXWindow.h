@@ -163,7 +163,10 @@ public:
   // Static methods
 
   // init() must be called before any other tx methods.
-  static void init(Display* dpy, const char* defaultWindowClass);
+  // Without a font, that is fatal unless needFont is false; then no TX
+  // window may be created (x0vncserver, which asks through the agent).
+  static void init(Display* dpy, const char* defaultWindowClass,
+                   bool needFont = true);
 
   // getColours() sets the pixel values in the cols array to the best available
   // for the given rgb values, even in the case of a full colormap.
