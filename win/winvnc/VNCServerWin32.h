@@ -42,7 +42,7 @@
 
 #include "AgentPipe.h"
 #include "Notifier.h"
-#include "AccessController.h"
+#include <winvnc/Shared.h>
 #include "PromptWindow.h"
 #include "ManagedListener.h"
 #include "TrayServer.h"

@@ -91,17 +91,17 @@ const UINT ID_MODE_FIRST = 41000;
 const UINT ID_GIVE_FIRST = 41100;
 const size_t MaxGiveItems = 20;
 
-static const char* modeLabel(winvnc::access::Mode mode) {
+static const char* modeLabel(herald::access::Mode mode) {
   switch (mode) {
-  case winvnc::access::Mode::Unattended:
+  case herald::access::Mode::Unattended:
     return _("Unattended (no questions)");
-  case winvnc::access::Mode::NotifyOnly:
+  case herald::access::Mode::NotifyOnly:
     return _("Notify only");
-  case winvnc::access::Mode::AllowUnlessRefused:
+  case herald::access::Mode::AllowUnlessRefused:
     return _("Allow unless I refuse");
-  case winvnc::access::Mode::RequireViewOnly:
+  case herald::access::Mode::RequireViewOnly:
     return _("Ask me first (view-only until then)");
-  case winvnc::access::Mode::RequireReject:
+  case herald::access::Mode::RequireReject:
     return _("Ask me first (no access until then)");
   }
   return "";

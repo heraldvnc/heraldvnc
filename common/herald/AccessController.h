@@ -33,8 +33,8 @@
 // Times are milliseconds from any steady clock that keeps running while
 // the computer sleeps.
 
-#ifndef __WINVNC_ACCESS_CONTROLLER_H__
-#define __WINVNC_ACCESS_CONTROLLER_H__
+#ifndef __HERALD_ACCESS_CONTROLLER_H__
+#define __HERALD_ACCESS_CONTROLLER_H__
 
 #include <stdint.h>
 
@@ -42,7 +42,7 @@
 #include <string>
 #include <vector>
 
-namespace winvnc {
+namespace herald {
   namespace access {
 
     // In order of strictness

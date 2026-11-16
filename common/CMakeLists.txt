@@ -6,6 +6,7 @@ add_subdirectory(core)
 add_subdirectory(rdr)
 add_subdirectory(network)
 add_subdirectory(rfb)
+add_subdirectory(herald)
 
 # For any convenience libraries that are linked into libvnc.so, we need to
 # explicitly build their corresponding sources using PIC.  WIN32 is excluded

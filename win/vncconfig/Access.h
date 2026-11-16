@@ -34,7 +34,7 @@
 #include <rfb_win32/Dialog.h>
 #include <rfb_win32/Registry.h>
 
-#include <winvnc/AccessController.h>
+#include <winvnc/Shared.h>
 #include <winvnc/Notifier.h>
 #include <winvnc/Policy.h>
 
@@ -123,14 +123,14 @@ namespace rfb {
 
         HWND combo = GetDlgItem(handle, IDC_ACCESS_MODE);
         SendMessage(combo, CB_RESETCONTENT, 0, 0);
-        for (int m = 0; m <= (int)winvnc::access::Mode::RequireReject; m++)
+        for (int m = 0; m <= (int)herald::access::Mode::RequireReject; m++)
           SendMessageA(combo, CB_ADDSTRING, 0, (LPARAM)modeLabel(m));
 
         std::string mode = regKey.getString("AccessMode", "AllowUnlessRefused");
         bool modePolicy = winvnc::policyString("AccessMode", &mode);
-        winvnc::access::Mode m;
-        if (!winvnc::access::parseMode(mode, &m))
-          m = winvnc::access::Mode::AllowUnlessRefused;
+        herald::access::Mode m;
+        if (!herald::access::parseMode(mode, &m))
+          m = herald::access::Mode::AllowUnlessRefused;
         SendMessage(combo, CB_SETCURSEL, (int)m, 0);
         lock(IDC_ACCESS_MODE, modePolicy);
 
@@ -149,10 +149,10 @@ namespace rfb {
       bool onOk() override {
         HWND combo = GetDlgItem(handle, IDC_ACCESS_MODE);
         int m = SendMessage(combo, CB_GETCURSEL, 0, 0);
-        if ((m >= 0) && (m <= (int)winvnc::access::Mode::RequireReject) &&
+        if ((m >= 0) && (m <= (int)herald::access::Mode::RequireReject) &&
             !policySet("AccessMode"))
           regKey.setString("AccessMode",
-                           winvnc::access::modeName((winvnc::access::Mode)m));
+                           herald::access::modeName((herald::access::Mode)m));
 
         saveNumber(IDC_ALLOW_SECONDS, "AllowSeconds", 3, 60);
         saveNumber(IDC_PROMPT_SECONDS, "PromptSeconds", 10, 120);

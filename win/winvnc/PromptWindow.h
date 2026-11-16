@@ -37,7 +37,7 @@
 #include <thread>
 #include <vector>
 
-#include <winvnc/AccessController.h>
+#include <winvnc/Shared.h>
 
 namespace winvnc {
 

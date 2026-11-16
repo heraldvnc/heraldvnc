@@ -43,7 +43,7 @@
 using namespace core;
 using namespace rfb::win32;
 using namespace winvnc;
-using namespace winvnc::agent;
+using namespace herald::agent;
 
 static LogWriter vlog("AgentPipe");
 

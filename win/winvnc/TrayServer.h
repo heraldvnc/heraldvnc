@@ -27,7 +27,7 @@
 
 #include <string>
 
-#include <winvnc/AgentProtocol.h>
+#include <winvnc/Shared.h>
 
 namespace winvnc {
 

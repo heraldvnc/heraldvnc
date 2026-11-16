@@ -24,9 +24,9 @@
 
 #include <string.h>
 
-#include <winvnc/AgentProtocol.h>
+#include <herald/AgentProtocol.h>
 
-using namespace winvnc::agent;
+using namespace herald::agent;
 
 // Length (4) + type (2)
 static const size_t HeaderSize = 6;
@@ -159,7 +159,7 @@ bool MessageBuffer::next(MessageReader* reader)
   return true;
 }
 
-void winvnc::agent::writeClients(MessageWriter& w, bool acceptNew,
+void herald::agent::writeClients(MessageWriter& w, bool acceptNew,
                                  const std::vector<ClientEntry>& clients,
                                  bool withAddresses)
 {
@@ -178,7 +178,7 @@ void winvnc::agent::writeClients(MessageWriter& w, bool acceptNew,
   }
 }
 
-bool winvnc::agent::readClients(MessageReader& r, bool* acceptNew,
+bool herald::agent::readClients(MessageReader& r, bool* acceptNew,
                                 std::vector<ClientEntry>* clients,
                                 bool withAddresses)
 {
@@ -208,7 +208,7 @@ bool winvnc::agent::readClients(MessageReader& r, bool* acceptNew,
   return r.complete();
 }
 
-void winvnc::agent::writeSessions(MessageWriter& w,
+void herald::agent::writeSessions(MessageWriter& w,
                                   const std::vector<Session>& sessions)
 {
   size_t n = sessions.size() < MaxClients ? sessions.size() : MaxClients;
@@ -222,7 +222,7 @@ void winvnc::agent::writeSessions(MessageWriter& w,
   }
 }
 
-bool winvnc::agent::readSessions(MessageReader& r,
+bool herald::agent::readSessions(MessageReader& r,
                                  std::vector<Session>* sessions)
 {
   uint16_t n = r.u16();
@@ -244,7 +244,7 @@ bool winvnc::agent::readSessions(MessageReader& r,
   return r.complete();
 }
 
-void winvnc::agent::writePrompts(MessageWriter& w, int defaultMinutes,
+void herald::agent::writePrompts(MessageWriter& w, int defaultMinutes,
                                  const std::vector<access::Prompt>& prompts)
 {
   size_t n = prompts.size() < MaxClients ? prompts.size() : MaxClients;
@@ -264,7 +264,7 @@ void winvnc::agent::writePrompts(MessageWriter& w, int defaultMinutes,
   }
 }
 
-bool winvnc::agent::readPrompts(MessageReader& r, int* defaultMinutes,
+bool herald::agent::readPrompts(MessageReader& r, int* defaultMinutes,
                                 std::vector<access::Prompt>* prompts)
 {
   *defaultMinutes = r.u16();
@@ -292,7 +292,7 @@ bool winvnc::agent::readPrompts(MessageReader& r, int* defaultMinutes,
   return r.complete();
 }
 
-void winvnc::agent::writeAccess(MessageWriter& w, const AccessState& state)
+void herald::agent::writeAccess(MessageWriter& w, const AccessState& state)
 {
   size_t n = state.waiting.size() < MaxClients ? state.waiting.size() :
              MaxClients;
@@ -308,7 +308,7 @@ void winvnc::agent::writeAccess(MessageWriter& w, const AccessState& state)
   }
 }
 
-bool winvnc::agent::readAccess(MessageReader& r, AccessState* state)
+bool herald::agent::readAccess(MessageReader& r, AccessState* state)
 {
   uint8_t admin = r.u8(), session = r.u8();
   state->allowRaise = r.u8() != 0;

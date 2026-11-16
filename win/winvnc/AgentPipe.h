@@ -52,7 +52,7 @@
 #include <rfb_win32/EventManager.h>
 #include <rfb_win32/Handle.h>
 
-#include <winvnc/AgentProtocol.h>
+#include <winvnc/Shared.h>
 
 namespace winvnc {
 

@@ -116,8 +116,8 @@ jobs:
         run: |
           clang++ -g -O1 -fsanitize=fuzzer,address,undefined \
             -fno-sanitize-recover=undefined \
-            -I../../win -I../../common \
-            agentprotocol_fuzz.cxx ../../win/winvnc/AgentProtocol.cxx \
+            -I../../common \
+            agentprotocol_fuzz.cxx ../../common/herald/AgentProtocol.cxx \
             -o agentprotocol_fuzz
       - name: Run for 2 minutes
         working-directory: tests/fuzz

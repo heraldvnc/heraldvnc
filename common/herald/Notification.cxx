@@ -22,11 +22,11 @@
 #include <config.h>
 #endif
 
-#include <winvnc/Notification.h>
+#include <herald/Notification.h>
 
-using namespace winvnc;
+using namespace herald;
 
-std::string winvnc::displayName(const Session& s)
+std::string herald::displayName(const Session& s)
 {
   if (s.name.empty())
     return "Unknown Remote User";
@@ -44,7 +44,7 @@ static void addList(std::vector<TextRun>& runs,
   }
 }
 
-std::vector<TextRun> winvnc::notificationText(
+std::vector<TextRun> herald::notificationText(
   const std::vector<Session>& sessions)
 {
   std::vector<const Session*> controlled, viewed;
@@ -69,7 +69,7 @@ std::vector<TextRun> winvnc::notificationText(
   return runs;
 }
 
-std::string winvnc::plainText(const std::vector<TextRun>& runs)
+std::string herald::plainText(const std::vector<TextRun>& runs)
 {
   std::string s;
   for (const TextRun& r : runs)
@@ -77,7 +77,7 @@ std::string winvnc::plainText(const std::vector<TextRun>& runs)
   return s;
 }
 
-bool winvnc::hasNewSession(const std::vector<Session>& before,
+bool herald::hasNewSession(const std::vector<Session>& before,
                            const std::vector<Session>& after)
 {
   for (const Session& a : after) {
