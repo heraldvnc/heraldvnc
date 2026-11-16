@@ -33,7 +33,7 @@
 
 using namespace core;
 using namespace winvnc;
-using namespace winvnc::access;
+using namespace herald::access;
 using namespace winvnc::ui;
 
 static LogWriter vlog("PromptWindow");

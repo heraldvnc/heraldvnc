@@ -31,7 +31,7 @@
 #include <string>
 #include <vector>
 
-#include <winvnc/Notification.h>
+#include <winvnc/Shared.h>
 
 namespace winvnc {
   namespace ui {

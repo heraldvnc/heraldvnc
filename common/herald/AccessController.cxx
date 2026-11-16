@@ -27,16 +27,16 @@
 
 #include <algorithm>
 
-#include <winvnc/AccessController.h>
+#include <herald/AccessController.h>
 
-using namespace winvnc::access;
+using namespace herald::access;
 
 static const char* modeNames[] = {
   "Unattended", "NotifyOnly", "AllowUnlessRefused", "RequireViewOnly",
   "RequireReject"
 };
 
-const char* winvnc::access::modeName(Mode mode)
+const char* herald::access::modeName(Mode mode)
 {
   return modeNames[(int)mode];
 }
@@ -52,7 +52,7 @@ static bool hiddenCodePoint(uint32_t c)
          ((c >= 0x2060) && (c <= 0x206f)) || (c == 0xfeff);
 }
 
-std::string winvnc::access::cleanName(const std::string& name)
+std::string herald::access::cleanName(const std::string& name)
 {
   static const size_t MaxChars = 64;
   std::string out;
@@ -120,14 +120,14 @@ std::string winvnc::access::cleanName(const std::string& name)
   return out;
 }
 
-std::string winvnc::access::label(const Identity& who)
+std::string herald::access::label(const Identity& who)
 {
   if (who.user.empty() || !who.unverified)
     return who.user;
   return who.user + " (unverified)";
 }
 
-bool winvnc::access::parseMode(const std::string& name, Mode* mode)
+bool herald::access::parseMode(const std::string& name, Mode* mode)
 {
   std::string s(name);
 

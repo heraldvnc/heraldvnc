@@ -22,9 +22,9 @@
 
 #include <gtest/gtest.h>
 
-#include <winvnc/Notification.h>
+#include <herald/Notification.h>
 
-using namespace winvnc;
+using namespace herald;
 
 TEST(Notification, nobody)
 {

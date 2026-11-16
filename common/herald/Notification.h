@@ -24,15 +24,15 @@
 // connections. Kept apart from the windows that show it, so it can be
 // tested.
 
-#ifndef __WINVNC_NOTIFICATION_H__
-#define __WINVNC_NOTIFICATION_H__
+#ifndef __HERALD_NOTIFICATION_H__
+#define __HERALD_NOTIFICATION_H__
 
 #include <stdint.h>
 
 #include <string>
 #include <vector>
 
-namespace winvnc {
+namespace herald {
 
   // One remote user who is connected (authenticated)
   struct Session {

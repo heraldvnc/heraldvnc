@@ -22,9 +22,9 @@
 
 #include <gtest/gtest.h>
 
-#include <winvnc/AgentProtocol.h>
+#include <herald/AgentProtocol.h>
 
-using namespace winvnc::agent;
+using namespace herald::agent;
 
 static std::vector<uint8_t> frame(uint32_t len, uint16_t type,
                                   std::vector<uint8_t> payload = {})
@@ -223,7 +223,7 @@ TEST(AgentProtocol, clientsRejected)
 
 TEST(AgentProtocol, sessions)
 {
-  std::vector<winvnc::Session> in = {
+  std::vector<herald::Session> in = {
     {7, "alice", "192.0.2.1", true},
     {8, "", "198.51.100.7", false},
   };
@@ -235,7 +235,7 @@ TEST(AgentProtocol, sessions)
   b.feed(w.data().data(), w.data().size());
   ASSERT_TRUE(b.next(&r));
 
-  std::vector<winvnc::Session> out;
+  std::vector<herald::Session> out;
   ASSERT_TRUE(readSessions(r, &out));
   EXPECT_EQ(out, in);
 
@@ -250,7 +250,7 @@ TEST(AgentProtocol, sessions)
 
 TEST(AgentProtocol, prompts)
 {
-  std::vector<winvnc::access::Prompt> in = {
+  std::vector<herald::access::Prompt> in = {
     {3, {"alice", "192.0.2.1", false}, 2, true, false, 25, false},
     {4, {"", "198.51.100.7", false}, 1, false, false, 7, true},
   };
@@ -263,7 +263,7 @@ TEST(AgentProtocol, prompts)
   ASSERT_TRUE(b.next(&r));
 
   int minutes;
-  std::vector<winvnc::access::Prompt> out;
+  std::vector<herald::access::Prompt> out;
   ASSERT_TRUE(readPrompts(r, &minutes, &out));
   EXPECT_EQ(minutes, 60);
   ASSERT_EQ(out.size(), 2u);
@@ -279,8 +279,8 @@ TEST(AgentProtocol, prompts)
 TEST(AgentProtocol, access)
 {
   AccessState in;
-  in.admin = winvnc::access::Mode::AllowUnlessRefused;
-  in.session = winvnc::access::Mode::RequireReject;
+  in.admin = herald::access::Mode::AllowUnlessRefused;
+  in.session = herald::access::Mode::RequireReject;
   in.allowRaise = true;
   in.waiting.push_back({9, {"alice", "192.0.2.1", false}});
   MessageWriter w(MsgAccess);

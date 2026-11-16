@@ -22,9 +22,9 @@
 
 #include <gtest/gtest.h>
 
-#include <winvnc/AccessController.h>
+#include <herald/AccessController.h>
 
-using namespace winvnc::access;
+using namespace herald::access;
 
 static const Identity alice = {"alice", "192.0.2.1", false};
 static const Identity bob = {"bob", "192.0.2.2", false};

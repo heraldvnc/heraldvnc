@@ -27,18 +27,18 @@
 // simple: fixed fields, bounded lengths, nothing that points elsewhere.
 // Anything malformed ends the connection.
 
-#ifndef __WINVNC_AGENT_PROTOCOL_H__
-#define __WINVNC_AGENT_PROTOCOL_H__
+#ifndef __HERALD_AGENT_PROTOCOL_H__
+#define __HERALD_AGENT_PROTOCOL_H__
 
 #include <stdint.h>
 
 #include <string>
 #include <vector>
 
-#include <winvnc/AccessController.h>
-#include <winvnc/Notification.h>
+#include <herald/AccessController.h>
+#include <herald/Notification.h>
 
-namespace winvnc {
+namespace herald {
   namespace agent {
 
     const uint16_t ProtocolVersion = 2;

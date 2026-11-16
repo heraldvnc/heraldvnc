@@ -23,9 +23,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include <winvnc/AgentProtocol.h>
+#include <herald/AgentProtocol.h>
 
-using namespace winvnc::agent;
+using namespace herald::agent;
 
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 {
@@ -48,8 +48,8 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
       bool acceptNew;
       int minutes;
       std::vector<ClientEntry> clients;
-      std::vector<winvnc::Session> sessions;
-      std::vector<winvnc::access::Prompt> prompts;
+      std::vector<herald::Session> sessions;
+      std::vector<herald::access::Prompt> prompts;
       AccessState access;
 
       // Everything either side might do with it

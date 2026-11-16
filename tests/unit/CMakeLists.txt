@@ -55,6 +55,19 @@ if(NETTLE_FOUND)
   gtest_discover_tests(rsakeyfile)
 endif()
 
+# HeraldVNC's shared pieces, on every platform
+add_executable(agentprotocol agentprotocol.cxx)
+target_link_libraries(agentprotocol PRIVATE herald GTest::gtest_main)
+gtest_discover_tests(agentprotocol)
+
+add_executable(accesscontroller accesscontroller.cxx)
+target_link_libraries(accesscontroller PRIVATE herald GTest::gtest_main)
+gtest_discover_tests(accesscontroller)
+
+add_executable(notification notification.cxx)
+target_link_libraries(notification PRIVATE herald GTest::gtest_main)
+gtest_discover_tests(notification)
+
 add_executable(fltkwrap fltkwrap.cxx)
 target_link_libraries(fltkwrap PRIVATE GTest::gtest_main)
 gtest_discover_tests(fltkwrap)
@@ -110,27 +123,10 @@ if(ENABLE_H264)
 endif()
 
 if(WIN32 AND BUILD_WINVNC)
-  add_executable(agentprotocol agentprotocol.cxx ../../win/winvnc/AgentProtocol.cxx
-                 ../../win/winvnc/Notification.cxx
-                 ../../win/winvnc/AccessController.cxx)
-  target_include_directories(agentprotocol PRIVATE ${CMAKE_SOURCE_DIR}/win)
-  target_link_libraries(agentprotocol PRIVATE GTest::gtest_main)
-  gtest_discover_tests(agentprotocol)
-
-  add_executable(accesscontroller accesscontroller.cxx ../../win/winvnc/AccessController.cxx)
-  target_include_directories(accesscontroller PRIVATE ${CMAKE_SOURCE_DIR}/win)
-  target_link_libraries(accesscontroller PRIVATE GTest::gtest_main)
-  gtest_discover_tests(accesscontroller)
-
   add_executable(installcheck installcheck.cxx ../../win/winvnc/InstallCheck.cxx)
   target_include_directories(installcheck PRIVATE ${CMAKE_SOURCE_DIR}/win)
   target_link_libraries(installcheck PRIVATE GTest::gtest_main)
   gtest_discover_tests(installcheck)
-
-  add_executable(notification notification.cxx ../../win/winvnc/Notification.cxx)
-  target_include_directories(notification PRIVATE ${CMAKE_SOURCE_DIR}/win)
-  target_link_libraries(notification PRIVATE GTest::gtest_main)
-  gtest_discover_tests(notification)
 
   add_executable(cursorshape cursorshape.cxx)
   target_link_libraries(cursorshape PRIVATE rfb_win32 core GTest::gtest_main)
