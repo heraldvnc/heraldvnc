@@ -88,6 +88,10 @@ namespace rfb {
       // re-enable it.
       void enableItem(int id, bool state);
 
+      // A tooltip for an item, shown while the mouse rests on it, wrapped
+      // over several lines; setting it again replaces the text
+      void setItemToolTip(int id, const char* text);
+
     protected:
       static INT_PTR CALLBACK staticDialogProc(HWND hwnd, UINT msg,
 			      WPARAM wParam, LPARAM lParam);
@@ -95,6 +99,7 @@ namespace rfb {
       HINSTANCE inst;
       HWND handle;
       bool alreadyShowing;
+      HWND toolTip;
     };
 
     // PropertySheetPage 

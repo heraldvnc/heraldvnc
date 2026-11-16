@@ -40,7 +40,10 @@ server, and the shared cross-platform code all live here together.
 On Windows the server is `heraldvnc-server.exe` (service name `HeraldVNC`) and the
 settings tool is `heraldvnc-config.exe`. Settings live under
 `HKLM\SOFTWARE\HeraldVNC\Server` (service mode) or
-`HKCU\Software\HeraldVNC\Server` (user mode). HeraldVNC starts with its own
+`HKCU\Software\HeraldVNC\Server` (user mode). `heraldvnc-config` edits the
+service's settings when the service is installed (asking for administrator
+rights), and the user's own otherwise; `-service` or `-user` picks one.
+HeraldVNC starts with its own
 defaults: it doesn't read or change TigerVNC's settings, and it can be installed
 next to TigerVNC (only one can listen on a given port).
 
@@ -90,7 +93,7 @@ they skip the per-address limit and the blacklist of failed logins, so one
 user's wrong passwords don't lock out everyone behind the gateway; a failed
 login through one is answered after two seconds instead.
 
-With the service, the tray icon and the Control Panel run in a separate process
+With the service, the tray icon and the connections list run in a separate process
 as the signed-in user (`heraldvnc-server.exe -agent`, started by the server and
 logging to `%LOCALAPPDATA%\HeraldVNC\HeraldVNC-agent.log`). It talks to the
 server over the pipe `\\.\pipe\HeraldVNC\control\<session>`, which only that
@@ -135,9 +138,14 @@ guacd's address). The same user's connections share one answer, and one who
 reconnects within a minute keeps control. `RequireNamedUsers` refuses logins
 without a user name; `RemoteSecureDesktop` (on) lets remote users use UAC
 prompts and the lock screen. The local user can make remote access stricter for their
-own session from the tray menu ("Remote access for this session", until they
-sign out; `AllowRaiseMode`, on), and give control to a remote user who wasn't
-approved in time. The settings are on the Access page of `heraldvnc-config`;
+own session from the tray menu ("Control Session Access", until they
+sign out; `AllowRaiseMode`, on), refuse new connections from there, and give
+control to a remote user who wasn't approved in time. One click on the tray
+icon opens the connections list: who is connected (the name, marked
+"(unverified)" when it wasn't checked), from where, since when, and with what
+control. The tray has no "Add new client" (connecting out to a listening
+viewer) unless `ShowAddNewClient` is on, and with the service no Close: an
+administrator stops the service. The settings are on the Access page of `heraldvnc-config`;
 each can also be set by policy under `HKLM\SOFTWARE\Policies\HeraldVNC\Server`,
 which wins and shows the setting grayed out. Every decision is written to the
 Application event log.

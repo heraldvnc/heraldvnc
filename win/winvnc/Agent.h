@@ -61,6 +61,7 @@ namespace winvnc {
     bool isService() const override { return true; }
     bool optionsDisabled() const override;
     bool closeDisabled() const override;
+    bool addClientShown() const override;
     bool followInputDesktop() const override { return false; }
     bool indicatorDisabled() const override;
     agent::AccessState accessState() const override;

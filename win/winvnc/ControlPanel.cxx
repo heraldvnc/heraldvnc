@@ -22,12 +22,24 @@ bool ControlPanel::showDialog()
 void ControlPanel::initDialog()
 {
   const char *ColumnsStrings[] = {
-    "IP address",
+    "Name",
+    "Address",
+    "Connected",
     "Status"
   };
-  InitLVColumns(IDC_LIST_CONNECTIONS, handle, 120, 2, (char **)ColumnsStrings,
+  // Shares of the list's width: the name gets the most
+  const int ColumnShares[] = {35, 30, 15, 20};
+  HWND list = GetDlgItem(handle, IDC_LIST_CONNECTIONS);
+  RECT r;
+
+  InitLVColumns(IDC_LIST_CONNECTIONS, handle, 80, 4, (char **)ColumnsStrings,
                 LVCF_FMT | LVCF_WIDTH | LVCF_TEXT | LVCF_SUBITEM,
                 LVS_EX_FULLROWSELECT, LVCFMT_LEFT);
+  if (GetClientRect(list, &r)) {
+    for (int i = 0; i < 4; i++)
+      (void)ListView_SetColumnWidth(list, i,
+                                    r.right * ColumnShares[i] / 100);
+  }
   SendCommand(Refresh, -1);
 }
 
@@ -36,9 +48,6 @@ bool ControlPanel::onCommand(int item, int /*cmd*/)
   switch (item) {
   case IDC_PROPERTIES:
     SendMessage(m_hSTIcon, WM_COMMAND, ID_OPTIONS, 0);
-    return false;
-  case IDC_ADD_CLIENT:
-    SendMessage(m_hSTIcon, WM_COMMAND, ID_CONNECT, 0);
     return false;
   case IDC_KILL_ALL:
     {
@@ -66,12 +75,6 @@ bool ControlPanel::onCommand(int item, int /*cmd*/)
       EndDialog(handle, 0);
       return false;
     }
-  case IDC_DISABLE_CLIENTS:
-    {   
-      ListConnStatus.setDisable(isItemChecked(IDC_DISABLE_CLIENTS));
-      SendCommand(SetStatus, -1);
-      return false;
-    }
   }
   return false;
   
@@ -81,19 +84,19 @@ void ControlPanel::UpdateListView(ListConnInfo* LCInfo)
 {
   getSelConnInfo();
   DeleteAllLVItem(IDC_LIST_CONNECTIONS, handle);
-  setItemChecked(IDC_DISABLE_CLIENTS, LCInfo->getDisable());
+  newDisabled = LCInfo->getDisable();
 
   if(LCInfo->Empty()) 
     return;
 
   ListConn.Copy(LCInfo);
 
-  const char* ItemString[2];
+  const char* ItemString[4];
   int i = 0;
 
   for (ListConn.iBegin(); !ListConn.iEnd(); ListConn.iNext()) {
     ListConn.iGetCharInfo(ItemString);
-    InsertLVItem(IDC_LIST_CONNECTIONS, handle, i, (char **) ItemString, 2);
+    InsertLVItem(IDC_LIST_CONNECTIONS, handle, i, (char **) ItemString, 4);
     for (ListSelConn.iBegin(); !ListSelConn.iEnd(); ListSelConn.iNext()) {
       if (ListSelConn.iGetConn() == ListConn.iGetConn())
         SelectLVItem(IDC_LIST_CONNECTIONS, handle, i);
@@ -146,7 +149,7 @@ void ControlPanel::SendCommand(DWORD command, int data)
   if (data != -1) {
     ListConnStatus.Copy(&ListSelConn);
     ListConnStatus.setAllStatus(data);
-    ListConnStatus.setDisable(isItemChecked(IDC_DISABLE_CLIENTS));
+    ListConnStatus.setDisable(newDisabled);
   } else {
     ListConnStatus.Clear();
   }

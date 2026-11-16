@@ -169,8 +169,11 @@ void winvnc::agent::writeClients(MessageWriter& w, bool acceptNew,
   w.u16(n);
   for (size_t i = 0; i < n; i++) {
     w.u64(clients[i].id);
-    if (withAddresses)
+    if (withAddresses) {
       w.str(clients[i].address);
+      w.str(clients[i].name);
+      w.u64(clients[i].since);
+    }
     w.u8(clients[i].status);
   }
 }
@@ -190,8 +193,12 @@ bool winvnc::agent::readClients(MessageReader& r, bool* acceptNew,
   for (uint16_t i = 0; i < n; i++) {
     ClientEntry e;
     e.id = r.u64();
-    if (withAddresses)
+    e.since = 0;
+    if (withAddresses) {
       e.address = r.str();
+      e.name = r.str();
+      e.since = r.u64();
+    }
     e.status = r.u8();
     if (!r.ok() || (e.status > ClientDisconnect))
       return false;

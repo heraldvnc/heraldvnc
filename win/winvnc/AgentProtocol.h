@@ -54,7 +54,8 @@ namespace winvnc {
       MsgHello = 1,           // u16 version, u32 PolicyFlags, u8 toast seconds, u8 banner,
                               // u8 banner size (0-2, small to large)
       MsgStatus = 2,          // u8 inUse, u8 acceptNew, str toolTip
-      MsgClients = 3,         // u8 acceptNew, u16 n, n x {u64 id, str address, u8 ClientStatus}
+      MsgClients = 3,         // u8 acceptNew, u16 n, n x {u64 id, str address,
+                              //   str name, u64 since, u8 ClientStatus}
       MsgSessions = 4,        // u16 n, n x {u64 id, str name, str address, u8 control}
       MsgPrompts = 5,         // u16 defaultMinutes, u16 n, n x {u64 id, str name, str address,
                               //   u8 PromptFlags, u16 secondsLeft, u16 connections}
@@ -81,7 +82,9 @@ namespace winvnc {
       PolicyIndicatorOff = 8,
       // No tray icon (ShowTrayIcon off); the toast, banner and prompts
       // stay
-      PolicyNoTrayIcon = 16
+      PolicyNoTrayIcon = 16,
+      // "Add new client" in the tray menu (ShowAddNewClient)
+      PolicyShowAddClient = 32
     };
 
     enum PromptFlags : uint8_t {
@@ -102,6 +105,10 @@ namespace winvnc {
       uint64_t id;
       std::string address;
       uint8_t status;
+      // MsgClients only: the name as shown (with "(unverified)"), and
+      // when it connected (time(), 0 if not known)
+      std::string name;
+      uint64_t since;
     };
 
     // Builds one framed message

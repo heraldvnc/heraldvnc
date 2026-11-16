@@ -71,6 +71,7 @@ namespace rfb {
         flag(IDC_REQUIRE_NAMED, "RequireNamedUsers", false);
         flag(IDC_REMOTE_SECURE, "RemoteSecureDesktop", true);
         flag(IDC_ALLOW_RAISE, "AllowRaiseMode", true);
+        flag(IDC_SHOW_ADD_CLIENT, "ShowAddNewClient", false);
         banner();
         number(IDC_NOTIFY_SECONDS, "NotificationSeconds", 5);
 
@@ -112,6 +113,7 @@ namespace rfb {
         saveFlag(IDC_REQUIRE_NAMED, "RequireNamedUsers");
         saveFlag(IDC_REMOTE_SECURE, "RemoteSecureDesktop");
         saveFlag(IDC_ALLOW_RAISE, "AllowRaiseMode");
+        saveFlag(IDC_SHOW_ADD_CLIENT, "ShowAddNewClient");
         saveBanner();
         saveNumber(IDC_NOTIFY_SECONDS, "NotificationSeconds", 3, 10);
         return true;

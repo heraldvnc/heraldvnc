@@ -120,12 +120,10 @@ IDR_TRAY MENU DISCARDABLE
 BEGIN
     POPUP "Tray Menu"
     BEGIN
-        MENUITEM "Control &panel",              ID_CONTR0L_PANEL
-        MENUITEM SEPARATOR
+        MENUITEM "&Connections...",             ID_CONTR0L_PANEL
         MENUITEM "&Options...",                 ID_OPTIONS
         MENUITEM "Add &new client...",          ID_CONNECT
-        MENUITEM "&Disconnect clients",         ID_DISCONNECT
-        MENUITEM "D&isable new clients",        ID_DISABLE_NEW_CLIENTS
+        MENUITEM "Disconnect &All Clients",     ID_DISCONNECT
         MENUITEM SEPARATOR
         MENUITEM "&Close VNC server",           ID_CLOSE
         MENUITEM "&About...",                   ID_ABOUT
@@ -188,25 +186,22 @@ END
 IDD_CONTROL_PANEL DIALOG DISCARDABLE  0, 0, 267, 238
 STYLE DS_MODALFRAME | DS_SETFOREGROUND | DS_CENTER | DS_CONTEXTHELP | 
     WS_VISIBLE | WS_CAPTION | WS_SYSMENU
-CAPTION "Control panel"
+CAPTION "Connections"
 FONT 8, "MS Sans Serif"
 BEGIN
     CONTROL         "List1",IDC_LIST_CONNECTIONS,"SysListView32",LVS_REPORT | 
                     LVS_SHOWSELALWAYS | LVS_ALIGNLEFT | LVS_NOSORTHEADER | 
                     WS_BORDER | WS_TABSTOP,7,25,253,76
-    LTEXT           "Authorized clients list",IDC_STATIC_KLIENTS_LIST,87,7,
-                    74,11,SS_CENTERIMAGE
-    GROUPBOX        "Control of selected clients",
+    LTEXT           "Connected users",IDC_STATIC_KLIENTS_LIST,7,7,
+                    253,11,SS_CENTERIMAGE
+    GROUPBOX        "Selected users",
                     IDC_STATIC_SELECTED_KLIENTS,7,108,124,103
     PUSHBUTTON      "View-only",IDC_VIEW_ONLY,13,121,111,14
-    PUSHBUTTON      "Full control ",IDC_FULL_CONTROL,13,145,112,14
+    PUSHBUTTON      "Full control",IDC_FULL_CONTROL,13,145,112,14
     PUSHBUTTON      "Stop updating",IDC_STOP_UPDATE,13,167,111,14
-    PUSHBUTTON      "Kill clients",IDC_KILL_SEL_CLIENT,13,190,111,14
-    PUSHBUTTON      "Properties",IDC_PROPERTIES,144,121,111,14
-    PUSHBUTTON      "Add new client",IDC_ADD_CLIENT,144,145,111,14
-    PUSHBUTTON      "Kill all clients",IDC_KILL_ALL,144,167,111,14
-    CONTROL         "Disable new clients",IDC_DISABLE_CLIENTS,"Button",
-                    BS_AUTOCHECKBOX | WS_TABSTOP,144,191,111,13
+    PUSHBUTTON      "Disconnect",IDC_KILL_SEL_CLIENT,13,190,111,14
+    PUSHBUTTON      "Options...",IDC_PROPERTIES,144,121,111,14
+    PUSHBUTTON      "Disconnect all",IDC_KILL_ALL,144,145,111,14
     PUSHBUTTON      "Close",IDCANCEL,144,217,111,14
 END
 
@@ -312,6 +307,25 @@ END
 //
 
 IDB_BITMAP              BITMAP  DISCARDABLE     "winvnc.bmp"
+
+
+/////////////////////////////////////////////////////////////////////////////
+//
+// Message table, for the Event Log (registerService() points the event
+// source at this executable): message 1 (VNC4LogMessage, see
+// win/logmessages/messages.mc) is "%1: %2". As mc would build it: one
+// block of IDs 1 to 1 with its entries at offset 16, then the entry:
+// length 16, ANSI, the text with CR LF and a NUL, padded to 4 bytes.
+//
+
+1 11
+BEGIN
+    1L,
+    1L, 1L, 16L,
+    16, 0,
+    "%1: %2",
+    0x0a0d, 0x0000, 0x0000
+END
 #endif    // English (U.K.) resources
 /////////////////////////////////////////////////////////////////////////////
 
