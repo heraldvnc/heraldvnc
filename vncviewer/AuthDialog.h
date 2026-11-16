@@ -29,11 +29,14 @@ class Fl_Input;
 class Fl_Password_Input;
 
 class CConn;
+class Fl_Image;
 
 class AuthDialog : public Fl_Window
 {
 public:
-  AuthDialog(bool secure, bool needsUser, bool needsPassword);
+  // server: as the title names it ("Log in to SERVER")
+  AuthDialog(const char* server, bool secure, bool needsUser,
+             bool needsPassword);
   ~AuthDialog();
 
   int result();
@@ -49,6 +52,7 @@ private:
   Fl_Check_Button* keepPasswdCheckbox;
   Fl_Input* username;
   Fl_Password_Input* passwd;
+  Fl_Image* logo;
 
   int result_;
 };

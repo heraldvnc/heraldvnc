@@ -83,6 +83,7 @@ protected:
 
   /* Compression */
   Fl_Check_Button *autoselectCheckbox;
+  Fl_Box *autoselectHint;
   Fl_Check_Button *jpegCheckbox;
 
   Fl_Group *encodingGroup;

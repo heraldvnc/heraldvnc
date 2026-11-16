@@ -22,17 +22,20 @@
 #endif
 
 #include <assert.h>
+#include <sys/stat.h>
 
 #include <FL/Fl_Box.H>
 #include <FL/Fl_Button.H>
 #include <FL/Fl_Check_Button.H>
 #include <FL/Fl_Input.H>
+#include <FL/Fl_PNG_Image.H>
 #include <FL/Fl_Pixmap.H>
 #include <FL/Fl_Return_Button.H>
 #include <FL/fl_ask.H>
 
 #include <core/Configuration.h>
 #include <core/i18n.h>
+#include <core/string.h>
 
 #include "fltk/Fl_Password_Input.h"
 #include "fltk/layout.h"
@@ -50,9 +53,30 @@
 static Fl_Pixmap secure_icon(secure);
 static Fl_Pixmap insecure_icon(insecure);
 
-AuthDialog::AuthDialog(bool secure_, bool needsUser, bool needsPassword)
-  : Fl_Window(410, 0, _("VNC authentication"))
+// The application's icon, where vncviewer.cxx finds the window icons;
+// nullptr if it isn't there
+static Fl_Image* loadLogo()
 {
+#if !defined(WIN32) && !defined(__APPLE__)
+  std::string path = core::format("%s/icons/hicolor/48x48/apps/heraldvnc.png",
+                                  CMAKE_INSTALL_FULL_DATADIR);
+  struct stat st;
+  if (stat(path.c_str(), &st) != 0)
+    return nullptr;
+  Fl_PNG_Image* png = new Fl_PNG_Image(path.c_str());
+  if (png->w() > 0 && png->h() > 0)
+    return png;
+  delete png;
+#endif
+  return nullptr;
+}
+
+AuthDialog::AuthDialog(const char* server, bool secure_, bool needsUser,
+                       bool needsPassword)
+  : Fl_Window(410, 0), logo(nullptr)
+{
+  copy_label(core::format(_("Log in to %s"), server).c_str());
+
   int x, y;
 
   Fl_Box* banner;
@@ -77,15 +101,14 @@ AuthDialog::AuthDialog(bool secure_, bool needsUser, bool needsPassword)
   x = OUTER_MARGIN;
   y = banner->h() + OUTER_MARGIN;
 
-  /* Mimic a fl_ask() box */
-  icon = new Fl_Box(x, y, 50, 50, "?");
-  icon->box(FL_UP_BOX);
-  icon->labelfont(FL_TIMES_BOLD);
-  icon->labelsize(34);
-  icon->color(FL_WHITE);
-  icon->labelcolor(FL_BLUE);
-
-  x += icon->w() + INNER_MARGIN;
+  // The application's icon beside the fields (not fl_ask()'s "?", which
+  // looked like a question nobody asked)
+  logo = loadLogo();
+  if (logo) {
+    icon = new Fl_Box(x, y, 50, 50);
+    icon->image(logo);
+    x += icon->w() + INNER_MARGIN;
+  }
   y += INNER_MARGIN;
 
   if (needsUser) {
@@ -147,6 +170,8 @@ AuthDialog::AuthDialog(bool secure_, bool needsUser, bool needsPassword)
 
 AuthDialog::~AuthDialog()
 {
+  // The box showing it doesn't own it, and nothing draws it any more
+  delete logo;
 }
 
 int AuthDialog::result()

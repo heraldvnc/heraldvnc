@@ -561,6 +561,17 @@ void OptionsDialog::createCompressionPage(int tx, int ty, int tw, int th)
                                                      CHECK_HEIGHT,
                                                      _("Auto select")));
   autoselectCheckbox->callback(handleAutoselect, this);
+  // Says why the choices below are grayed out
+  autoselectHint = new Fl_Box(autoselectCheckbox->x() + autoselectCheckbox->w() +
+                              INNER_MARGIN, ty,
+                              tx + full_width - (autoselectCheckbox->x() +
+                                                 autoselectCheckbox->w() +
+                                                 INNER_MARGIN),
+                              CHECK_HEIGHT,
+                              _("(sets the choices below for you)"));
+  autoselectHint->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_CLIP);
+  autoselectHint->labelsize(FL_NORMAL_SIZE - 1);
+  autoselectHint->labelcolor(FL_INACTIVE_COLOR);
   ty += CHECK_HEIGHT + INNER_MARGIN;
 
   jpegCheckbox = new Fl_Check_Button(LBLRIGHT(tx, ty,
@@ -1277,10 +1288,12 @@ void OptionsDialog::handleAutoselect(Fl_Widget* /*widget*/, void *data)
   OptionsDialog *dialog = (OptionsDialog*)data;
 
   if (dialog->autoselectCheckbox->value()) {
+    dialog->autoselectHint->show();
     dialog->encodingGroup->deactivate();
     dialog->colorlevelGroup->deactivate();
     dialog->qualityGroup->deactivate();
   } else {
+    dialog->autoselectHint->hide();
     dialog->encodingGroup->activate();
     dialog->colorlevelGroup->activate();
     dialog->qualityGroup->activate();
@@ -1463,12 +1476,16 @@ void OptionsDialog::handleOK(Fl_Widget* /*widget*/, void *data)
 #endif
   if (weak && !weakTypesOn()) {
     fl_message_title(_("Less secure connections"));
-    if (fl_choice("%s", _("Keep them off"), _("Turn them on"), nullptr,
-                  _("Without encryption, or with anonymous TLS, anyone on "
-                    "the network path can read the session or pretend to "
-                    "be the server, and VNC passwords can be worked out "
-                    "from what they see. Use these only with servers that "
-                    "offer nothing better, on a network you trust.")) != 1) {
+    // The safe answer is the default button (the second), and Escape
+    // gives it too
+    if (fl_choice("%s", nullptr, _("Keep them off"), _("Turn them on"),
+                  fltk_wrap(_("Without encryption, or with anonymous TLS, "
+                              "anyone on the network path can read the "
+                              "session or pretend to be the server, and "
+                              "VNC passwords can be worked out from what "
+                              "they see. Use these only with servers that "
+                              "offer nothing better, on a network you "
+                              "trust.")).c_str()) != 2) {
       dialog->encNoneCheckbox->value(0);
 #ifdef HAVE_GNUTLS
       dialog->encTLSCheckbox->value(0);

@@ -123,7 +123,7 @@ void abort_vncviewer(const char *error, ...)
   else {
     // We're early in the startup. Assume we can just exit().
     if (alertOnFatalError && !exitError.empty())
-      fl_alert("%s", exitError.c_str());
+      fl_alert("%s", fltk_wrap(exitError).c_str());
     exit(EXIT_FAILURE);
   }
 }
@@ -164,13 +164,16 @@ void about_vncviewer()
 
 static void mainloop(const char* vncserver, network::Socket* sock)
 {
+  // After Reconnect, wait for a server that's coming back
+  bool waitForServer = false;
+
   while (true) {
     CConn *cc;
 
     exitMainloop = false;
 
     cc = new CConn();
-    cc->connect(vncserver, sock);
+    cc->connect(vncserver, sock, waitForServer);
 
     while (!exitMainloop) {
       int next_timer;
@@ -190,7 +193,7 @@ static void mainloop(const char* vncserver, network::Socket* sock)
     if (fatalError) {
       assert(!exitError.empty());
       if (alertOnFatalError)
-        fl_alert("%s", exitError.c_str());
+        fl_alert("%s", fltk_wrap(exitError).c_str());
       break;
     }
 
@@ -202,16 +205,17 @@ static void mainloop(const char* vncserver, network::Socket* sock)
       ret = fl_choice(_("%s\n\n"
                         "Attempt to reconnect?"),
                       nullptr, _("Reconnect"), fl_close,
-                      exitError.c_str());
+                      fltk_wrap(exitError).c_str());
       exitError.clear();
-      if (ret == 1)
+      if (ret == 1) {
+        waitForServer = true;
         continue;
-      else
-        break;
+      }
+      break;
     }
 
     if (alertOnFatalError)
-      fl_alert("%s", exitError.c_str());
+      fl_alert("%s", fltk_wrap(exitError).c_str());
 
     break;
   }

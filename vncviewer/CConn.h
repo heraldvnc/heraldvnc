@@ -20,6 +20,7 @@
 #ifndef __CCONN_H__
 #define __CCONN_H__
 
+#include <chrono>
 #include <memory>
 
 #include <FL/Fl.H>
@@ -33,6 +34,7 @@ namespace network { class Socket; }
 class AudioOutput;
 class DesktopWindow;
 class Fl_Window;
+class Fl_Box;
 
 class CConn : public rfb::CConnection
 {
@@ -40,7 +42,10 @@ public:
   CConn();
   ~CConn();
 
-  void connect(const char* vncServerName, network::Socket* sock=nullptr);
+  // With waitForServer, a host that doesn't answer is tried again every
+  // few seconds until it does or the user cancels (after Reconnect)
+  void connect(const char* vncServerName, network::Socket* sock=nullptr,
+               bool waitForServer=false);
 
   std::string connectionInfo();
 
@@ -110,7 +115,9 @@ private:
   // tried; checkConnect() picks up the result on the GUI thread
   struct Connecting;
   void startConnect(const char* vncServerName);
+  void launchConnect();
   static void checkConnect(void* data);
+  static void retryConnect(void* data);
   static void cancelConnect(Fl_Widget* widget, void* data);
   void connected(network::Socket* socket);
 
@@ -120,6 +127,9 @@ private:
   network::Socket* sock;
   std::shared_ptr<Connecting> connecting;
   Fl_Window* connectingWindow;
+  Fl_Box* connectingText;
+  bool waitForServer;
+  std::chrono::steady_clock::time_point connectStarted;
   core::MethodTimer<CConn> msgTimer;
 
   DesktopWindow *desktop;

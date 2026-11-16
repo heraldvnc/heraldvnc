@@ -104,6 +104,7 @@ static const unsigned bpsEstimateWindow = 1000;
 
 CConn::CConn()
   : serverPort(0), sock(nullptr), connectingWindow(nullptr),
+    connectingText(nullptr), waitForServer(false),
     msgTimer(this, &CConn::processNextMsg), desktop(nullptr),
     audioOutput(nullptr),
     updateCount(0), pixelCount(0),
@@ -151,6 +152,7 @@ CConn::~CConn()
   // A connection still being made is no longer wanted: its thread
   // closes it when it's done
   Fl::remove_timeout(checkConnect, this);
+  Fl::remove_timeout(retryConnect, this);
   if (connecting) {
     const std::lock_guard<std::mutex> a(connecting->lock);
     connecting->cancelled = true;
@@ -204,9 +206,11 @@ CConn::~CConn()
   }
 }
 
-void CConn::connect(const char* vncServerName, network::Socket* socket)
+void CConn::connect(const char* vncServerName, network::Socket* socket,
+                    bool waitForServer_)
 {
   sock = socket;
+  waitForServer = waitForServer_;
   if(sock == nullptr) {
     try {
 #ifndef WIN32
@@ -234,11 +238,31 @@ void CConn::connect(const char* vncServerName, network::Socket* socket)
 
 void CConn::startConnect(const char* vncServerName)
 {
+  launchConnect();
+
+  // Say what we're doing, and let it be stopped
+  connectingWindow = new Fl_Window(380, 130, _("HeraldVNC Viewer"));
+  connectingText = new Fl_Box(20, 15, 340, 65);
+  connectingText->copy_label(core::format(_("Connecting to %s..."),
+                                          vncServerName).c_str());
+  connectingText->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_WRAP);
+  Fl_Button* cancel = new Fl_Button(270, 90, 90, 28, _("Cancel"));
+  cancel->callback(cancelConnect, this);
+  connectingWindow->end();
+  connectingWindow->callback(cancelConnect, this);
+  connectingWindow->show();
+
+  Fl::add_timeout(0.1, checkConnect, this);
+}
+
+void CConn::launchConnect()
+{
   std::shared_ptr<Connecting> state = std::make_shared<Connecting>();
   std::string host = serverHost;
   int port = serverPort;
 
   connecting = state;
+  connectStarted = std::chrono::steady_clock::now();
   std::thread([state, host, port]() {
     network::Socket* s = nullptr;
     std::string error;
@@ -256,20 +280,6 @@ void CConn::startConnect(const char* vncServerName)
     state->error = error;
     state->done = true;
   }).detach();
-
-  // Say what we're doing, and let it be stopped
-  connectingWindow = new Fl_Window(360, 110, _("HeraldVNC Viewer"));
-  Fl_Box* text = new Fl_Box(20, 15, 320, 45);
-  text->copy_label(core::format(_("Connecting to %s..."),
-                                vncServerName).c_str());
-  text->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_WRAP);
-  Fl_Button* cancel = new Fl_Button(250, 70, 90, 28, _("Cancel"));
-  cancel->callback(cancelConnect, this);
-  connectingWindow->end();
-  connectingWindow->callback(cancelConnect, this);
-  connectingWindow->show();
-
-  Fl::add_timeout(0.1, checkConnect, this);
 }
 
 void CConn::checkConnect(void* data)
@@ -281,15 +291,42 @@ void CConn::checkConnect(void* data)
   {
     const std::lock_guard<std::mutex> a(self->connecting->lock);
     if (!self->connecting->done) {
-      Fl::repeat_timeout(0.1, checkConnect, data);
-      return;
+      // A host that drops packets to a closed port (a firewall) makes
+      // connect() wait minutes; while waiting for a server to come back,
+      // give up on an attempt after a while and start another. The
+      // thread closes its socket when it's done.
+      if (self->waitForServer &&
+          std::chrono::steady_clock::now() - self->connectStarted >
+            std::chrono::seconds(5)) {
+        self->connecting->cancelled = true;
+        s = nullptr;
+        error = _("no reply");
+      } else {
+        Fl::repeat_timeout(0.1, checkConnect, data);
+        return;
+      }
+    } else {
+      s = self->connecting->sock;
+      error = self->connecting->error;
     }
-    s = self->connecting->sock;
-    error = self->connecting->error;
   }
   self->connecting.reset();
+
+  if (!s && self->waitForServer) {
+    vlog.info(_("No answer yet, trying again: %s"), error.c_str());
+    self->connectingText->copy_label(
+      core::format(_("%s isn't answering yet (%s).\n"
+                     "Trying again until it's back..."),
+                   core::format("%s::%d", self->serverHost.c_str(),
+                                self->serverPort).c_str(),
+                   error.c_str()).c_str());
+    Fl::add_timeout(2.0, retryConnect, data);
+    return;
+  }
+
   delete self->connectingWindow;
   self->connectingWindow = nullptr;
+  self->connectingText = nullptr;
 
   if (!s) {
     vlog.error("%s", error.c_str());
@@ -305,11 +342,19 @@ void CConn::checkConnect(void* data)
   self->connected(s);
 }
 
+void CConn::retryConnect(void* data)
+{
+  CConn* self = (CConn*)data;
+  self->launchConnect();
+  Fl::add_timeout(0.1, checkConnect, data);
+}
+
 void CConn::cancelConnect(Fl_Widget* /*widget*/, void* data)
 {
   CConn* self = (CConn*)data;
   vlog.info(_("Connecting cancelled"));
   Fl::remove_timeout(checkConnect, self);
+  Fl::remove_timeout(retryConnect, self);
   if (self->connecting) {
     const std::lock_guard<std::mutex> a(self->connecting->lock);
     self->connecting->cancelled = true;
@@ -436,7 +481,10 @@ void CConn::processNextMsg(core::Timer*)
       abort_connection(_("The connection was dropped by the server "
                        "before the session could be established."));
     } else {
-      disconnect();
+      // Say so, rather than just closing: the server was restarted,
+      // someone there disconnected us, or the network went away
+      vlog.error(_("The server ended the session."));
+      abort_connection(_("The server ended the session."));
     }
   } catch (rfb::auth_cancelled& e) {
     vlog.info("%s", e.what());
@@ -521,7 +569,11 @@ void CConn::getUserPasswd(std::string *user, std::string *password)
     return;
   }
 
-  AuthDialog d(isSecure(), user != nullptr, password != nullptr);
+  std::string where = serverHost;
+  if (serverPort != 0 && serverPort != 5900)
+    where += core::format("::%d", serverPort);
+  AuthDialog d(where.c_str(), isSecure(), user != nullptr,
+               password != nullptr);
   d.show();
   while (d.shown())
     Fl::wait();
@@ -694,7 +746,7 @@ bool CConn::verifyCertificate(unsigned int status,
 
       fl_message_title(_("Unknown certificate issuer"));
       if (fl_choice("%s", nullptr, fl_cancel, _("Add exception"),
-                    fltk_escape(text).c_str()) != 2)
+                    fltk_escape(fltk_wrap(text)).c_str()) != 2)
         return false;
 
       status &= ~(GNUTLS_CERT_INVALID |
@@ -713,7 +765,7 @@ bool CConn::verifyCertificate(unsigned int status,
 
       fl_message_title(_("Certificate is not yet valid"));
       if (fl_choice("%s", nullptr, fl_cancel, _("Add exception"),
-                    fltk_escape(text).c_str()) != 2)
+                    fltk_escape(fltk_wrap(text)).c_str()) != 2)
         return false;
 
       status &= ~GNUTLS_CERT_NOT_ACTIVATED;
@@ -730,7 +782,7 @@ bool CConn::verifyCertificate(unsigned int status,
 
       fl_message_title(_("Expired certificate"));
       if (fl_choice("%s", nullptr, fl_cancel, _("Add exception"),
-                    fltk_escape(text).c_str()) != 2)
+                    fltk_escape(fltk_wrap(text)).c_str()) != 2)
         return false;
 
       status &= ~GNUTLS_CERT_EXPIRED;
@@ -747,7 +799,7 @@ bool CConn::verifyCertificate(unsigned int status,
 
       fl_message_title(_("Insecure certificate algorithm"));
       if (fl_choice("%s", nullptr, fl_cancel, _("Add exception"),
-                    fltk_escape(text).c_str()) != 2)
+                    fltk_escape(fltk_wrap(text)).c_str()) != 2)
         return false;
 
       status &= ~GNUTLS_CERT_INSECURE_ALGORITHM;
@@ -767,7 +819,7 @@ bool CConn::verifyCertificate(unsigned int status,
 
       fl_message_title(_("Certificate hostname mismatch"));
       if (fl_choice("%s", nullptr, fl_cancel, _("Add exception"),
-                    fltk_escape(text).c_str()) != 2)
+                    fltk_escape(fltk_wrap(text)).c_str()) != 2)
         return false;
 
       status &= ~GNUTLS_CERT_UNEXPECTED_OWNER;
@@ -799,7 +851,7 @@ bool CConn::verifyCertificate(unsigned int status,
 
       fl_message_title(_("Unexpected server certificate"));
       if (fl_choice("%s", nullptr, fl_cancel, _("Add exception"),
-                    fltk_escape(text).c_str()) != 2)
+                    fltk_escape(fltk_wrap(text)).c_str()) != 2)
         return false;
 
       status &= ~(GNUTLS_CERT_INVALID |
@@ -819,7 +871,7 @@ bool CConn::verifyCertificate(unsigned int status,
 
       fl_message_title(_("Unexpected server certificate"));
       if (fl_choice("%s", nullptr, fl_cancel, _("Add exception"),
-                    fltk_escape(text).c_str()) != 2)
+                    fltk_escape(fltk_wrap(text)).c_str()) != 2)
         return false;
 
       status &= ~GNUTLS_CERT_NOT_ACTIVATED;
@@ -837,7 +889,7 @@ bool CConn::verifyCertificate(unsigned int status,
 
       fl_message_title(_("Unexpected server certificate"));
       if (fl_choice("%s", nullptr, fl_cancel, _("Add exception"),
-                    fltk_escape(text).c_str()) != 2)
+                    fltk_escape(fltk_wrap(text)).c_str()) != 2)
         return false;
 
       status &= ~GNUTLS_CERT_EXPIRED;
@@ -855,7 +907,7 @@ bool CConn::verifyCertificate(unsigned int status,
 
       fl_message_title(_("Unexpected server certificate"));
       if (fl_choice("%s", nullptr, fl_cancel, _("Add exception"),
-                    fltk_escape(text).c_str()) != 2)
+                    fltk_escape(fltk_wrap(text)).c_str()) != 2)
         return false;
 
       status &= ~GNUTLS_CERT_INSECURE_ALGORITHM;
@@ -876,7 +928,7 @@ bool CConn::verifyCertificate(unsigned int status,
 
       fl_message_title(_("Unexpected server certificate"));
       if (fl_choice("%s", nullptr, fl_cancel, _("Add exception"),
-                    fltk_escape(text).c_str()) != 2)
+                    fltk_escape(fltk_wrap(text)).c_str()) != 2)
         return false;
 
       status &= ~GNUTLS_CERT_UNEXPECTED_OWNER;
@@ -969,7 +1021,7 @@ bool CConn::verifyHostKey(const uint8_t* key, size_t length,
         "for %s from\n%s\nand connect again."),
       where.c_str(), fingerprint, where.c_str(), path.c_str());
     fl_message_title(_("Server key changed"));
-    fl_alert("%s", fltk_escape(text).c_str());
+    fl_alert("%s", fltk_escape(fltk_wrap(text)).c_str());
     return false;
   }
   known.close();
@@ -985,7 +1037,7 @@ bool CConn::verifyHostKey(const uint8_t* key, size_t length,
     where.c_str(), fingerprint);
   fl_message_title(_("Verify server key"));
   if (fl_choice("%s", nullptr, fl_cancel, _("Continue"),
-                fltk_escape(text).c_str()) != 2)
+                fltk_escape(fltk_wrap(text)).c_str()) != 2)
     return false;
 
   std::ofstream out(path, std::ios::app);

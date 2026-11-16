@@ -55,6 +55,10 @@ if(NETTLE_FOUND)
   gtest_discover_tests(rsakeyfile)
 endif()
 
+add_executable(fltkwrap fltkwrap.cxx)
+target_link_libraries(fltkwrap PRIVATE GTest::gtest_main)
+gtest_discover_tests(fltkwrap)
+
 add_executable(gesturehandler gesturehandler.cxx ../../vncviewer/GestureHandler.cxx)
 target_link_libraries(gesturehandler PRIVATE core GTest::gtest_main)
 gtest_discover_tests(gesturehandler)
