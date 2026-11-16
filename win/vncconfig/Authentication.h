@@ -94,7 +94,51 @@ namespace rfb {
         setItemChecked(IDC_USE_X509, has("X509Plain") || has("X509Vnc"));
         setItemChecked(IDC_LEGACY_VNCAUTH, has("VncAuth"));
         setItemChecked(IDC_LEGACY_NONE, has("None"));
+        toolTips();
         update();
+      }
+
+      // What each choice allows, in more words than fit on the page
+      void toolTips() {
+        setItemToolTip(IDC_LOGIN_ACCOUNT,
+          _("Viewers log in with a Windows account on this computer: an "
+            "administrator, or a member of the HeraldVNC Users group (the "
+            "PlainUsers setting). Windows checks the password, and the "
+            "name is shown as verified."));
+        setItemToolTip(IDC_LOGIN_VNCPASS,
+          _("Viewers log in with the VNC password set here. Everyone who "
+            "connects this way shares it, so any name they type is shown "
+            "marked \"(unverified)\"."));
+        setItemToolTip(IDC_AUTH_VNC_PASSWD,
+          _("The shared password for VNC password logins: at most 8 "
+            "characters, a limit of the VNC password format. Windows "
+            "accounts don't have it."));
+        setItemToolTip(IDC_GUAC_ACCOUNT,
+          _("For Apache Guacamole: guacd logs in with a Windows account. "
+            "The connection to guacd is encrypted, but anonymous (no "
+            "certificate), so keep guacd on this computer or on a network "
+            "you trust. Guacamole's own login decides who may use the "
+            "connection."));
+        setItemToolTip(IDC_GUAC_VNCPASS,
+          _("For Apache Guacamole: guacd logs in with the VNC password. "
+            "Encrypted, but anonymous (no certificate): keep guacd on this "
+            "computer or on a network you trust."));
+        setItemToolTip(IDC_USE_X509,
+          _("Also offer TLS with a certificate, so that viewers can check "
+            "they reached this computer. The same login choices as above "
+            "apply."));
+        setItemToolTip(IDC_LOAD_CERT,
+          _("The certificate, as a PEM file."));
+        setItemToolTip(IDC_LOAD_CERTKEY,
+          _("The certificate's private key, as a PEM file. Keep it where "
+            "only administrators can read it."));
+        setItemToolTip(IDC_LEGACY_VNCAUTH,
+          _("The classic VNC password check, without encryption: anyone on "
+            "the network path can watch the session and work out the "
+            "password. Only for old viewers, on a network you trust."));
+        setItemToolTip(IDC_LEGACY_NONE,
+          _("No password and no encryption: anyone who can reach this "
+            "computer's VNC port gets in. Only for testing."));
       }
 
       bool onCommand(int id, int /*cmd*/) override {

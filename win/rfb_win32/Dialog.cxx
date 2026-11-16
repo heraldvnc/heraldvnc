@@ -28,6 +28,9 @@
 #include <core/Exception.h>
 #include <core/LogWriter.h>
 
+#include <windows.h>
+#include <commctrl.h>
+
 #include <rfb_win32/Dialog.h>
 #include <rfb_win32/Win32Util.h>
 
@@ -49,7 +52,7 @@ static core::LogWriter plog("PropSheet");
 
 
 Dialog::Dialog(HINSTANCE inst_)
-: inst(inst_), handle(nullptr), alreadyShowing(false)
+: inst(inst_), handle(nullptr), alreadyShowing(false), toolTip(nullptr)
 {
 }
 
@@ -102,6 +105,43 @@ void Dialog::setItemString(int id, const char* s) {
 
 void Dialog::enableItem(int id, bool state) {
   EnableWindow(GetDlgItem(handle, id), state);
+}
+
+void Dialog::setItemToolTip(int id, const char* text) {
+  HWND item = GetDlgItem(handle, id);
+  TOOLINFOA ti = {};
+
+  if (!item)
+    return;
+
+  // One tooltip window per dialog; a new one if the dialog is new
+  if (!toolTip || !IsWindow(toolTip) ||
+      (GetWindow(toolTip, GW_OWNER) != handle)) {
+    INITCOMMONCONTROLSEX icc = {sizeof(icc), ICC_TAB_CLASSES};
+    UINT dpi;
+
+    InitCommonControlsEx(&icc);
+    toolTip = CreateWindowExA(WS_EX_TOPMOST, TOOLTIPS_CLASSA, nullptr,
+                              WS_POPUP | TTS_ALWAYSTIP | TTS_NOPREFIX,
+                              CW_USEDEFAULT, CW_USEDEFAULT,
+                              CW_USEDEFAULT, CW_USEDEFAULT,
+                              handle, nullptr, inst, nullptr);
+    if (!toolTip)
+      return;
+    // Wrapped at about 40 characters, and up long enough to read
+    dpi = GetDpiForWindow(handle);
+    SendMessage(toolTip, TTM_SETMAXTIPWIDTH, 0,
+                MulDiv(300, dpi ? dpi : 96, 96));
+    SendMessage(toolTip, TTM_SETDELAYTIME, TTDT_AUTOPOP, 30000);
+  }
+
+  ti.cbSize = sizeof(ti);
+  ti.uFlags = TTF_IDISHWND | TTF_SUBCLASS;
+  ti.hwnd = handle;
+  ti.uId = (UINT_PTR)item;
+  SendMessage(toolTip, TTM_DELTOOLA, 0, (LPARAM)&ti);
+  ti.lpszText = (char*)text;
+  SendMessage(toolTip, TTM_ADDTOOLA, 0, (LPARAM)&ti);
 }
 
 
