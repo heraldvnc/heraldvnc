@@ -71,6 +71,9 @@ namespace rfb {
         IDXGIOutputDuplication* dup;
         ID3D11Texture2D* staging;
         core::Rect rect;          // in screen coordinates
+        // How the output is turned (DXGI_MODE_ROTATION): its frames come
+        // unrotated, and are turned upright as they're copied
+        int rotation;
         bool systemMemory;
         bool fresh;               // next frame updates the whole output
       };
@@ -79,6 +82,7 @@ namespace rfb {
       void closeOutputs();
       bool captureFrame(size_t index, unsigned timeoutMs);
       void readPointerShape(Output& o, unsigned size);
+      // r is in the frame's coordinates
       void copyRect(const uint8_t* src, int srcStride, const Output& o,
                     const core::Rect& r);
       void threadMain();
@@ -116,7 +120,7 @@ namespace rfb {
       // SDisplay's thread only: whether the server shows a cursor
       bool sentVisible;
 
-      // A display is rotated, which this core doesn't turn upright: SDisplay
+      // A display is turned in a way this core doesn't know: SDisplay
       // then captures another way until the next display change
       std::atomic<bool> rotated;
 

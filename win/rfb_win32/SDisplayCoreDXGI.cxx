@@ -72,8 +72,8 @@ SDisplayCoreDXGI::SDisplayCoreDXGI(SDisplay* d, UpdateTracker* ut)
   if (!openOutputs()) {
     closeOutputs();
     if (rotated)
-      throw std::runtime_error("DXGI: a display is rotated, which "
-                               "this core doesn't handle");
+      throw std::runtime_error("DXGI: a display is turned in a way this "
+                               "core doesn't handle");
     throw std::runtime_error("DXGI Desktop Duplication is not available");
   }
 
@@ -218,9 +218,20 @@ bool SDisplayCoreDXGI::openOutputs()
       }
 
       o.dup->GetDesc(&dd);
-      if ((dd.Rotation != DXGI_MODE_ROTATION_IDENTITY) &&
-          (dd.Rotation != DXGI_MODE_ROTATION_UNSPECIFIED)) {
-        vlog.info("DXGI: %ls is rotated", desc.DeviceName);
+      switch (dd.Rotation) {
+      case DXGI_MODE_ROTATION_UNSPECIFIED:
+      case DXGI_MODE_ROTATION_IDENTITY:
+        o.rotation = DXGI_MODE_ROTATION_IDENTITY;
+        break;
+      case DXGI_MODE_ROTATION_ROTATE90:
+      case DXGI_MODE_ROTATION_ROTATE180:
+      case DXGI_MODE_ROTATION_ROTATE270:
+        o.rotation = dd.Rotation;
+        vlog.debug("%ls is rotated (%d)", desc.DeviceName, o.rotation);
+        break;
+      default:
+        vlog.info("DXGI: %ls is turned in an unknown way (%d)",
+                  desc.DeviceName, (int)dd.Rotation);
         rotated = true;
         goto fail;
       }
@@ -267,24 +278,69 @@ void SDisplayCoreDXGI::closeOutputs()
   outputs.clear();
 }
 
+// A rectangle of a rotated output's frame, where it shows on the output
+// (as Microsoft's Desktop Duplication sample turns its dirty rects)
+static Rect turnRect(const Rect& r, int rotation, int w, int h)
+{
+  switch (rotation) {
+  case DXGI_MODE_ROTATION_ROTATE90:
+    return {w - r.br.y, r.tl.x, w - r.tl.y, r.br.x};
+  case DXGI_MODE_ROTATION_ROTATE180:
+    return {w - r.br.x, h - r.br.y, w - r.tl.x, h - r.tl.y};
+  case DXGI_MODE_ROTATION_ROTATE270:
+    return {r.tl.y, h - r.br.x, r.br.y, h - r.tl.x};
+  default:
+    return r;
+  }
+}
+
 void SDisplayCoreDXGI::copyRect(const uint8_t* src, int srcStride,
                                 const Output& o, const Rect& r)
 {
-  // r is relative to the output; clip it to what we capture
-  Rect s = r.translate(o.rect.tl).intersect(screenRect);
+  int w = o.rect.width(), h = o.rect.height();
+  // Where it shows, clipped to what we capture
+  Rect s = turnRect(r, o.rotation, w, h).translate(o.rect.tl)
+             .intersect(screenRect);
   const uint8_t* from;
   uint8_t* to;
 
   if (s.is_empty())
     return;
 
-  from = src + (size_t)(s.tl.y - o.rect.tl.y) * srcStride +
-         (s.tl.x - o.rect.tl.x) * 4;
   to = back.data() + (size_t)(s.tl.y - screenRect.tl.y) * backStride +
        (s.tl.x - screenRect.tl.x) * 4;
-  for (int y = 0; y < s.height(); y++)
-    memcpy(to + (size_t)y * backStride, from + (size_t)y * srcStride,
-           s.width() * 4);
+
+  if (o.rotation == DXGI_MODE_ROTATION_IDENTITY) {
+    from = src + (size_t)(s.tl.y - o.rect.tl.y) * srcStride +
+           (s.tl.x - o.rect.tl.x) * 4;
+    for (int y = 0; y < s.height(); y++)
+      memcpy(to + (size_t)y * backStride, from + (size_t)y * srcStride,
+             s.width() * 4);
+  } else {
+    // Each pixel of a row of the output is a step through the frame:
+    // down or up a column, or back along a row
+    int x0 = s.tl.x - o.rect.tl.x;
+    for (int y = 0; y < s.height(); y++) {
+      int oy = s.tl.y - o.rect.tl.y + y;
+      int sx, sy;
+      ptrdiff_t step;
+      switch (o.rotation) {
+      case DXGI_MODE_ROTATION_ROTATE90:
+        sx = oy; sy = w - 1 - x0; step = -(ptrdiff_t)srcStride;
+        break;
+      case DXGI_MODE_ROTATION_ROTATE180:
+        sx = w - 1 - x0; sy = h - 1 - oy; step = -4;
+        break;
+      default:  // DXGI_MODE_ROTATION_ROTATE270
+        sx = h - 1 - oy; sy = x0; step = srcStride;
+        break;
+      }
+      from = src + (ptrdiff_t)sy * srcStride + (ptrdiff_t)sx * 4;
+      uint32_t* row = (uint32_t*)(to + (size_t)y * backStride);
+      for (int x = 0; x < s.width(); x++, from += step)
+        memcpy(&row[x], from, 4);
+    }
+  }
 
   changed.assign_union(Region(s));
 }
@@ -381,6 +437,11 @@ bool SDisplayCoreDXGI::captureFrame(size_t index, unsigned timeoutMs)
     if (update) {
       Point pos(o.rect.tl.x + fi.PointerPosition.Position.x,
                 o.rect.tl.y + fi.PointerPosition.Position.y);
+      POINT cur;
+      // Which way DXGI turns the position on a rotated output isn't
+      // documented; Windows' own is right either way
+      if ((o.rotation != DXGI_MODE_ROTATION_IDENTITY) && GetCursorPos(&cur))
+        pos = Point(cur.x, cur.y);
       if (visible != pointerVisible)
         vlog.debug("Pointer %s on output %d", visible ? "shown" : "hidden",
                    (int)index);
@@ -404,7 +465,13 @@ bool SDisplayCoreDXGI::captureFrame(size_t index, unsigned timeoutMs)
   }
 
   if (o.fresh) {
-    rects.push_back({0, 0, o.rect.width(), o.rect.height()});
+    // The whole frame, which is turned against the output when that is
+    // rotated by a quarter
+    if ((o.rotation == DXGI_MODE_ROTATION_ROTATE90) ||
+        (o.rotation == DXGI_MODE_ROTATION_ROTATE270))
+      rects.push_back({0, 0, o.rect.height(), o.rect.width()});
+    else
+      rects.push_back({0, 0, o.rect.width(), o.rect.height()});
   } else if (fi.TotalMetadataBufferSize) {
     std::vector<uint8_t> meta(fi.TotalMetadataBufferSize);
     UINT size;
