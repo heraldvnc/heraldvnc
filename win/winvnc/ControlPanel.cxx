@@ -28,7 +28,7 @@ void ControlPanel::initDialog()
     "Status"
   };
   // Shares of the list's width: the name gets the most
-  const int ColumnShares[] = {35, 30, 15, 20};
+  const int ColumnShares[] = {38, 24, 17, 21};
   HWND list = GetDlgItem(handle, IDC_LIST_CONNECTIONS);
   RECT r;
 

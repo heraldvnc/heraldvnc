@@ -20,6 +20,8 @@
 #include <config.h>
 #endif
 
+#include <string>
+
 #include <core/LogWriter.h>
 
 #include <rfb_win32/AboutDialog.h>
@@ -41,13 +43,16 @@ bool AboutDialog::showDialog() {
 }
 
 void AboutDialog::initDialog() {
-  // Set the build time field
-  SetWindowText(GetDlgItem(handle, BuildTime), BUILD_TIMESTAMP);
+  // Set the build time field (CMake writes it in UTC)
+  SetWindowText(GetDlgItem(handle, BuildTime),
+                (std::string("Built ") + BUILD_TIMESTAMP + " UTC").c_str());
 
   // Get our executable's version info
   FileVersionInfo verInfo;
 
-  SetWindowText(GetDlgItem(handle, Version), verInfo.getVerString("ProductVersion"));
+  SetWindowText(GetDlgItem(handle, Version),
+                (std::string("Version ") +
+                 verInfo.getVerString("ProductVersion")).c_str());
   SetWindowText(GetDlgItem(handle, Copyright), verInfo.getVerString("LegalCopyright"));
   SetWindowText(GetDlgItem(handle, Description), verInfo.getVerString("ProductName"));
 }

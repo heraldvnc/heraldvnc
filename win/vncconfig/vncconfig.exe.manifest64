@@ -6,7 +6,7 @@
    name="HeraldVNC.heraldvnc-config.exe"
    type="win32"
 />
-<description>.NET control deployment tool</description>
+<description>HeraldVNC</description>
 <dependency>
    <dependentAssembly>
      <assemblyIdentity

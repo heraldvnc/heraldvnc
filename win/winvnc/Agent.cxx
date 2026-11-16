@@ -251,7 +251,7 @@ bool Agent::setClientsStatus(ListConnInfo* info)
   if (!info->Empty()) {
     for (info->iBegin(); !info->iEnd(); info->iNext())
       entries.push_back({info->iGetConn(), "",
-                         (uint8_t)info->iGetStatus()});
+                         (uint8_t)info->iGetStatus(), "", 0});
   }
 
   MessageWriter msg(MsgSetClients);
@@ -306,7 +306,7 @@ void Agent::disconnectSession(uint64_t id)
     acceptNew = !clients.getDisable();
   }
   MessageWriter msg(MsgSetClients);
-  writeClients(msg, acceptNew, {{id, "", ClientDisconnect}}, false);
+  writeClients(msg, acceptNew, {{id, "", ClientDisconnect, "", 0}}, false);
   queue(msg);
 }
 

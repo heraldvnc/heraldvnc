@@ -41,9 +41,9 @@ namespace winvnc {
     //             renamed or written in it.
     //   File:     a program or DLL in it. It may not be written, removed
     //             or renamed.
-    //   Ancestor: a folder above it. Others may add folders to it (C:\
-    //             lets anyone), but not remove or rename what's in it, nor
-    //             it.
+    //   Ancestor: a folder above it. Others may add folders to it (the
+    //             root of C: lets anyone), but not remove or rename what's
+    //             in it, nor it.
     enum class Kind { Folder, File, Ancestor };
 
     // Whether only SYSTEM, Administrators and TrustedInstaller can change
