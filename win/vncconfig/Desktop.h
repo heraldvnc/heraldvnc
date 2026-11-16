@@ -21,16 +21,26 @@
 #include <rfb_win32/Registry.h>
 #include <rfb_win32/Dialog.h>
 #include <rfb_win32/SDisplay.h>
+#include <rfb_win32/WMPoller.h>
+#include <rfb/ServerCore.h>
 
 namespace rfb {
 
   namespace win32 {
 
-    class DesktopPage : public PropSheetPage {
+    // How the screen is captured, and what happens to the desktop while
+    // someone is connected and after the last one leaves
+    class DisplayPage : public PropSheetPage {
     public:
-      DesktopPage(const RegKey& rk)
+      DisplayPage(const RegKey& rk)
         : PropSheetPage(GetModuleHandle(nullptr), MAKEINTRESOURCE(IDD_DESKTOP)), regKey(rk) {}
       void initDialog() override {
+        setItemChecked(IDC_USEDXGI, rfb::win32::SDisplay::updateMethod == 3);
+        setItemChecked(IDC_USEPOLLING, rfb::win32::SDisplay::updateMethod == 0);
+        setItemChecked(IDC_USEHOOKS, (rfb::win32::SDisplay::updateMethod == 1));
+        setItemChecked(IDC_POLLCONSOLES, rfb::win32::WMPoller::poll_console_windows);
+        setItemChecked(IDC_CAPTUREBLT, rfb::win32::DeviceFrameBuffer::useCaptureBlt);
+
         bool disconnectLock = rfb::win32::SDisplay::disconnectAction == "Lock";
         bool disconnectLogoff = rfb::win32::SDisplay::disconnectAction == "Logoff";
         setItemChecked(IDC_DISCONNECT_LOGOFF, disconnectLogoff);
@@ -38,25 +48,39 @@ namespace rfb {
         setItemChecked(IDC_DISCONNECT_NONE, !disconnectLock && !disconnectLogoff);
         setItemChecked(IDC_REMOVE_WALLPAPER, rfb::win32::SDisplay::removeWallpaper);
         setItemChecked(IDC_DISABLE_EFFECTS, rfb::win32::SDisplay::disableEffects);
+        onCommand(IDC_USEHOOKS, 0);
       }
       bool onCommand(int id, int /*cmd*/) override {
         switch (id) {
+        case IDC_USEDXGI:
+        case IDC_USEPOLLING:
+        case IDC_USEHOOKS:
+        case IDC_POLLCONSOLES:
+        case IDC_CAPTUREBLT:
         case IDC_DISCONNECT_LOGOFF:
         case IDC_DISCONNECT_LOCK:
         case IDC_DISCONNECT_NONE:
         case IDC_REMOVE_WALLPAPER:
         case IDC_DISABLE_EFFECTS:
-          bool disconnectLock = rfb::win32::SDisplay::disconnectAction == "Lock";
-          bool disconnectLogoff = rfb::win32::SDisplay::disconnectAction == "Logoff";
-          setChanged((disconnectLogoff != isItemChecked(IDC_DISCONNECT_LOGOFF)) ||
-                     (disconnectLock != isItemChecked(IDC_DISCONNECT_LOCK)) ||
-                     (isItemChecked(IDC_REMOVE_WALLPAPER) != rfb::win32::SDisplay::removeWallpaper) ||
-                     (isItemChecked(IDC_DISABLE_EFFECTS) != rfb::win32::SDisplay::disableEffects));
+          setChanged(isChanged());
+          enableItem(IDC_POLLCONSOLES, isItemChecked(IDC_USEHOOKS));
           break;
         }
         return false;
       }
       bool onOk() override {
+        if (isItemChecked(IDC_USEDXGI))
+          regKey.setInt("UpdateMethod", 3);
+        if (isItemChecked(IDC_USEPOLLING))
+          regKey.setInt("UpdateMethod", 0);
+        if (isItemChecked(IDC_USEHOOKS))
+          regKey.setInt("UpdateMethod", 1);
+        regKey.setBool("PollConsoleWindows", isItemChecked(IDC_POLLCONSOLES));
+        regKey.setBool("UseCaptureBlt", isItemChecked(IDC_CAPTUREBLT));
+
+        // *** LEGACY compatibility ***
+        regKey.setBool("UseHooks", isItemChecked(IDC_USEHOOKS));
+
         const char* action = "None";
         if (isItemChecked(IDC_DISCONNECT_LOGOFF))
           action = "Logoff";
@@ -68,6 +92,19 @@ namespace rfb {
         return true;
       }
     protected:
+      bool isChanged() {
+        bool disconnectLock = rfb::win32::SDisplay::disconnectAction == "Lock";
+        bool disconnectLogoff = rfb::win32::SDisplay::disconnectAction == "Logoff";
+        return ((rfb::win32::SDisplay::updateMethod == 3) != isItemChecked(IDC_USEDXGI)) ||
+          ((rfb::win32::SDisplay::updateMethod == 0) != isItemChecked(IDC_USEPOLLING)) ||
+          ((rfb::win32::SDisplay::updateMethod == 1) != isItemChecked(IDC_USEHOOKS)) ||
+          (rfb::win32::WMPoller::poll_console_windows != isItemChecked(IDC_POLLCONSOLES)) ||
+          (rfb::win32::DeviceFrameBuffer::useCaptureBlt != isItemChecked(IDC_CAPTUREBLT)) ||
+          (disconnectLogoff != isItemChecked(IDC_DISCONNECT_LOGOFF)) ||
+          (disconnectLock != isItemChecked(IDC_DISCONNECT_LOCK)) ||
+          (isItemChecked(IDC_REMOVE_WALLPAPER) != rfb::win32::SDisplay::removeWallpaper) ||
+          (isItemChecked(IDC_DISABLE_EFFECTS) != rfb::win32::SDisplay::disableEffects);
+      }
       RegKey regKey;
     };
 

@@ -145,8 +145,9 @@ icon opens the connections list: who is connected (the name, marked
 "(unverified)" when it wasn't checked), from where, since when, and with what
 control. The tray has no "Add new client" (connecting out to a listening
 viewer) unless `ShowAddNewClient` is on, and with the service no Close: an
-administrator stops the service. The settings are on the Access page of `heraldvnc-config`;
-each can also be set by policy under `HKLM\SOFTWARE\Policies\HeraldVNC\Server`,
+administrator stops the service. The settings are on the Access and
+Notifications pages of `heraldvnc-config`; each can also be set by policy
+under `HKLM\SOFTWARE\Policies\HeraldVNC\Server`,
 which wins and shows the setting grayed out. Every decision is written to the
 Application event log.
 

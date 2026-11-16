@@ -46,8 +46,6 @@ static LogWriter vlog("main");
 #include "Access.h"
 #include "Authentication.h"
 #include "Connections.h"
-#include "Sharing.h"
-#include "Hooking.h"
 #include "Inputs.h"
 #include "Legacy.h"
 #include "Desktop.h"
@@ -193,15 +191,13 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE /*prev*/, char* /*cmdLine*/, int /*
 
       // Build the dialog
       std::list<PropSheetPage*> pages;
-      AccessPage access(rootKey); pages.push_back(&access);
       SecPage auth(rootKey); pages.push_back(&auth);
       auth.setWarnPasswdInsecure(warnOnChangePassword);
-      ConnectionsPage conn(rootKey); pages.push_back(&conn);
+      AccessPage access(rootKey); pages.push_back(&access);
+      NotificationsPage notifications(rootKey); pages.push_back(&notifications);
+      ConnectionsPage conn(rootKey, configKey == HKEY_CURRENT_USER); pages.push_back(&conn);
       InputsPage inputs(rootKey); pages.push_back(&inputs);
-      SharingPage sharing(rootKey); pages.push_back(&sharing);
-      DesktopPage desktop(rootKey); pages.push_back(&desktop);
-      HookingPage hooks(rootKey); pages.push_back(&hooks);
-      LegacyPage legacy(rootKey, configKey == HKEY_CURRENT_USER); pages.push_back(&legacy);
+      DisplayPage display(rootKey); pages.push_back(&display);
 
       // Load the default icon to use
       HICON icon = (HICON)LoadImage(inst, MAKEINTRESOURCE(IDI_ICON), IMAGE_ICON, 0, 0, LR_SHARED);

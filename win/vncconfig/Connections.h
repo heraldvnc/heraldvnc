@@ -36,6 +36,8 @@
 
 #include <network/TcpSocket.h>
 
+#include "Legacy.h"
+
 static core::IntParameter port_number("PortNumber",
   _("TCP port to listen for RFB protocol"),
   5900, 0, 65535);
@@ -93,16 +95,23 @@ namespace rfb {
       std::string pattern;
     };
 
+    // The port, who may connect, sharing and the VNC 3.3 leftovers
     class ConnectionsPage : public PropSheetPage {
     public:
-      ConnectionsPage(const RegKey& rk)
-        : PropSheetPage(GetModuleHandle(nullptr), MAKEINTRESOURCE(IDD_CONNECTIONS)), regKey(rk) {}
+      ConnectionsPage(const RegKey& rk, bool userSettings)
+        : PropSheetPage(GetModuleHandle(nullptr), MAKEINTRESOURCE(IDD_CONNECTIONS)),
+          regKey(rk), legacy(rk, userSettings) {}
       void initDialog() override {
         vlog.debug("Set IDC_PORT %d", (int)port_number);
         setItemInt(IDC_PORT, port_number ? port_number : 5900);
         setItemChecked(IDC_RFB_ENABLE, port_number != 0);
         setItemInt(IDC_IDLE_TIMEOUT, rfb::Server::idleTimeout);
         setItemChecked(IDC_LOCALHOST, localHost);
+        setItemChecked(IDC_DISCONNECT_CLIENTS, rfb::Server::disconnectClients);
+        setItemChecked(IDC_SHARE_NEVER, rfb::Server::neverShared);
+        setItemChecked(IDC_SHARE_ALWAYS, rfb::Server::alwaysShared);
+        setItemChecked(IDC_SHARE_CLIENT, !(rfb::Server::neverShared || rfb::Server::alwaysShared));
+        setItemChecked(IDC_PROTOCOL_3_3, rfb::Server::protocol3_3);
 
         HWND listBox = GetDlgItem(handle, IDC_HOSTS);
         while (SendMessage(listBox, LB_GETCOUNT, 0, 0))
@@ -137,6 +146,32 @@ namespace rfb {
           if (cmd == EN_CHANGE)
             setChanged(isChanged());
           return false;
+
+        case IDC_SHARE_ALWAYS:
+        case IDC_SHARE_NEVER:
+        case IDC_SHARE_CLIENT:
+        case IDC_DISCONNECT_CLIENTS:
+        case IDC_PROTOCOL_3_3:
+          setChanged(isChanged());
+          return false;
+
+        case IDC_LEGACY_IMPORT:
+          {
+            DWORD result = MsgBox(nullptr,
+              "Importing your legacy VNC 3.3 settings will overwrite your existing settings.\n"
+              "Are you sure you wish to continue?",
+              MB_ICONWARNING | MB_YESNO);
+            if (result == IDYES) {
+              legacy.LoadPrefs();
+              MsgBox(nullptr, "Imported VNC 3.3 settings successfully.",
+                     MB_ICONINFORMATION | MB_OK);
+
+              // Sleep to allow RegConfig thread to reload settings
+              Sleep(1000);
+              propSheet->reInitPages();
+            }
+          }
+          return true;
 
         case IDC_RFB_ENABLE:
         case IDC_LOCALHOST:
@@ -235,6 +270,10 @@ namespace rfb {
         regKey.setInt("IdleTimeout", getItemInt(IDC_IDLE_TIMEOUT));
         regKey.setInt("LocalHost", isItemChecked(IDC_LOCALHOST));
         regKey.setString("Hosts", getHosts().c_str());
+        regKey.setBool("DisconnectClients", isItemChecked(IDC_DISCONNECT_CLIENTS));
+        regKey.setBool("AlwaysShared", isItemChecked(IDC_SHARE_ALWAYS));
+        regKey.setBool("NeverShared", isItemChecked(IDC_SHARE_NEVER));
+        regKey.setBool("Protocol3.3", isItemChecked(IDC_PROTOCOL_3_3));
         return true;
       }
       bool isChanged() {
@@ -243,7 +282,11 @@ namespace rfb {
           return (new_hosts != (const char*)hosts) ||
               (localHost != isItemChecked(IDC_LOCALHOST)) ||
               (port_number != getItemInt(IDC_PORT)) ||
-              (rfb::Server::idleTimeout != getItemInt(IDC_IDLE_TIMEOUT));
+              (rfb::Server::idleTimeout != getItemInt(IDC_IDLE_TIMEOUT)) ||
+              (isItemChecked(IDC_DISCONNECT_CLIENTS) != rfb::Server::disconnectClients) ||
+              (isItemChecked(IDC_SHARE_NEVER) != rfb::Server::neverShared) ||
+              (isItemChecked(IDC_SHARE_ALWAYS) != rfb::Server::alwaysShared) ||
+              (isItemChecked(IDC_PROTOCOL_3_3) != rfb::Server::protocol3_3);
         } catch (std::exception&) {
           return false;
         }
@@ -268,6 +311,7 @@ namespace rfb {
     protected:
       RegKey regKey;
       ConnHostDialog hostDialog;
+      LegacyImport legacy;
     };
 
   };

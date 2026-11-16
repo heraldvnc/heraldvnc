@@ -66,98 +66,97 @@ IDI_ICON                ICON    DISCARDABLE     "vncconfig.ico"
 // Dialog
 //
 
-IDD_SECURITY DIALOGEX DISCARDABLE  0, 0, 218, 232
+IDD_SECURITY DIALOGEX DISCARDABLE  0, 0, 351, 124
 STYLE DS_MODALFRAME | DS_CONTROL | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "Security"
 FONT 9, "Segoe UI", 400, 0, 0x1
 BEGIN
-    GROUPBOX        "Viewers connecting directly (RSA-AES, encrypted)",IDC_STATIC,7,7,204,58
-    CONTROL         "Windows account",IDC_LOGIN_ACCOUNT,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,14,19,190,10
-    LTEXT           "Administrators and members of HeraldVNC Users (PlainUsers)",IDC_STATIC,26,30,180,8
-    CONTROL         "VNC password",IDC_LOGIN_VNCPASS,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,14,45,100,10
-    PUSHBUTTON      "Set password...",IDC_AUTH_VNC_PASSWD,136,43,68,14
-    GROUPBOX        "Apache Guacamole (encrypted, anonymous TLS)",IDC_STATIC,7,70,204,40
-    CONTROL         "Windows account (TLSPlain)",IDC_GUAC_ACCOUNT,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,14,82,190,10
-    CONTROL         "VNC password (TLSVnc)",IDC_GUAC_VNCPASS,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,14,95,190,10
-    GROUPBOX        "X.509 certificate",IDC_STATIC,7,115,204,46
-    CONTROL         "Also offer TLS with this certificate",IDC_USE_X509,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,14,127,190,10
-    PUSHBUTTON      "Certificate...",IDC_LOAD_CERT,14,141,90,14
-    PUSHBUTTON      "Private key...",IDC_LOAD_CERTKEY,114,141,90,14
-    GROUPBOX        "Not encrypted (not recommended)",IDC_STATIC,7,166,204,40
-    CONTROL         "VNC password without encryption (VncAuth)",IDC_LEGACY_VNCAUTH,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,14,178,190,10
-    CONTROL         "No password (None)",IDC_LEGACY_NONE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,14,191,190,10
+    GROUPBOX        "Direct viewers (RSA-AES, encrypted)",IDC_STATIC,7,7,165,66
+    CONTROL         "Windows account",IDC_LOGIN_ACCOUNT,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,14,19,151,10
+    LTEXT           "Administrators and members of HeraldVNC Users (PlainUsers)",IDC_STATIC,26,30,139,16
+    CONTROL         "VNC password",IDC_LOGIN_VNCPASS,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,14,52,70,10
+    PUSHBUTTON      "Set password...",IDC_AUTH_VNC_PASSWD,97,50,68,14
+    GROUPBOX        "Apache Guacamole (anonymous TLS)",IDC_STATIC,7,79,165,40
+    CONTROL         "Windows account (TLSPlain)",IDC_GUAC_ACCOUNT,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,14,91,151,10
+    CONTROL         "VNC password (TLSVnc)",IDC_GUAC_VNCPASS,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,14,104,151,10
+    GROUPBOX        "X.509 certificate",IDC_STATIC,179,7,165,46
+    CONTROL         "Also offer TLS with this certificate",IDC_USE_X509,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,186,19,151,10
+    PUSHBUTTON      "Certificate...",IDC_LOAD_CERT,186,33,72,14
+    PUSHBUTTON      "Private key...",IDC_LOAD_CERTKEY,265,33,72,14
+    GROUPBOX        "Not encrypted (not recommended)",IDC_STATIC,179,59,165,40
+    CONTROL         "VNC password, not encrypted (VncAuth)",IDC_LEGACY_VNCAUTH,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,186,71,151,10
+    CONTROL         "No password (None)",IDC_LEGACY_NONE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,186,84,151,10
 END
 
-IDD_ACCESS DIALOGEX DISCARDABLE  0, 0, 218, 238
+IDD_ACCESS DIALOGEX DISCARDABLE  0, 0, 351, 120
 STYLE DS_MODALFRAME | DS_CONTROL | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "Access"
 FONT 9, "Segoe UI", 400, 0, 0x1
 BEGIN
-    LTEXT           "When someone connects:",IDC_STATIC,7,7,204,10
-    COMBOBOX        IDC_ACCESS_MODE,7,18,204,90,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
-    LTEXT           "Control after (seconds, unless refused):",IDC_STATIC,7,36,150,10
-    EDITTEXT        IDC_ALLOW_SECONDS,170,34,41,13,ES_NUMBER
-    LTEXT           "Time to answer (seconds):",IDC_STATIC,7,52,150,10
-    EDITTEXT        IDC_PROMPT_SECONDS,170,50,41,13,ES_NUMBER
-    LTEXT           "An approval lasts (minutes):",IDC_STATIC,7,68,150,10
-    EDITTEXT        IDC_APPROVAL_MINUTES,170,66,41,13,ES_NUMBER
-    LTEXT           "Wait after a refusal (seconds):",IDC_STATIC,7,84,150,10
-    EDITTEXT        IDC_COOLDOWN_SECONDS,170,82,41,13,ES_NUMBER
+    LTEXT           "When someone connects:",IDC_STATIC,7,9,90,10
+    COMBOBOX        IDC_ACCESS_MODE,100,7,244,90,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "Control after (seconds, unless refused):",IDC_STATIC,7,30,133,10
+    EDITTEXT        IDC_ALLOW_SECONDS,142,28,30,13,ES_NUMBER
+    LTEXT           "Time to answer (seconds):",IDC_STATIC,179,30,133,10
+    EDITTEXT        IDC_PROMPT_SECONDS,314,28,30,13,ES_NUMBER
+    LTEXT           "An approval lasts (minutes):",IDC_STATIC,7,46,133,10
+    EDITTEXT        IDC_APPROVAL_MINUTES,142,44,30,13,ES_NUMBER
+    LTEXT           "Wait after a refusal (seconds):",IDC_STATIC,179,46,133,10
+    EDITTEXT        IDC_COOLDOWN_SECONDS,314,44,30,13,ES_NUMBER
     CONTROL         "Only accept connections with a user name",IDC_REQUIRE_NAMED,
-                    "Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,100,204,12
+                    "Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,64,337,10
     CONTROL         "Let remote users use UAC prompts and the lock screen",
-                    IDC_REMOTE_SECURE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,114,204,12
-    CONTROL         "Let the local user tighten remote access for their session",IDC_ALLOW_RAISE,
-                    "Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,128,204,12
-    CONTROL         "Show ""Add new client"" in the tray menu (connect out)",IDC_SHOW_ADD_CLIENT,
-                    "Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,142,204,12
-    GROUPBOX        "While someone is connected",IDC_STATIC,7,158,204,46
-    LTEXT           "Banner across the top of every monitor:",IDC_STATIC,13,172,148,10
-    COMBOBOX        IDC_SHOW_BANNER,150,170,57,60,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
-    LTEXT           "Show the notification for (seconds):",IDC_STATIC,13,187,150,10
-    EDITTEXT        IDC_NOTIFY_SECONDS,166,185,41,13,ES_NUMBER
-    LTEXT           "",IDC_POLICY_NOTE,7,209,204,26
+                    IDC_REMOTE_SECURE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,78,337,10
+    LTEXT           "",IDC_POLICY_NOTE,7,96,337,20
 END
 
-IDD_CONNECTIONS DIALOGEX DISCARDABLE  0, 0, 218, 198
+IDD_NOTIFICATIONS DIALOGEX DISCARDABLE  0, 0, 351, 134
+STYLE DS_MODALFRAME | DS_CONTROL | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Notifications"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    GROUPBOX        "While someone is connected",IDC_STATIC,7,7,337,46
+    LTEXT           "Banner across the top of every monitor:",IDC_STATIC,14,21,143,10
+    COMBOBOX        IDC_SHOW_BANNER,160,19,70,60,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "Show the notification for (seconds):",IDC_STATIC,14,37,143,10
+    EDITTEXT        IDC_NOTIFY_SECONDS,160,35,30,13,ES_NUMBER
+    GROUPBOX        "Tray menu",IDC_STATIC,7,59,337,40
+    CONTROL         "Let the local user tighten remote access for their session",IDC_ALLOW_RAISE,
+                    "Button",BS_AUTOCHECKBOX | WS_TABSTOP,14,71,323,10
+    CONTROL         "Show ""Add new client"" (connect out to a listening viewer)",IDC_SHOW_ADD_CLIENT,
+                    "Button",BS_AUTOCHECKBOX | WS_TABSTOP,14,84,323,10
+    LTEXT           "",IDC_POLICY_NOTE,7,105,337,26
+END
+
+IDD_CONNECTIONS DIALOGEX DISCARDABLE  0, 0, 351, 162
 STYLE DS_MODALFRAME | DS_CONTROL | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "Connections"
 FONT 9, "Segoe UI", 400, 0, 0x1
 BEGIN
-    CONTROL         "Accept connections on port:",IDC_RFB_ENABLE,"Button",
-                    BS_AUTOCHECKBOX | WS_TABSTOP,7,10,138,15
-    EDITTEXT        IDC_PORT,150,10,61,15,ES_AUTOHSCROLL | ES_NUMBER
-    LTEXT           "Disconnect idle clients after (seconds):",IDC_STATIC,7,
-                    25,138,15,SS_CENTERIMAGE
-    EDITTEXT        IDC_IDLE_TIMEOUT,150,25,61,15,ES_AUTOHSCROLL | ES_NUMBER
-    GROUPBOX        "Access control",IDC_STATIC,7,55,204,135
-    CONTROL         "Only accept connections from the local machine",
-                    IDC_LOCALHOST,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,15,
-                    70,190,15
-    LISTBOX         IDC_HOSTS,15,90,130,95,LBS_NOINTEGRALHEIGHT | WS_VSCROLL | 
-                    WS_TABSTOP
-    PUSHBUTTON      "&Add",IDC_HOST_ADD,150,90,55,15
-    PUSHBUTTON      "&Remove",IDC_HOST_REMOVE,150,110,55,15
-    PUSHBUTTON      "Move Up",IDC_HOST_UP,150,130,55,15
-    PUSHBUTTON      "Move Down",IDC_HOST_DOWN,150,150,55,15
-    PUSHBUTTON      "&Edit",IDC_HOST_EDIT,150,170,55,15
-END
-
-IDD_HOOKING DIALOGEX DISCARDABLE  0, 0, 197, 101
-STYLE DS_MODALFRAME | DS_CONTROL | WS_POPUP | WS_CAPTION | WS_SYSMENU
-CAPTION "Capture method"
-FONT 9, "Segoe UI", 400, 0, 0x1
-BEGIN
-    CONTROL         "Use DXGI Desktop Duplication (fastest)",IDC_USEDXGI,
-                    "Button",BS_AUTORADIOBUTTON | WS_GROUP,7,10,183,15
-    CONTROL         "Poll for changes to the desktop",IDC_USEPOLLING,"Button",
-                    BS_AUTORADIOBUTTON,7,25,183,15
-    CONTROL         "Use VNC hooks to track changes",IDC_USEHOOKS,"Button",
-                    BS_AUTORADIOBUTTON,7,40,183,15
-    CONTROL         "Poll console windows for updates",IDC_POLLCONSOLES,
-                    "Button",BS_AUTOCHECKBOX | WS_TABSTOP,25,55,165,15
-    CONTROL         "Capture alpha-blended windows",IDC_CAPTUREBLT,"Button",
-                    BS_AUTOCHECKBOX | WS_TABSTOP,7,70,183,15
+    CONTROL         "Accept connections on port:",IDC_RFB_ENABLE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,9,110,10
+    EDITTEXT        IDC_PORT,125,7,47,13,ES_AUTOHSCROLL | ES_NUMBER
+    LTEXT           "Disconnect idle clients after (seconds):",IDC_STATIC,7,26,133,10
+    EDITTEXT        IDC_IDLE_TIMEOUT,142,24,30,13,ES_AUTOHSCROLL | ES_NUMBER
+    GROUPBOX        "Access control",IDC_STATIC,7,44,165,114
+    CONTROL         "Only connections from this computer",IDC_LOCALHOST,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,14,56,151,10
+    LISTBOX         IDC_HOSTS,14,70,96,82,LBS_NOINTEGRALHEIGHT | WS_VSCROLL | WS_TABSTOP
+    PUSHBUTTON      "&Add",IDC_HOST_ADD,115,70,50,14
+    PUSHBUTTON      "&Remove",IDC_HOST_REMOVE,115,87,50,14
+    PUSHBUTTON      "Move Up",IDC_HOST_UP,115,104,50,14
+    PUSHBUTTON      "Move Down",IDC_HOST_DOWN,115,121,50,14
+    PUSHBUTTON      "&Edit",IDC_HOST_EDIT,115,138,50,14
+    GROUPBOX        "Sharing",IDC_STATIC,179,7,165,74
+    CONTROL         "Always treat new connections as shared",IDC_SHARE_ALWAYS,
+                    "Button",BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP,186,19,151,10
+    CONTROL         "Never treat new connections as shared",IDC_SHARE_NEVER,
+                    "Button",BS_AUTORADIOBUTTON,186,32,151,10
+    CONTROL         "Use the viewer's sharing setting",IDC_SHARE_CLIENT,
+                    "Button",BS_AUTORADIOBUTTON,186,45,151,10
+    CONTROL         "Non-shared connections replace existing ones",IDC_DISCONNECT_CLIENTS,
+                    "Button",BS_AUTOCHECKBOX | BS_MULTILINE | WS_GROUP | WS_TABSTOP,186,58,151,18
+    GROUPBOX        "VNC 3.3",IDC_STATIC,179,87,165,48
+    PUSHBUTTON      "&Import VNC 3.3 settings",IDC_LEGACY_IMPORT,186,99,100,14,WS_GROUP
+    CONTROL         "Only use protocol version 3.3",IDC_PROTOCOL_3_3,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,186,118,151,10
 END
 
 IDD_AUTH_VNC_PASSWD DIALOGEX DISCARDABLE  0, 0, 212, 70
@@ -172,16 +171,6 @@ BEGIN
     EDITTEXT        IDC_PASSWORD2,75,30,130,14,ES_PASSWORD | ES_AUTOHSCROLL
     DEFPUSHBUTTON   "OK",IDOK,100,50,50,15
     PUSHBUTTON      "Cancel",IDCANCEL,155,50,50,15
-END
-
-IDD_LEGACY DIALOGEX DISCARDABLE  0, 0, 166, 92
-STYLE DS_MODALFRAME | DS_CONTROL | WS_POPUP | WS_CAPTION | WS_SYSMENU
-CAPTION "Legacy"
-FONT 9, "Segoe UI", 400, 0, 0x1
-BEGIN
-    PUSHBUTTON      "&Import VNC 3.3 settings",IDC_LEGACY_IMPORT,7,10,92,20
-    CONTROL         "Only use protocol version 3.3",IDC_PROTOCOL_3_3,"Button",
-                    BS_AUTOCHECKBOX | WS_TABSTOP,7,35,152,15
 END
 
 IDD_CONN_HOST DIALOGEX DISCARDABLE  0, 0, 225, 57
@@ -199,45 +188,18 @@ BEGIN
     LTEXT           "e.g. 192.168.0.0/16",IDC_STATIC,65,20,100,15
 END
 
-IDD_SHARING DIALOGEX DISCARDABLE  0, 0, 186, 95
-STYLE DS_MODALFRAME | DS_CONTROL | WS_POPUP | WS_CAPTION | WS_SYSMENU
-CAPTION "Sharing"
-FONT 9, "Segoe UI", 400, 0, 0x1
-BEGIN
-    CONTROL         "Always treat new connections as shared",
-                    IDC_SHARE_ALWAYS,"Button",BS_AUTORADIOBUTTON | WS_GROUP,
-                    7,10,172,15
-    CONTROL         "Never treat new connections as shared",IDC_SHARE_NEVER,
-                    "Button",BS_AUTORADIOBUTTON,7,25,172,15
-    CONTROL         "Use client's preferred sharing setting",
-                    IDC_SHARE_CLIENT,"Button",BS_AUTORADIOBUTTON,7,40,172,15
-    CONTROL         "Non-shared connections replace existing ones",
-                    IDC_DISCONNECT_CLIENTS,"Button",BS_AUTOCHECKBOX | 
-                    WS_TABSTOP,7,55,172,15
-END
-
-IDD_INPUTS DIALOGEX DISCARDABLE  0, 0, 186, 119
+IDD_INPUTS DIALOGEX DISCARDABLE  0, 0, 351, 110
 STYLE DS_MODALFRAME | DS_CONTROL | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "Inputs"
 FONT 9, "Segoe UI", 400, 0, 0x1
 BEGIN
-    CONTROL         "Accept pointer events from clients",IDC_ACCEPT_PTR,
-                    "Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,10,172,15
-    CONTROL         "Accept keyboard events from clients",IDC_ACCEPT_KEYS,
-                    "Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,25,172,15
-    CONTROL         "Send raw keyboard events to applications",IDC_RAW_KEYBOARD,
-                    "Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,40,172,15
-    CONTROL         "Accept clipboard updates from clients",
-                    IDC_ACCEPT_CUTTEXT,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,
-                    7,55,172,15
-    CONTROL         "Send clipboard updates to clients",IDC_SEND_CUTTEXT,
-                    "Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,70,172,15
-    CONTROL         "Allow input events to affect the screen-saver",
-                    IDC_AFFECT_SCREENSAVER,"Button",BS_AUTOCHECKBOX | 
-                    WS_TABSTOP,7,85,172,15
-    CONTROL         "Disable local inputs while server is in use",
-                    IDC_DISABLE_LOCAL_INPUTS,"Button",BS_AUTOCHECKBOX | 
-                    WS_TABSTOP,7,110,172,15
+    CONTROL         "Accept pointer events from clients",IDC_ACCEPT_PTR,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,9,337,10
+    CONTROL         "Accept keyboard events from clients",IDC_ACCEPT_KEYS,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,22,337,10
+    CONTROL         "Send raw keyboard events to applications",IDC_RAW_KEYBOARD,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,35,337,10
+    CONTROL         "Accept clipboard updates from clients",IDC_ACCEPT_CUTTEXT,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,48,337,10
+    CONTROL         "Send clipboard updates to clients",IDC_SEND_CUTTEXT,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,61,337,10
+    CONTROL         "Allow input events to affect the screen-saver",IDC_AFFECT_SCREENSAVER,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,74,337,10
+    CONTROL         "Disable local inputs while server is in use",IDC_DISABLE_LOCAL_INPUTS,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,93,337,10
 END
 
 IDD_ABOUT DIALOGEX DISCARDABLE  0, 0, 300, 104
@@ -256,205 +218,33 @@ BEGIN
     DEFPUSHBUTTON   "OK",IDOK,239,83,54,14
 END
 
-IDD_DESKTOP DIALOGEX DISCARDABLE  0, 0, 185, 137
-STYLE DS_MODALFRAME | DS_SETFOREGROUND | DS_CONTROL | WS_POPUP | WS_CAPTION | 
-    WS_SYSMENU
-CAPTION "Desktop"
+IDD_DESKTOP DIALOGEX DISCARDABLE  0, 0, 351, 110
+STYLE DS_MODALFRAME | DS_CONTROL | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Display"
 FONT 9, "Segoe UI", 400, 0, 0x1
 BEGIN
-    GROUPBOX        "While connected",IDC_STATIC,7,5,171,45
+    GROUPBOX        "Capture method",IDC_STATIC,7,7,165,82
+    CONTROL         "Use DXGI Desktop Duplication (fastest)",IDC_USEDXGI,
+                    "Button",BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP,14,19,151,10
+    CONTROL         "Poll for changes to the desktop",IDC_USEPOLLING,"Button",
+                    BS_AUTORADIOBUTTON,14,32,151,10
+    CONTROL         "Use VNC hooks to track changes",IDC_USEHOOKS,"Button",
+                    BS_AUTORADIOBUTTON,14,45,151,10
+    CONTROL         "Poll console windows for updates",IDC_POLLCONSOLES,
+                    "Button",BS_AUTOCHECKBOX | WS_GROUP | WS_TABSTOP,26,58,139,10
+    CONTROL         "Capture alpha-blended windows",IDC_CAPTUREBLT,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,14,71,151,10
+    GROUPBOX        "While connected",IDC_STATIC,179,7,165,40
     CONTROL         "Remove wallpaper",IDC_REMOVE_WALLPAPER,"Button",
-                    BS_AUTOCHECKBOX | WS_TABSTOP,15,15,155,15
-    CONTROL         "Disable user interface effects",IDC_DISABLE_EFFECTS,
-                    "Button",BS_AUTOCHECKBOX | WS_TABSTOP,15,30,155,14
-    GROUPBOX        "When last client disconnects",IDC_STATIC,7,55,171,60
+                    BS_AUTOCHECKBOX | WS_GROUP | WS_TABSTOP,186,19,151,10
+    CONTROL         "Disable user interface effects",IDC_DISABLE_EFFECTS,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,186,32,151,10
+    GROUPBOX        "When the last client disconnects",IDC_STATIC,179,53,165,54
     CONTROL         "Do nothing",IDC_DISCONNECT_NONE,"Button",
-                    BS_AUTORADIOBUTTON,15,65,155,15
-    CONTROL         "Lock workstation",IDC_DISCONNECT_LOCK,"Button",
-                    BS_AUTORADIOBUTTON,15,80,155,15
-    CONTROL         "Logoff user",IDC_DISCONNECT_LOGOFF,"Button",
-                    BS_AUTORADIOBUTTON,15,95,155,15
+                    BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP,186,65,151,10
+    CONTROL         "Lock the computer",IDC_DISCONNECT_LOCK,"Button",
+                    BS_AUTORADIOBUTTON,186,78,151,10
+    CONTROL         "Sign the user out",IDC_DISCONNECT_LOGOFF,"Button",
+                    BS_AUTORADIOBUTTON,186,91,151,10
 END
-
-
-/////////////////////////////////////////////////////////////////////////////
-//
-// DESIGNINFO
-//
-
-#ifdef APSTUDIO_INVOKED
-GUIDELINES DESIGNINFO DISCARDABLE 
-BEGIN
-    IDD_AUTHENTICATION, DIALOG
-    BEGIN
-        LEFTMARGIN, 7
-        RIGHTMARGIN, 186
-        VERTGUIDE, 20
-        VERTGUIDE, 49
-        VERTGUIDE, 120
-        VERTGUIDE, 125
-        TOPMARGIN, 7
-        BOTTOMMARGIN, 128
-        HORZGUIDE, 10
-        HORZGUIDE, 25
-        HORZGUIDE, 30
-        HORZGUIDE, 45
-        HORZGUIDE, 50
-        HORZGUIDE, 65
-        HORZGUIDE, 70
-        HORZGUIDE, 85
-        HORZGUIDE, 90
-        HORZGUIDE, 105
-        HORZGUIDE, 110
-        HORZGUIDE, 125
-    END
-
-    IDD_CONNECTIONS, DIALOG
-    BEGIN
-        LEFTMARGIN, 7
-        RIGHTMARGIN, 211
-        VERTGUIDE, 15
-        VERTGUIDE, 145
-        VERTGUIDE, 150
-        VERTGUIDE, 205
-        TOPMARGIN, 7
-        BOTTOMMARGIN, 191
-        HORZGUIDE, 10
-        HORZGUIDE, 25
-        HORZGUIDE, 40
-        HORZGUIDE, 55
-        HORZGUIDE, 70
-        HORZGUIDE, 85
-        HORZGUIDE, 90
-        HORZGUIDE, 105
-        HORZGUIDE, 110
-        HORZGUIDE, 125
-        HORZGUIDE, 130
-        HORZGUIDE, 145
-        HORZGUIDE, 150
-        HORZGUIDE, 165
-        HORZGUIDE, 170
-        HORZGUIDE, 185
-        HORZGUIDE, 190
-    END
-
-    IDD_HOOKING, DIALOG
-    BEGIN
-        LEFTMARGIN, 7
-        RIGHTMARGIN, 190
-        VERTGUIDE, 25
-        TOPMARGIN, 7
-        BOTTOMMARGIN, 94
-        HORZGUIDE, 10
-        HORZGUIDE, 25
-        HORZGUIDE, 40
-        HORZGUIDE, 55
-        HORZGUIDE, 70
-        HORZGUIDE, 85
-    END
-
-    IDD_AUTH_VNC_PASSWD, DIALOG
-    BEGIN
-        LEFTMARGIN, 7
-        RIGHTMARGIN, 205
-        VERTGUIDE, 70
-        VERTGUIDE, 75
-        VERTGUIDE, 90
-        VERTGUIDE, 100
-        VERTGUIDE, 150
-        VERTGUIDE, 155
-        VERTGUIDE, 205
-        TOPMARGIN, 7
-        BOTTOMMARGIN, 65
-        HORZGUIDE, 10
-        HORZGUIDE, 25
-        HORZGUIDE, 30
-        HORZGUIDE, 44
-        HORZGUIDE, 50
-        HORZGUIDE, 65
-    END
-
-    IDD_LEGACY, DIALOG
-    BEGIN
-        LEFTMARGIN, 7
-        RIGHTMARGIN, 159
-        TOPMARGIN, 7
-        BOTTOMMARGIN, 85
-        HORZGUIDE, 10
-        HORZGUIDE, 30
-        HORZGUIDE, 35
-        HORZGUIDE, 50
-    END
-
-    IDD_CONN_HOST, DIALOG
-    BEGIN
-        LEFTMARGIN, 7
-        RIGHTMARGIN, 220
-        VERTGUIDE, 60
-        VERTGUIDE, 65
-        VERTGUIDE, 115
-        VERTGUIDE, 165
-        VERTGUIDE, 170
-        TOPMARGIN, 5
-        BOTTOMMARGIN, 50
-        HORZGUIDE, 20
-        HORZGUIDE, 35
-    END
-
-    IDD_SHARING, DIALOG
-    BEGIN
-        LEFTMARGIN, 7
-        RIGHTMARGIN, 179
-        TOPMARGIN, 7
-        BOTTOMMARGIN, 88
-        HORZGUIDE, 10
-        HORZGUIDE, 25
-        HORZGUIDE, 40
-        HORZGUIDE, 55
-        HORZGUIDE, 70
-    END
-
-    IDD_INPUTS, DIALOG
-    BEGIN
-        LEFTMARGIN, 7
-        RIGHTMARGIN, 179
-        TOPMARGIN, 7
-        BOTTOMMARGIN, 112
-        HORZGUIDE, 10
-        HORZGUIDE, 25
-        HORZGUIDE, 40
-        HORZGUIDE, 55
-        HORZGUIDE, 70
-        HORZGUIDE, 85
-        HORZGUIDE, 95
-        HORZGUIDE, 110
-    END
-
-    IDD_ABOUT, DIALOG
-    BEGIN
-        LEFTMARGIN, 7
-        RIGHTMARGIN, 242
-        VERTGUIDE, 40
-        VERTGUIDE, 165
-        VERTGUIDE, 195
-        TOPMARGIN, 7
-        BOTTOMMARGIN, 85
-        HORZGUIDE, 7
-        HORZGUIDE, 25
-        HORZGUIDE, 40
-        HORZGUIDE, 55
-        HORZGUIDE, 70
-    END
-
-    IDD_DESKTOP, DIALOG
-    BEGIN
-        LEFTMARGIN, 7
-        RIGHTMARGIN, 182
-        TOPMARGIN, 7
-        BOTTOMMARGIN, 32
-    END
-END
-#endif    // APSTUDIO_INVOKED
 
 
 #ifndef _MAC

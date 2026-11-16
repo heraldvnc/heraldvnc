@@ -18,7 +18,8 @@
 
 // -=- Access.h
 //
-// The access mode (D21, D36) and the notifications (D35). A value the
+// Two pages: Access, who gets in and how (the access mode, D21, D36), and
+// Notifications, what the person at the PC sees (D35). A value the
 // organisation set by policy (HKLM\SOFTWARE\Policies\HeraldVNC\Server) is
 // shown greyed out with a note (HV-APP-1): the server ignores the setting
 // it would replace.
@@ -41,56 +42,13 @@ namespace rfb {
 
   namespace win32 {
 
-    class AccessPage : public PropSheetPage {
+    // The helpers both pages use: each value comes from the policy when
+    // the organization set one, and is then locked
+    class PolicyPage : public PropSheetPage {
     public:
-      AccessPage(const RegKey& rk)
-        : PropSheetPage(GetModuleHandle(nullptr), MAKEINTRESOURCE(IDD_ACCESS)),
+      PolicyPage(const RegKey& rk, int id)
+        : PropSheetPage(GetModuleHandle(nullptr), MAKEINTRESOURCE(id)),
           regKey(rk), anyPolicy(false), loading(false) {}
-
-      void initDialog() override {
-        loading = true;
-        anyPolicy = false;
-
-        HWND combo = GetDlgItem(handle, IDC_ACCESS_MODE);
-        SendMessage(combo, CB_RESETCONTENT, 0, 0);
-        for (int m = 0; m <= (int)winvnc::access::Mode::RequireReject; m++)
-          SendMessageA(combo, CB_ADDSTRING, 0, (LPARAM)modeLabel(m));
-
-        std::string mode = regKey.getString("AccessMode", "AllowUnlessRefused");
-        bool modePolicy = winvnc::policyString("AccessMode", &mode);
-        winvnc::access::Mode m;
-        if (!winvnc::access::parseMode(mode, &m))
-          m = winvnc::access::Mode::AllowUnlessRefused;
-        SendMessage(combo, CB_SETCURSEL, (int)m, 0);
-        lock(IDC_ACCESS_MODE, modePolicy);
-
-        number(IDC_ALLOW_SECONDS, "AllowSeconds", 10);
-        number(IDC_PROMPT_SECONDS, "PromptSeconds", 30);
-        number(IDC_APPROVAL_MINUTES, "ApprovalMinutes", 60);
-        number(IDC_COOLDOWN_SECONDS, "CooldownSeconds", 10);
-        flag(IDC_REQUIRE_NAMED, "RequireNamedUsers", false);
-        flag(IDC_REMOTE_SECURE, "RemoteSecureDesktop", true);
-        flag(IDC_ALLOW_RAISE, "AllowRaiseMode", true);
-        flag(IDC_SHOW_ADD_CLIENT, "ShowAddNewClient", false);
-        banner();
-        number(IDC_NOTIFY_SECONDS, "NotificationSeconds", 5);
-
-        std::string note;
-        if (anyPolicy)
-          note = _("Settings shown grayed out are set by your organization.");
-        if (winvnc::indicatorDisabledByPolicy()) {
-          if (!note.empty())
-            note += " ";
-          note += _("Your organization has turned off the notification, the "
-                    "banner and the blinking tray icon.");
-          enableItem(IDC_SHOW_BANNER, false);
-          enableItem(IDC_NOTIFY_SECONDS, false);
-        }
-        setItemString(IDC_POLICY_NOTE, note.c_str());
-
-        loading = false;
-        setChanged(false);
-      }
 
       bool onCommand(int /*id*/, int /*cmd*/) override {
         if (!loading)
@@ -98,39 +56,7 @@ namespace rfb {
         return false;
       }
 
-      bool onOk() override {
-        HWND combo = GetDlgItem(handle, IDC_ACCESS_MODE);
-        int m = SendMessage(combo, CB_GETCURSEL, 0, 0);
-        if ((m >= 0) && (m <= (int)winvnc::access::Mode::RequireReject) &&
-            !policySet("AccessMode"))
-          regKey.setString("AccessMode",
-                           winvnc::access::modeName((winvnc::access::Mode)m));
-
-        saveNumber(IDC_ALLOW_SECONDS, "AllowSeconds", 3, 60);
-        saveNumber(IDC_PROMPT_SECONDS, "PromptSeconds", 10, 120);
-        saveNumber(IDC_APPROVAL_MINUTES, "ApprovalMinutes", 1, 24 * 60);
-        saveNumber(IDC_COOLDOWN_SECONDS, "CooldownSeconds", 3, 600);
-        saveFlag(IDC_REQUIRE_NAMED, "RequireNamedUsers");
-        saveFlag(IDC_REMOTE_SECURE, "RemoteSecureDesktop");
-        saveFlag(IDC_ALLOW_RAISE, "AllowRaiseMode");
-        saveFlag(IDC_SHOW_ADD_CLIENT, "ShowAddNewClient");
-        saveBanner();
-        saveNumber(IDC_NOTIFY_SECONDS, "NotificationSeconds", 3, 10);
-        return true;
-      }
-
     protected:
-      static const char* modeLabel(int m) {
-        static const char* labels[] = {
-          _("Unattended PC: no questions, no popup"),
-          _("Notify only"),
-          _("Allow unless the local user refuses"),
-          _("Require approval (view-only until then)"),
-          _("Require approval (no access until then)")
-        };
-        return labels[m];
-      }
-
       static bool policySet(const char* name) {
         std::string s;
         unsigned long v;
@@ -164,6 +90,128 @@ namespace rfb {
         regKey.setInt(name, v < lo ? lo : (v > hi ? hi : v));
       }
 
+      void saveFlag(int id, const char* name) {
+        if (!policySet(name))
+          regKey.setBool(name, isItemChecked(id));
+      }
+
+      // The note under the page; extra is said after the usual one
+      void policyNote(const std::string& extra = "") {
+        std::string note;
+        if (anyPolicy)
+          note = _("Settings shown grayed out are set by your organization.");
+        if (!extra.empty()) {
+          if (!note.empty())
+            note += " ";
+          note += extra;
+        }
+        setItemString(IDC_POLICY_NOTE, note.c_str());
+      }
+
+      RegKey regKey;
+      bool anyPolicy;
+      bool loading;
+    };
+
+    class AccessPage : public PolicyPage {
+    public:
+      AccessPage(const RegKey& rk) : PolicyPage(rk, IDD_ACCESS) {}
+
+      void initDialog() override {
+        loading = true;
+        anyPolicy = false;
+
+        HWND combo = GetDlgItem(handle, IDC_ACCESS_MODE);
+        SendMessage(combo, CB_RESETCONTENT, 0, 0);
+        for (int m = 0; m <= (int)winvnc::access::Mode::RequireReject; m++)
+          SendMessageA(combo, CB_ADDSTRING, 0, (LPARAM)modeLabel(m));
+
+        std::string mode = regKey.getString("AccessMode", "AllowUnlessRefused");
+        bool modePolicy = winvnc::policyString("AccessMode", &mode);
+        winvnc::access::Mode m;
+        if (!winvnc::access::parseMode(mode, &m))
+          m = winvnc::access::Mode::AllowUnlessRefused;
+        SendMessage(combo, CB_SETCURSEL, (int)m, 0);
+        lock(IDC_ACCESS_MODE, modePolicy);
+
+        number(IDC_ALLOW_SECONDS, "AllowSeconds", 10);
+        number(IDC_PROMPT_SECONDS, "PromptSeconds", 30);
+        number(IDC_APPROVAL_MINUTES, "ApprovalMinutes", 60);
+        number(IDC_COOLDOWN_SECONDS, "CooldownSeconds", 10);
+        flag(IDC_REQUIRE_NAMED, "RequireNamedUsers", false);
+        flag(IDC_REMOTE_SECURE, "RemoteSecureDesktop", true);
+        policyNote();
+
+        loading = false;
+        setChanged(false);
+      }
+
+      bool onOk() override {
+        HWND combo = GetDlgItem(handle, IDC_ACCESS_MODE);
+        int m = SendMessage(combo, CB_GETCURSEL, 0, 0);
+        if ((m >= 0) && (m <= (int)winvnc::access::Mode::RequireReject) &&
+            !policySet("AccessMode"))
+          regKey.setString("AccessMode",
+                           winvnc::access::modeName((winvnc::access::Mode)m));
+
+        saveNumber(IDC_ALLOW_SECONDS, "AllowSeconds", 3, 60);
+        saveNumber(IDC_PROMPT_SECONDS, "PromptSeconds", 10, 120);
+        saveNumber(IDC_APPROVAL_MINUTES, "ApprovalMinutes", 1, 24 * 60);
+        saveNumber(IDC_COOLDOWN_SECONDS, "CooldownSeconds", 3, 600);
+        saveFlag(IDC_REQUIRE_NAMED, "RequireNamedUsers");
+        saveFlag(IDC_REMOTE_SECURE, "RemoteSecureDesktop");
+        return true;
+      }
+
+    protected:
+      static const char* modeLabel(int m) {
+        static const char* labels[] = {
+          _("Unattended PC: no questions, no popup"),
+          _("Notify only"),
+          _("Allow unless the local user refuses"),
+          _("Require approval (view-only until then)"),
+          _("Require approval (no access until then)")
+        };
+        return labels[m];
+      }
+    };
+
+    class NotificationsPage : public PolicyPage {
+    public:
+      NotificationsPage(const RegKey& rk)
+        : PolicyPage(rk, IDD_NOTIFICATIONS) {}
+
+      void initDialog() override {
+        loading = true;
+        anyPolicy = false;
+
+        banner();
+        number(IDC_NOTIFY_SECONDS, "NotificationSeconds", 5);
+        flag(IDC_ALLOW_RAISE, "AllowRaiseMode", true);
+        flag(IDC_SHOW_ADD_CLIENT, "ShowAddNewClient", false);
+
+        std::string off;
+        if (winvnc::indicatorDisabledByPolicy()) {
+          off = _("Your organization has turned off the notification, the "
+                  "banner and the blinking tray icon.");
+          enableItem(IDC_SHOW_BANNER, false);
+          enableItem(IDC_NOTIFY_SECONDS, false);
+        }
+        policyNote(off);
+
+        loading = false;
+        setChanged(false);
+      }
+
+      bool onOk() override {
+        saveBanner();
+        saveNumber(IDC_NOTIFY_SECONDS, "NotificationSeconds", 3, 10);
+        saveFlag(IDC_ALLOW_RAISE, "AllowRaiseMode");
+        saveFlag(IDC_SHOW_ADD_CLIENT, "ShowAddNewClient");
+        return true;
+      }
+
+    protected:
       // One list for ShowBanner and BannerSize: Off, Small, Medium, Large
       void banner() {
         static const char* labels[] = {
@@ -195,15 +243,6 @@ namespace rfb {
         if (i != 0)
           regKey.setString("BannerSize", names[i - 1]);
       }
-
-      void saveFlag(int id, const char* name) {
-        if (!policySet(name))
-          regKey.setBool(name, isItemChecked(id));
-      }
-
-      RegKey regKey;
-      bool anyPolicy;
-      bool loading;
     };
 
   };
