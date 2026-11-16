@@ -61,16 +61,35 @@ BoolParameter captureDialogs("CaptureDialogs", "", false);
 #endif
 
 HKEY configKey = HKEY_CURRENT_USER;
+bool configKeyChosen = false;
 bool elevatedRelaunch = false;
 
+
+// Whether the server is installed as a service: its settings are then the
+// ones that matter
+static bool serviceInstalled()
+{
+  SC_HANDLE scm, service;
+
+  scm = OpenSCManager(nullptr, nullptr, SC_MANAGER_CONNECT);
+  if (!scm)
+    return false;
+  service = OpenService(scm, "HeraldVNC", SERVICE_QUERY_STATUS);
+  if (service)
+    CloseServiceHandle(service);
+  CloseServiceHandle(scm);
+  return service != nullptr;
+}
 
 void
 processParams(int argc, char* argv[]) {
   for (int i=1; i<argc; i++) {
     if (strcasecmp(argv[i], "-service") == 0) {
       configKey = HKEY_LOCAL_MACHINE;
+      configKeyChosen = true;
     } else if (strcasecmp(argv[i], "-user") == 0) {
       configKey = HKEY_CURRENT_USER;
+      configKeyChosen = true;
     } else if (strcasecmp(argv[i], "-elevated") == 0) {
       elevatedRelaunch = true;
     } else {
@@ -111,6 +130,11 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE /*prev*/, char* /*cmdLine*/, int /*
       int argc = __argc;
       char** argv = __argv;
       processParams(argc, argv);
+
+      // Without -service or -user: the service's settings if it's
+      // installed, or a change would silently do nothing
+      if (!configKeyChosen && serviceInstalled())
+        configKey = HKEY_LOCAL_MACHINE;
 
       // The service settings live in HKLM and need administrator
       // rights. We run as the logged on user, so ask for them through
@@ -183,9 +207,11 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE /*prev*/, char* /*cmdLine*/, int /*
       HICON icon = (HICON)LoadImage(inst, MAKEINTRESOURCE(IDI_ICON), IMAGE_ICON, 0, 0, LR_SHARED);
 
       // Create the PropertySheet handler
-      const char* propSheetTitle = _("HeraldVNC Server properties (service-mode)");
+      const char* propSheetTitle = _("HeraldVNC Server settings (the "
+                                     "service, for everyone)");
       if (configKey == HKEY_CURRENT_USER)
-        propSheetTitle = _("HeraldVNC Server properties (user-mode)");
+        propSheetTitle = _("HeraldVNC Server settings (only when you run "
+                           "it yourself)");
       PropSheet sheet(inst, propSheetTitle, pages, icon);
 
 #ifdef _DEBUG

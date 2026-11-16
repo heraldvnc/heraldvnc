@@ -159,7 +159,7 @@ VNCServerWin32::VNCServerWin32()
     // The agent reads no settings; errors and connections go to its log
     agentProcess("heraldvnc-server.exe", "-noconsole -agent Log=*:file:30"),
     settingsTool("heraldvnc-config.exe",
-                 isServiceProcess() ? "-noconsole -service" : "-noconsole"),
+                 isServiceProcess() ? "-noconsole -service" : "-noconsole -user"),
     stopTool("heraldvnc-server.exe", "-noconsole -stop"),
     agentLaunchedAt(0), watchedAgent(nullptr), agentHeardAt(0),
     agentFailures(0), indicatorDownReported(false),
