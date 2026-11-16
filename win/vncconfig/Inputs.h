@@ -25,6 +25,8 @@
 
 #include <rfb_win32/Registry.h>
 #include <rfb_win32/Dialog.h>
+#include <rfb_win32/SDisplay.h>
+#include <rfb_win32/SInput.h>
 #include <rfb/ServerCore.h>
 
 namespace rfb {

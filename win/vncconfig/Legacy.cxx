@@ -35,7 +35,7 @@ using namespace win32;
 static LogWriter vlog("Legacy");
 
 
-void LegacyPage::LoadPrefs()
+void LegacyImport::LoadPrefs()
       {
         // VNC 3.3.3R3 Preferences Algorithm, as described by vncProperties.cpp
         // - Load user-specific settings, based on logged-on user name,
@@ -188,7 +188,7 @@ void LegacyPage::LoadPrefs()
         regKey.setBool("DisableOptions", !allowProperties);
       }
 
-      void LegacyPage::LoadUserPrefs(const RegKey& key)
+      void LegacyImport::LoadUserPrefs(const RegKey& key)
       {
         regKey.setInt("PortNumber", key.getBool("SocketConnect") ? key.getInt("PortNumber", 5900) : 0);
         if (key.getBool("AutoPortSelect", false)) {

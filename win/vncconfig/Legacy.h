@@ -22,7 +22,6 @@
 #include <windows.h>
 #include <lmcons.h>
 #include <rfb_win32/Registry.h>
-#include <rfb_win32/Dialog.h>
 #include <rfb_win32/MsgBox.h>
 #include <rfb/ServerCore.h>
 #include <rfb/Security.h>
@@ -33,42 +32,12 @@ namespace rfb {
 
   namespace win32 {
 
-    class LegacyPage : public PropSheetPage {
+    // Imports the settings of VNC 3.3 (WinVNC3) into ours; the
+    // Connections page offers it
+    class LegacyImport {
     public:
-      LegacyPage(const RegKey& rk, bool userSettings_)
-        : PropSheetPage(GetModuleHandle(nullptr), MAKEINTRESOURCE(IDD_LEGACY)), regKey(rk), userSettings(userSettings_) {}
-      void initDialog() override {
-        setItemChecked(IDC_PROTOCOL_3_3, rfb::Server::protocol3_3);
-      }
-      bool onCommand(int id, int /*cmd*/) override {
-        switch (id) {
-        case IDC_LEGACY_IMPORT:
-          {
-            DWORD result = MsgBox(nullptr,
-              "Importing your legacy VNC 3.3 settings will overwrite your existing settings.\n"
-              "Are you sure you wish to continue?",
-              MB_ICONWARNING | MB_YESNO);
-            if (result == IDYES) {
-              LoadPrefs();
-              MsgBox(nullptr, "Imported VNC 3.3 settings successfully.",
-                     MB_ICONINFORMATION | MB_OK);
-
-              // Sleep to allow RegConfig thread to reload settings
-              Sleep(1000);
-              propSheet->reInitPages();
-            }
-          }
-          return true;
-        case IDC_PROTOCOL_3_3:
-          setChanged(isItemChecked(IDC_PROTOCOL_3_3) != rfb::Server::protocol3_3);
-          return false;
-        };
-        return false;
-      }
-      bool onOk() override {
-        regKey.setBool("Protocol3.3", isItemChecked(IDC_PROTOCOL_3_3));
-        return true;
-      }
+      LegacyImport(const RegKey& rk, bool userSettings_)
+        : allowProperties(true), regKey(rk), userSettings(userSettings_) {}
 
       void LoadPrefs();
       void LoadUserPrefs(const RegKey& key);
