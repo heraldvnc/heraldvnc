@@ -312,6 +312,25 @@ END
 //
 
 IDB_BITMAP              BITMAP  DISCARDABLE     "winvnc.bmp"
+
+
+/////////////////////////////////////////////////////////////////////////////
+//
+// Message table, for the Event Log (registerService() points the event
+// source at this executable): message 1 (VNC4LogMessage, see
+// win/logmessages/messages.mc) is "%1: %2". As mc would build it: one
+// block of IDs 1 to 1 with its entries at offset 16, then the entry:
+// length 16, ANSI, the text with CR LF and a NUL, padded to 4 bytes.
+//
+
+1 11
+BEGIN
+    1L,
+    1L, 1L, 16L,
+    16, 0,
+    "%1: %2",
+    0x0a0d, 0x0000, 0x0000
+END
 #endif    // English (U.K.) resources
 /////////////////////////////////////////////////////////////////////////////
 
