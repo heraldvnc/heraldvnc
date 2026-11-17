@@ -77,6 +77,7 @@ namespace winvnc {
 
     // PromptWindow::Handler interface, on the prompt's thread
     void answerPrompt(uint64_t id, bool approve, int minutes) override;
+    void promptBusy(const std::vector<uint64_t>& ids) override;
 
   private:
     void queue(agent::MessageWriter& msg);
@@ -87,6 +88,11 @@ namespace winvnc {
     STrayIconThread* tray;
     Notifier* notifier;
     PromptWindow* prompt;
+
+    // Who is connected, for the notice (the agent's main thread only)
+    std::vector<Session> shownSessions;
+    int toastSeconds = 5;
+    bool indicatorOff = false;
 
     // What the server last told us, and messages waiting to be sent
     mutable std::mutex lock;

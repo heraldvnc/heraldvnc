@@ -181,6 +181,7 @@ namespace winvnc {
     void doRaiseMode(access::Mode mode);
     // PromptWindow::Handler interface (on the prompt's thread)
     void answerPrompt(uint64_t id, bool approve, int minutes) override;
+    void promptBusy(const std::vector<uint64_t>& ids) override;
 
   protected:
     // Perform a particular internal function in the server thread
@@ -264,6 +265,8 @@ namespace winvnc {
     };
     std::mutex answersLock;
     std::vector<Answer> answers;
+    // Prompts the local user is choosing in (the prompt's thread says so)
+    std::vector<uint64_t> busyPrompts;
     rfb::win32::Handle answerEvent;
     // For the tray of a server without the service
     mutable std::mutex accessLock;

@@ -18,12 +18,13 @@
 
 // -=- Notifier.h
 //
-// The connection notifications on the local desktop (HV-NOT-1, 2, 6, 7):
-// a toast when someone connects, and a banner across the top of every
-// monitor for as long as anyone is connected. Both are HeraldVNC's own
-// windows rather than Windows notifications, so the user's notification
-// settings and "Do not disturb" can't hide them (D20, D37). Both offer
-// Disconnect.
+// The banner of the connection notifications on the local desktop (HV-NOT-6,
+// 7): a strip across the top of every monitor for as long as anyone is
+// connected. It floats above everything and moves no window (or, if asked,
+// keeps its space like a taskbar), and a click offers Disconnect. It is
+// HeraldVNC's own window rather than a Windows notification, so the user's
+// notification settings and "Do not disturb" can't hide it (D20, D37). The
+// notice that announces a new connection is the prompt's window (PromptWindow).
 //
 // The windows live on the notifier's own thread; update() can be called
 // from any thread.
@@ -78,6 +79,9 @@ namespace winvnc {
       bool banner = true;
       BannerSize bannerSize = BannerSize::Medium;
       bool indicatorOff = false; // by policy (D20): no toast, no banner
+      // The banner keeps its space like a taskbar (windows move down for
+      // it); by default it floats above everything and moves nothing
+      bool bannerReserve = false;
     };
 
     explicit Notifier(Handler* handler);
