@@ -33,6 +33,7 @@
 #endif
 
 #include "Agent.h"
+#include "Tray.h"
 
 int main(int argc, char** argv)
 {
@@ -62,6 +63,7 @@ int main(int argc, char** argv)
 #endif
   QApplication::setApplicationName("HeraldVNC");
   QApplication::setQuitOnLastWindowClosed(false);
+  QApplication::setWindowIcon(heraldIcon(false));
 
   Agent agent(fd);
   return app.exec();

@@ -1,0 +1,9 @@
+<RCC>
+  <qresource prefix="/">
+    <file alias="heraldvnc_16.png">../../media/icons/heraldvnc_16.png</file>
+    <file alias="heraldvnc_24.png">../../media/icons/heraldvnc_24.png</file>
+    <file alias="heraldvnc_32.png">../../media/icons/heraldvnc_32.png</file>
+    <file alias="heraldvnc_48.png">../../media/icons/heraldvnc_48.png</file>
+    <file alias="heraldvnc_64.png">../../media/icons/heraldvnc_64.png</file>
+  </qresource>
+</RCC>

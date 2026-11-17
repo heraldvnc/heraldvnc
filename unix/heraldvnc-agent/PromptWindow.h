@@ -17,30 +17,53 @@
  */
 // -=- PromptWindow.h
 //
-// Asks the local user about remote users (HV-APP-2...5, 17): one small
-// window listing everyone waiting, each with Approve and Refuse, a
-// countdown, and for Require Authorization the approval period. It never
-// takes the keyboard focus, so someone typing can't answer it by accident.
-// It follows the desktop's colors, light or dark.
+// The one window in the bottom right corner (HV-APP-2...5, 17, HV-NOT-1, 2).
+// When a remote user needs an answer it is the prompt: everyone waiting,
+// each with Approve and Refuse, a countdown, and for Require Authorization
+// the approval period. When nothing needs answering it is the plain notice
+// ("This computer is being remotely controlled by: ...") with Disconnect,
+// for a few seconds: after an approval too, as the confirmation. It never
+// takes the keyboard focus, so someone typing can't answer it by accident,
+// and it follows the desktop's colors, light or dark.
 
 #ifndef __HERALD_PROMPT_WINDOW_H__
 #define __HERALD_PROMPT_WINDOW_H__
 
 #include <vector>
 
+#include <QComboBox>
 #include <QFrame>
 #include <QMap>
 #include <QString>
+#include <QElapsedTimer>
 #include <QWidget>
 
 #include <herald/AccessController.h>
+#include <herald/Notification.h>
 
-class QComboBox;
 class QLabel;
 class QProgressBar;
 class QPushButton;
+class QScrollArea;
 class QSpinBox;
+class QTimer;
+class QToolButton;
 class QVBoxLayout;
+
+// The approval list: tells when it is open
+class PeriodCombo : public QComboBox {
+  Q_OBJECT
+
+public:
+  explicit PeriodCombo(QWidget* parent) : QComboBox(parent), open_(false) {}
+  bool isOpen() const { return open_; }
+
+  void showPopup() override { open_ = true; QComboBox::showPopup(); }
+  void hidePopup() override { open_ = false; QComboBox::hidePopup(); }
+
+private:
+  bool open_;
+};
 
 // One remote user waiting
 class PromptRow : public QFrame {
@@ -51,15 +74,21 @@ public:
 
   quint64 id() const { return id_; }
   void update(int defaultMinutes, const herald::access::Prompt& p);
+  // The user is working here: the list is open, or a custom period is
+  // being set (for a while after the last change)
+  bool working() const;
 
 signals:
   void approve(quint64 id, int minutes);
   void refuse(quint64 id);
+  // Something was chosen: say so at once, not at the next heartbeat
+  void busy();
 
 private slots:
   void approveClicked();
   void refuseClicked();
   void periodChanged(int index);
+  void touch();
 
 private:
   int minutes() const;
@@ -70,7 +99,7 @@ private:
   QLabel* detail;
   QProgressBar* bar;
   QWidget* periodBox;
-  QComboBox* period;
+  PeriodCombo* period;
   QWidget* customBox;
   QSpinBox* hours;
   QSpinBox* mins;
@@ -78,6 +107,8 @@ private:
   QPushButton* refuseButton;
   int total;
   bool periodSet;
+  QElapsedTimer touched;
+  bool touchedSet;
 };
 
 class PromptWindow : public QWidget {
@@ -86,25 +117,62 @@ class PromptWindow : public QWidget {
 public:
   PromptWindow();
 
-  // The current questions; none hides the window
+  // The current questions; none hides the window (or shows the notice)
   void update(int defaultMinutes,
               const std::vector<herald::access::Prompt>& prompts);
+
+  // The notice, for this many seconds, unless a question is showing (then
+  // the question says it); and who is connected now
+  void announce(const std::vector<herald::Session>& sessions, int seconds);
+  void setSessions(const std::vector<herald::Session>& sessions);
+  // How long the notice shows after the last question is answered (0: not)
+  void setAnnounceSeconds(int seconds) { announceSeconds = seconds; }
+  bool prompting() const { return !shown.empty(); }
+  // The prompts the user is working in right now
+  std::vector<quint64> busyIds() const;
 
 signals:
   // minutes: how long an approval lasts
   void answered(quint64 id, bool approve, int minutes);
+  // Where the window is now (a null rectangle when it is hidden), so the
+  // toast can stay clear of it
+  void geometryChanged(const QRect& rect);
+  // A prompt is being worked in: tell the server now
+  void busy();
+  void disconnectSession(quint64 id);
+  void disconnectAll();
 
 private slots:
   void rowApproved(quint64 id, int minutes);
   void rowRefused(quint64 id);
   void refuseAll();
   void place();
+  void disconnectClicked();
+  void announceEnded();
+  void announceTick();
+  void rowTouched();
 
 private:
   void applyStyle();
   void changeEvent(QEvent* e) override;
+  void showMode();
 
   QVBoxLayout* rows;
+  QWidget* rowsHost;
+  QScrollArea* scroll;
+  QLabel* headingText;
+  QToolButton* closeButton;
+  QWidget* announceCard;
+  QLabel* announceBody;
+  QPushButton* announceButton;
+  QTimer* announceTimer;
+  QTimer* tickTimer;
+  QProgressBar* announceBar;
+  QElapsedTimer announceStart;
+  int announceTotal;
+  std::vector<herald::Session> sessions;
+  int announceSeconds;
+  bool announcing;
   QPushButton* refuseAllButton;
   QMap<quint64, PromptRow*> byId;
   std::vector<quint64> shown;

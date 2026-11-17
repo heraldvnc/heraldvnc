@@ -59,7 +59,10 @@ namespace herald {
 
   // The whole notification, e.g. for the toast and the banner. Empty if
   // nobody is connected.
-  std::vector<TextRun> notificationText(const std::vector<Session>& sessions);
+  // maxListed (if not 0): at most that many are named in each list, then
+  // "and N more": a crowd doesn't fill the screen, but the count is said
+  std::vector<TextRun> notificationText(const std::vector<Session>& sessions,
+                                        size_t maxListed = 0);
 
   // The same as plain text
   std::string plainText(const std::vector<TextRun>& runs);

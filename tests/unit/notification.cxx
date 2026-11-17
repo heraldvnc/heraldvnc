@@ -95,3 +95,27 @@ TEST(Notification, newSession)
   // Only the mode changed: no new toast
   EXPECT_FALSE(hasNewSession(one, changed));
 }
+
+TEST(Notification, aCrowdIsCountedNotListed)
+{
+  std::vector<Session> many;
+  for (int i = 1; i <= 10; i++)
+    many.push_back({(uint64_t)i, "", "198.51.100." + std::to_string(i), true});
+
+  // All of them by default
+  EXPECT_NE(plainText(notificationText(many)).find("198.51.100.10"),
+            std::string::npos);
+
+  // Three named, and the rest counted (in the alert color)
+  std::vector<TextRun> runs = notificationText(many, 3);
+  std::string text = plainText(runs);
+  EXPECT_NE(text.find("198.51.100.3"), std::string::npos);
+  EXPECT_EQ(text.find("198.51.100.4"), std::string::npos);
+  EXPECT_NE(text.find(", and 7 more"), std::string::npos);
+  EXPECT_TRUE(runs.back().alert);
+
+  // Not more than the limit: no "more"
+  many.resize(3);
+  EXPECT_EQ(plainText(notificationText(many, 3)).find("more"),
+            std::string::npos);
+}

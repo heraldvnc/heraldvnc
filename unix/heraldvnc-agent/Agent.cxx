@@ -23,12 +23,15 @@
 #include <unistd.h>
 
 #include <QApplication>
+#include <QMenu>
 #include <QSocketNotifier>
 #include <QTimer>
 #include <QtDBus/QtDBus>
 
 #include "Agent.h"
+#include "Banner.h"
 #include "PromptWindow.h"
+#include "Tray.h"
 
 using namespace herald;
 
@@ -45,7 +48,9 @@ static const size_t MaxQueued = 256 * 1024;
 
 Agent::Agent(int fd_)
   : fd(fd_), readNotifier(nullptr), writeNotifier(nullptr), beat(nullptr),
-    lockPoll(nullptr), prompt(nullptr), locked(false), lockKnown(false)
+    lockPoll(nullptr), prompt(nullptr), banners(nullptr),
+    tray(nullptr), toastSeconds(5), announcePending(false), indicatorOff(false), locked(false),
+    lockKnown(false)
 {
   fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
   fcntl(fd, F_SETFD, FD_CLOEXEC);
@@ -59,6 +64,14 @@ Agent::Agent(int fd_)
   prompt = new PromptWindow();
   connect(prompt, SIGNAL(answered(quint64, bool, int)),
           this, SLOT(answered(quint64, bool, int)));
+
+  connect(prompt, SIGNAL(disconnectSession(quint64)),
+          this, SLOT(disconnectSession(quint64)));
+  connect(prompt, SIGNAL(disconnectAll()), this, SLOT(disconnectAll()));
+  connect(prompt, SIGNAL(busy()), this, SLOT(sendBusy()));
+  banners = new Banners();
+  connect(banners, SIGNAL(clicked(QPoint)),
+          this, SLOT(bannerClicked(QPoint)));
 
   beat = new QTimer(this);
   connect(beat, SIGNAL(timeout()), this, SLOT(heartbeat()));
@@ -84,7 +97,89 @@ Agent::Agent(int fd_)
 
 Agent::~Agent()
 {
+  delete tray;
+  delete banners;
   delete prompt;
+}
+
+// The notice, unless a question is already saying it
+void Agent::announce()
+{
+  announcePending = false;
+  if (indicatorOff)
+    return;
+  prompt->announce(sessions, toastSeconds);
+}
+
+void Agent::disconnectSession(quint64 id)
+{
+  setClient(id, agent::ClientDisconnect);
+}
+
+void Agent::disconnectAll()
+{
+  agent::MessageWriter msg(agent::MsgDisconnectAll);
+  send(msg);
+}
+
+void Agent::setClient(quint64 id, int status)
+{
+  std::vector<agent::ClientEntry> entries;
+  agent::ClientEntry e = {id, "", (uint8_t)status, "", 0};
+  entries.push_back(e);
+  agent::MessageWriter msg(agent::MsgSetClients);
+  agent::writeClients(msg, true, entries, false);
+  send(msg);
+}
+
+void Agent::giveControl(quint64 id)
+{
+  agent::MessageWriter msg(agent::MsgGiveControl);
+  msg.u64(id);
+  send(msg);
+}
+
+void Agent::raiseMode(int mode)
+{
+  agent::MessageWriter msg(agent::MsgRaiseMode);
+  msg.u8((uint8_t)mode);
+  send(msg);
+}
+
+// A click on the banner: who to disconnect
+void Agent::bannerClicked(const QPoint& pos)
+{
+  if (sessions.empty())
+    return;
+  if (sessions.size() == 1) {
+    disconnectSession(sessions[0].id);
+    return;
+  }
+  QMenu menu;
+  for (size_t i = 0; i < sessions.size(); i++) {
+    QAction* a = menu.addAction(tr("Disconnect %1 at %2")
+      .arg(QString::fromUtf8(access::label(
+             access::Identity{sessions[i].name, "", false}).c_str()))
+      .arg(QString::fromUtf8(sessions[i].address.c_str())));
+    a->setData((qulonglong)sessions[i].id);
+  }
+  menu.addSeparator();
+  QAction* all = menu.addAction(tr("Disconnect all"));
+  QAction* chosen = menu.exec(pos);
+  if (chosen == all)
+    disconnectAll();
+  else if (chosen)
+    disconnectSession(chosen->data().toULongLong());
+}
+
+// The banner and the tray follow who is connected; the notice announces
+// someone new
+void Agent::showSessions()
+{
+  banners->setSessions(indicatorOff ? std::vector<Session>() : sessions);
+  if (tray)
+    tray->setSessions(sessions);
+  prompt->setSessions(sessions);
 }
 
 void Agent::askLock()
@@ -133,6 +228,20 @@ void Agent::setLocked(bool value)
 void Agent::heartbeat()
 {
   agent::MessageWriter msg(agent::MsgRefresh);
+  send(msg);
+  sendBusy();
+}
+
+// The prompts the user is choosing in: their countdown waits while this
+// keeps coming (every second, and at once when something is touched)
+void Agent::sendBusy()
+{
+  std::vector<quint64> ids = prompt->busyIds();
+  if (ids.empty())
+    return;
+  std::vector<uint64_t> list(ids.begin(), ids.end());
+  agent::MessageWriter msg(agent::MsgPromptBusy);
+  agent::writeBusy(msg, list);
   send(msg);
 }
 
@@ -214,10 +323,34 @@ void Agent::handle(agent::MessageReader& msg)
   case agent::MsgHello:
     {
       unsigned version = msg.u16();
-      if (version != agent::ProtocolVersion) {
+      uint32_t flags = msg.u32();
+      toastSeconds = msg.u8();
+      bool banner = msg.u8() != 0;
+      int size = msg.u8();
+      if (version != agent::ProtocolVersion || !msg.ok()) {
         fprintf(stderr, "heraldvnc-agent: the server speaks version %u, "
                         "not %u\n", version, (unsigned)agent::ProtocolVersion);
         QApplication::exit(1);
+        return;
+      }
+      indicatorOff = (flags & agent::PolicyIndicatorOff) != 0;
+      prompt->setAnnounceSeconds(indicatorOff ? 0 : toastSeconds);
+      banners->setSize(size);
+      banners->setReserveSpace((flags & agent::PolicyBannerReserveSpace) != 0);
+      banners->setEnabled(banner && !indicatorOff);
+      // The tray icon only if the server wants one; the rest shows either way
+      if (!(flags & agent::PolicyNoTrayIcon) && !tray) {
+        tray = new Tray();
+        connect(tray, SIGNAL(disconnectAll()), this, SLOT(disconnectAll()));
+        connect(tray, SIGNAL(setClient(quint64, int)),
+                this, SLOT(setClient(quint64, int)));
+        connect(tray, SIGNAL(giveControl(quint64)),
+                this, SLOT(giveControl(quint64)));
+        connect(tray, SIGNAL(raiseMode(int)), this, SLOT(raiseMode(int)));
+        tray->setSessions(sessions);
+      } else if ((flags & agent::PolicyNoTrayIcon) && tray) {
+        delete tray;
+        tray = nullptr;
       }
       return;
     }
@@ -235,8 +368,52 @@ void Agent::handle(agent::MessageReader& msg)
       return;
     }
 
+  case agent::MsgSessions:
+    {
+      std::vector<Session> now_;
+      if (!agent::readSessions(msg, &now_)) {
+        fprintf(stderr, "heraldvnc-agent: malformed sessions\n");
+        QApplication::exit(1);
+        return;
+      }
+      bool announce = hasNewSession(sessions, now_) && toastSeconds > 0 &&
+                      !indicatorOff;
+      sessions = now_;
+      showSessions();
+      // Someone waiting for an answer is announced by the prompt itself: the
+      // toast is only for the rest. The prompt arrives a moment after the
+      // session does, so the decision waits for it.
+      if (announce && !announcePending) {
+        announcePending = true;
+        QTimer::singleShot(300, this, SLOT(announce()));
+      }
+      return;
+    }
+
+  case agent::MsgStatus:
+    {
+      msg.u8();
+      msg.u8();
+      std::string tip = msg.str();
+      if (!msg.complete())
+        break;
+      if (tray)
+        tray->setToolTip(QString::fromUtf8(tip.c_str()));
+      return;
+    }
+
+  case agent::MsgAccess:
+    {
+      agent::AccessState st;
+      if (!agent::readAccess(msg, &st))
+        break;
+      if (tray)
+        tray->setAccess(st);
+      return;
+    }
+
   default:
-    // The status, the clients and the rest are for the tray (L3)
+    // The client list is the same as the sessions, for the tray
     return;
   }
 }

@@ -671,6 +671,20 @@ std::vector<Action> Controller::connectedOut(uint64_t id, const Identity& who,
   return actions;
 }
 
+void Controller::holdPrompt(uint64_t promptId, uint64_t now)
+{
+  auto it = promptStates.find(promptId);
+  // An approval that is running out doesn't wait for anyone
+  if ((it == promptStates.end()) || it->second.expiring)
+    return;
+  PromptState& p = it->second;
+  p.heldUntil = now + HoldMs;
+  if (!p.paused) {
+    p.remaining = p.deadline > now ? (int64_t)(p.deadline - now) : 0;
+    p.paused = true;
+  }
+}
+
 void Controller::pausePrompts(uint64_t now)
 {
   for (auto& p : promptStates) {
@@ -685,7 +699,7 @@ void Controller::pausePrompts(uint64_t now)
 void Controller::resumePrompts(uint64_t now)
 {
   for (auto& p : promptStates) {
-    if (!p.second.paused)
+    if (!p.second.paused || p.second.heldUntil)
       continue;
     p.second.deadline = now + p.second.remaining;
     p.second.paused = false;
@@ -821,6 +835,18 @@ std::vector<Action> Controller::tick(uint64_t now)
 {
   std::vector<Action> actions;
 
+  // The user stopped choosing (or the agent stopped saying so): the
+  // countdown goes on from where it stood, if anyone can see the prompt
+  for (auto& p : promptStates) {
+    if (p.second.heldUntil && (p.second.heldUntil <= now)) {
+      p.second.heldUntil = 0;
+      if (p.second.paused && promptVisible()) {
+        p.second.deadline = now + p.second.remaining;
+        p.second.paused = false;
+      }
+    }
+  }
+
   // Waited too long for the notifications
   for (auto& c : conns) {
     Conn& conn = c.second;
@@ -915,6 +941,7 @@ uint64_t Controller::nextDeadline() const
   for (const auto& p : promptStates) {
     if (!p.second.paused)
       consider(p.second.deadline);
+    consider(p.second.heldUntil);
   }
   for (const auto& c : conns) {
     if ((c.second.state == State::Held) && c.second.heldForIndicator)
@@ -942,7 +969,8 @@ std::vector<Prompt> Controller::prompts(uint64_t now) const
     shown.user = label(shown);
     out.push_back({p.first, shown, (int)p.second.conns.size(),
                    p.second.require, p.second.expiring,
-                   (int)((ms + 999) / 1000), p.second.paused});
+                   (int)((ms + 999) / 1000), p.second.paused,
+                   p.second.heldUntil != 0});
   }
   return out;
 }
