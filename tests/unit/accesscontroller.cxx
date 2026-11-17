@@ -704,3 +704,75 @@ TEST(AccessController, windowsLockScreenStillLetsTheTimerRun)
   EXPECT_FALSE(c.prompts(0)[0].paused);
   EXPECT_TRUE(has(c.tick(10 * S), Action::GrantControl, 1));
 }
+
+// The local user is choosing in the prompt: its countdown waits
+static Controller makeRequire()
+{
+  Controller c;
+  Config cfg;
+  cfg.mode = Mode::RequireViewOnly;
+  cfg.promptSeconds = 30;
+  c.setConfig(cfg);
+  return c;
+}
+
+TEST(AccessController, aHeldPromptWaits)
+{
+  Controller c = makeRequire();
+  c.connected(1, alice, 0);
+  uint64_t prompt = c.prompts(0)[0].id;
+  EXPECT_FALSE(c.prompts(0)[0].held);
+
+  // 10 s in, the list is opened: 20 s are left and they stay 20 s
+  c.holdPrompt(prompt, 10 * S);
+  EXPECT_TRUE(c.prompts(10 * S)[0].held);
+  EXPECT_EQ(c.prompts(10 * S)[0].secondsLeft, 20);
+  // Said again every second, for a minute: it never runs out
+  for (uint64_t t = 11; t <= 70; t++) {
+    c.holdPrompt(prompt, t * S);
+    EXPECT_TRUE(c.tick(t * S).empty());
+  }
+  EXPECT_EQ(c.prompts(70 * S)[0].secondsLeft, 20);
+}
+
+TEST(AccessController, aHoldEndsWhenTheAgentStopsSayingIt)
+{
+  Controller c = makeRequire();
+  c.connected(1, alice, 0);
+  uint64_t prompt = c.prompts(0)[0].id;
+  c.holdPrompt(prompt, 10 * S);
+
+  // Nothing more: after HoldMs the countdown goes on from 20 s
+  EXPECT_TRUE(c.tick(12 * S).empty());
+  EXPECT_TRUE(c.prompts(12 * S)[0].held);
+  EXPECT_TRUE(c.tick(13 * S).empty());
+  EXPECT_FALSE(c.prompts(13 * S)[0].held);
+  EXPECT_EQ(c.prompts(13 * S)[0].secondsLeft, 20);
+  EXPECT_TRUE(c.tick(32 * S).empty());
+  EXPECT_EQ(c.prompts(32 * S).size(), 1u);
+  c.tick(33 * S);                          // not approved in time
+  EXPECT_TRUE(c.prompts(33 * S).empty());
+}
+
+TEST(AccessController, theLockScreenDoesNotEndAHold)
+{
+  Controller c = makeNoLockPrompts(Mode::AllowUnlessRefused);
+  c.connected(1, alice, 0);
+  uint64_t prompt = c.prompts(0)[0].id;
+  c.holdPrompt(prompt, 5 * S);
+  c.setLocal(Local::Locked, 6 * S);
+  c.setLocal(Local::Active, 7 * S);
+  // Still held: the unlock didn't restart the countdown
+  EXPECT_TRUE(c.prompts(7 * S)[0].held);
+  EXPECT_TRUE(c.prompts(7 * S)[0].paused);
+}
+
+TEST(AccessController, anExpiringApprovalIsNotHeld)
+{
+  Controller c = makeRequire();
+  c.connected(1, alice, 0);
+  uint64_t prompt = c.prompts(0)[0].id;
+  // An unknown prompt does nothing
+  c.holdPrompt(prompt + 99, 1 * S);
+  EXPECT_FALSE(c.prompts(1 * S)[0].held);
+}

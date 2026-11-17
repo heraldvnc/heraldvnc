@@ -33,6 +33,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <list>
 
 #include <core/Configuration.h>
 #include <core/LogWriter.h>
@@ -74,6 +75,25 @@ static core::IntParameter cooldownSecondsParam("CooldownSeconds",
   10, 3, 600);
 static core::BoolParameter requireUserNameParam("RequireNamedUsers",
   "Only accept logins that carry a user name", false);
+
+// What the agent shows (the same names as the Windows server)
+static core::BoolParameter showTrayIcon("ShowTrayIcon",
+  "Show the HeraldVNC icon in the system tray", true);
+static core::BoolParameter showBanner("ShowBanner",
+  "Show a banner across the top of every monitor while anyone is "
+  "connected", true);
+static core::BoolParameter bannerReserveSpace("BannerReserveSpace",
+  "Make the banner a dock window that keeps its space at the top, so "
+  "windows are moved down for it and a fullscreen window can cover it; "
+  "off, it stays above everything and moves nothing", false);
+static core::StringParameter bannerSize("BannerSize",
+  "How tall the banner is: Small, Medium or Large", "Medium");
+static core::IntParameter notificationSeconds("NotificationSeconds",
+  "How long the notification shows when someone connects, in seconds",
+  5, 3, 10);
+static core::BoolParameter allowRaiseMode("AllowRaiseMode",
+  "Let the local user make the access mode stricter for their session",
+  true);
 
 // The agent says something every second; this long silent and the
 // notifications count as down, this long and it's ended and started again
@@ -155,6 +175,7 @@ void HeraldAccess::queryConnection(rfb::SConnection* conn)
 
   // Control means whatever the security type allows
   fullRights[id] = conn->getAccessRights();
+  connectedAt[id] = (uint64_t)time(nullptr);
   // One the local user asked for goes in too, through the same rules:
   // audited, shown, and held while the notifications are down
   if (conn->isReverseConnection())
@@ -168,6 +189,7 @@ void HeraldAccess::connectionClosed(rfb::SConnection* conn)
 {
   controller.disconnected(conn->getId(), now());
   fullRights.erase(conn->getId());
+  connectedAt.erase(conn->getId());
   service();
 }
 
@@ -426,19 +448,123 @@ void HeraldAccess::sendHello()
   if (helloSent)
     return;
   helloSent = true;
-  // This agent shows the prompt only (L2): no tray icon, no toast, no
-  // banner yet
+
+  uint32_t policy = 0;
+  if (!showTrayIcon)
+    policy |= agent::PolicyNoTrayIcon;
+  if (bannerReserveSpace)
+    policy |= agent::PolicyBannerReserveSpace;
+  // The banner: Small, Medium or Large
+  uint8_t size = 1;
+  std::string name = (const char*)bannerSize;
+  const char* sizes[] = {"small", "medium", "large"};
+  bool known = false;
+  for (int i = 0; i < 3; i++) {
+    if (strcasecmp(name.c_str(), sizes[i]) == 0) {
+      size = i;
+      known = true;
+    }
+  }
+  if (!known)
+    vlog.error(_("Unknown BannerSize \"%s\", using Medium"), name.c_str());
+
   agent::MessageWriter hello(agent::MsgHello);
   hello.u16(agent::ProtocolVersion);
-  hello.u32(agent::PolicyNoTrayIcon);
-  hello.u8(5);
-  hello.u8(0);
-  hello.u8(1);
+  hello.u32(policy);
+  // Unattended PC: nobody to read a toast; the banner and tray stay
+  hello.u8(controller.effectiveMode() == access::Mode::Unattended ?
+           0 : (int)notificationSeconds);
+  hello.u8(showBanner ? 1 : 0);
+  hello.u8(size);
   queue(hello);
   // What it needs to start from
   agent::MessageWriter p(agent::MsgPrompts);
   agent::writePrompts(p, accessCfg.approvalMinutes, prompts);
   queue(p);
+  sessions.clear();
+  sendSessions();
+  sendStatus();
+  sendClients();
+  sendAccess();
+}
+
+std::vector<Session> HeraldAccess::currentSessions()
+{
+  std::list<network::Socket*> sockets;
+  std::vector<Session> result;
+
+  server->getSockets(&sockets);
+  for (network::Socket* sock : sockets) {
+    rfb::SConnection* conn = server->getConnection(sock);
+    if (!conn || !conn->authenticated())
+      continue;
+    access::Identity who = {access::cleanName(conn->getUserName()), "",
+                            !conn->isUserNameVerified()};
+    result.push_back({conn->getId(), access::label(who),
+                      sock->getPeerAddress(),
+                      conn->accessCheck(rfb::AccessPtrEvents |
+                                        rfb::AccessKeyEvents)});
+  }
+  return result;
+}
+
+void HeraldAccess::sendSessions()
+{
+  agent::MessageWriter msg(agent::MsgSessions);
+  agent::writeSessions(msg, sessions);
+  queue(msg);
+}
+
+void HeraldAccess::sendStatus()
+{
+  std::string tip = sessions.empty() ?
+    std::string(_("HeraldVNC: nobody is connected")) :
+    plainText(notificationText(sessions, 5));
+  agent::MessageWriter msg(agent::MsgStatus);
+  msg.u8(!sessions.empty());
+  msg.u8(1);
+  msg.str(tip);
+  queue(msg);
+}
+
+void HeraldAccess::sendClients()
+{
+  std::vector<agent::ClientEntry> entries;
+  for (const Session& s : sessions) {
+    uint64_t since = 0;
+    auto f = connectedAt.find(s.id);
+    if (f != connectedAt.end())
+      since = f->second;
+    entries.push_back({s.id, s.address,
+                       (uint8_t)(s.control ? agent::ClientFullControl :
+                                             agent::ClientViewOnly),
+                       s.name, since});
+  }
+  agent::MessageWriter msg(agent::MsgClients);
+  agent::writeClients(msg, true, entries, true);
+  queue(msg);
+}
+
+void HeraldAccess::disconnectLocally(rfb::SConnection* conn,
+                                     const char* reason)
+{
+  controller.localDisconnect(conn->getId(), now());
+  // VNCSConnectionST keeps the reason in a std::string: never null
+  conn->close(reason ? reason : "");
+}
+
+// The agent's view of who is connected, when it changed
+void HeraldAccess::refreshNotifications()
+{
+  std::vector<Session> now_ = currentSessions();
+  if (now_ == sessions)
+    return;
+  bool wasUnattended = false;
+  (void)wasUnattended;
+  sessions = now_;
+  sendSessions();
+  sendStatus();
+  sendClients();
 }
 
 void HeraldAccess::sendPrompts()
@@ -527,6 +653,106 @@ void HeraldAccess::handle(agent::MessageReader& msg)
       return;
     }
 
+  case agent::MsgDisconnectAll:
+    {
+      if (!msg.complete())
+        break;
+      vlog.info(_("Disconnecting all clients for the local user"));
+      for (const Session& s : currentSessions()) {
+        rfb::SConnection* conn = server->getConnectionById(s.id);
+        if (conn)
+          disconnectLocally(conn, _("Disconnected by the local user"));
+      }
+      service();
+      return;
+    }
+
+  case agent::MsgSetClients:
+    {
+      bool acceptNew;
+      std::vector<agent::ClientEntry> entries;
+      if (!agent::readClients(msg, &acceptNew, &entries, false))
+        break;
+      for (const agent::ClientEntry& e : entries) {
+        rfb::SConnection* conn = server->getConnectionById(e.id);
+        if (!conn)
+          continue;
+        switch (e.status) {
+        case agent::ClientDisconnect:
+          vlog.info(_("Disconnecting a client for the local user"));
+          disconnectLocally(conn, _("Disconnected by the local user"));
+          break;
+        case agent::ClientViewOnly:
+          applyAccess(controller.localViewOnly(e.id, now()));
+          break;
+        case agent::ClientFullControl:
+          applyAccess(controller.localGrant(e.id, now()));
+          break;
+        default:
+          break;
+        }
+      }
+      service();
+      return;
+    }
+
+  case agent::MsgPromptBusy:
+    {
+      std::vector<uint64_t> ids;
+      if (!agent::readBusy(msg, &ids))
+        break;
+      // The user is choosing in these: their countdown waits
+      for (uint64_t id : ids)
+        controller.holdPrompt(id, now());
+      service();
+      return;
+    }
+
+  case agent::MsgGiveControl:
+    {
+      uint64_t id = msg.u64();
+      if (!msg.complete())
+        break;
+      applyAccess(controller.approveWaiting(id, 0, now()));
+      service();
+      return;
+    }
+
+  case agent::MsgRaiseMode:
+    {
+      uint8_t mode = msg.u8();
+      if (!msg.complete() || (mode > (uint8_t)access::Mode::RequireReject))
+        break;
+      if (!allowRaiseMode) {
+        vlog.error(_("The local user may not change the access mode"));
+        return;
+      }
+      if (controller.raiseMode((access::Mode)mode)) {
+        applyAccess({});
+        // Unattended has no toast; a stricter mode has
+        helloSent = false;
+        sendHello();
+        service();
+      }
+      return;
+    }
+
+  case agent::MsgBannerCovered:
+    {
+      bool covered = msg.u8() != 0;
+      std::string by = msg.str();
+      if (!msg.complete())
+        break;
+      if (covered)
+        vlog.error(_("A window of %s is covering the banner that says "
+                     "someone is connected"),
+                   by.empty() ? _("an unknown program") : by.c_str());
+      else
+        vlog.info(_("The banner that says someone is connected can be seen "
+                    "again"));
+      return;
+    }
+
   default:
     vlog.error(_("Unknown message %u from the agent"),
                (unsigned)msg.type());
@@ -558,6 +784,7 @@ int HeraldAccess::service()
 
   updateIndicator();
   applyAccess(controller.tick(t));
+  refreshNotifications();
 
   // The agent's view: who is asked, and the mode
   std::vector<access::Prompt> nowPrompts = controller.prompts(t);
@@ -577,7 +804,7 @@ int HeraldAccess::service()
   agent::AccessState st;
   st.admin = accessCfg.mode;
   st.session = controller.effectiveMode();
-  st.allowRaise = false;
+  st.allowRaise = allowRaiseMode;
   st.waiting = controller.waiting();
   bool accessChanged = (st.admin != accessShown.admin) ||
                        (st.session != accessShown.session) ||

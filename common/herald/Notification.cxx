@@ -34,18 +34,22 @@ std::string herald::displayName(const Session& s)
 }
 
 static void addList(std::vector<TextRun>& runs,
-                    const std::vector<const Session*>& list)
+                    const std::vector<const Session*>& list, size_t max)
 {
-  for (size_t i = 0; i < list.size(); i++) {
+  size_t shown = (max && list.size() > max) ? max : list.size();
+  for (size_t i = 0; i < shown; i++) {
     if (i > 0)
       runs.push_back({", ", false});
     runs.push_back({displayName(*list[i]), list[i]->name.empty()});
     runs.push_back({" at " + list[i]->address, false});
   }
+  if (shown < list.size())
+    runs.push_back({", and " + std::to_string(list.size() - shown) +
+                    " more", true});
 }
 
 std::vector<TextRun> herald::notificationText(
-  const std::vector<Session>& sessions)
+  const std::vector<Session>& sessions, size_t maxListed)
 {
   std::vector<const Session*> controlled, viewed;
   std::vector<TextRun> runs;
@@ -56,14 +60,14 @@ std::vector<TextRun> herald::notificationText(
   if (!controlled.empty()) {
     runs.push_back({"This computer is being remotely controlled by: ",
                     false});
-    addList(runs, controlled);
+    addList(runs, controlled, maxListed);
   }
   if (!viewed.empty()) {
     if (controlled.empty())
       runs.push_back({"This computer is being remotely viewed by: ", false});
     else
       runs.push_back({". Viewed by: ", false});
-    addList(runs, viewed);
+    addList(runs, viewed, maxListed);
   }
 
   return runs;

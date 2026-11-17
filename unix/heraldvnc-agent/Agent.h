@@ -31,12 +31,17 @@
 #include <vector>
 
 #include <QObject>
+#include <QPoint>
+#include <QRect>
 
 #include <herald/AgentProtocol.h>
+#include <herald/Notification.h>
 
 class QSocketNotifier;
 class QTimer;
 class PromptWindow;
+class Banners;
+class Tray;
 
 class Agent : public QObject {
   Q_OBJECT
@@ -49,16 +54,25 @@ private slots:
   void readable();
   void writable();
   void heartbeat();
+  void sendBusy();
   void answered(quint64 id, bool approve, int minutes);
   void askLock();
   void lockReply(bool active);
   void lockFailed();
   void lockChanged(bool active);
+  void disconnectSession(quint64 id);
+  void disconnectAll();
+  void setClient(quint64 id, int status);
+  void giveControl(quint64 id);
+  void raiseMode(int mode);
+  void bannerClicked(const QPoint& pos);
+  void announce();
 
 private:
   void send(herald::agent::MessageWriter& msg);
   void handle(herald::agent::MessageReader& msg);
   void setLocked(bool locked);
+  void showSessions();
 
   int fd;
   QSocketNotifier* readNotifier;
@@ -68,6 +82,12 @@ private:
   QTimer* beat;
   QTimer* lockPoll;
   PromptWindow* prompt;
+  Banners* banners;
+  Tray* tray;
+  std::vector<herald::Session> sessions;
+  int toastSeconds;
+  bool announcePending;
+  bool indicatorOff;
   // The last state sent, and whether anything was
   bool locked, lockKnown;
 };

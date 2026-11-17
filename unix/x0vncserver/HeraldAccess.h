@@ -43,6 +43,7 @@
 
 #include <herald/AccessController.h>
 #include <herald/AgentProtocol.h>
+#include <herald/Notification.h>
 
 class HeraldAccess {
 public:
@@ -83,6 +84,12 @@ private:
   void sendHello();
   void sendPrompts();
   void sendAccess();
+  void sendStatus();
+  void sendClients();
+  void sendSessions();
+  std::vector<herald::Session> currentSessions();
+  void disconnectLocally(rfb::SConnection* conn, const char* reason);
+  void refreshNotifications();
   void handle(herald::agent::MessageReader& msg);
   bool flush();
 
@@ -103,6 +110,8 @@ private:
   std::vector<herald::access::Prompt> prompts;
   herald::agent::AccessState accessShown;
   bool helloSent;
+  std::vector<herald::Session> sessions;
+  std::map<uint64_t, uint64_t> connectedAt;
   // The agent has said whether the screen is locked
   bool lockReported;
 };

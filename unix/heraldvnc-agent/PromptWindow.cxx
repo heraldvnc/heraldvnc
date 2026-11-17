@@ -23,18 +23,16 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QProgressBar>
+#include <QScrollArea>
 #include <QPushButton>
 #include <QSpinBox>
 #include <QTimer>
+#include <QToolButton>
+#include <QMenu>
 #include <QVBoxLayout>
 
-#if QT_VERSION >= 0x050000
-#include <QScreen>
-#else
-#include <QDesktopWidget>
-#endif
-
 #include "PromptWindow.h"
+#include "Style.h"
 
 using namespace herald;
 
@@ -55,7 +53,7 @@ static QString clockText(int seconds)
 // -=- PromptRow
 
 PromptRow::PromptRow(quint64 id, QWidget* parent)
-  : QFrame(parent), id_(id), total(0), periodSet(false)
+  : QFrame(parent), id_(id), total(0), periodSet(false), touchedSet(false)
 {
   setObjectName("card");
 
@@ -78,7 +76,7 @@ PromptRow::PromptRow(quint64 id, QWidget* parent)
   pl->setContentsMargins(0, 0, 0, 0);
   QLabel* pLabel = new QLabel(tr("Approval lasts"), periodBox);
   pLabel->setObjectName("muted");
-  period = new QComboBox(periodBox);
+  period = new PeriodCombo(periodBox);
   period->setFocusPolicy(Qt::NoFocus);
   for (int i = 0; i < PeriodCount; i++)
     period->addItem(tr(PeriodNames[i]));
@@ -135,10 +133,30 @@ PromptRow::PromptRow(quint64 id, QWidget* parent)
   connect(refuseButton, SIGNAL(clicked()), this, SLOT(refuseClicked()));
   connect(period, SIGNAL(currentIndexChanged(int)),
           this, SLOT(periodChanged(int)));
+  connect(hours, SIGNAL(valueChanged(int)), this, SLOT(touch()));
+  connect(mins, SIGNAL(valueChanged(int)), this, SLOT(touch()));
+}
+
+void PromptRow::touch()
+{
+  touched.start();
+  touchedSet = true;
+  emit busy();
+}
+
+// A list that is open, or a custom period set within the last 20 s: the
+// countdown waits. Longer than that and the user has gone away.
+bool PromptRow::working() const
+{
+  if (period->isOpen())
+    return true;
+  return customBox->isVisible() && touchedSet && touched.elapsed() < 20000;
 }
 
 void PromptRow::periodChanged(int index)
 {
+  if (periodSet)
+    touch();
   customBox->setVisible(index >= 0 && Periods[index] == 0);
   window()->adjustSize();
 }
@@ -184,7 +202,9 @@ void PromptRow::update(int defaultMinutes, const access::Prompt& p)
               "refuse.").arg(p.secondsLeft);
   if (p.connections > 1)
     text += tr(" (%1 connections)").arg(p.connections);
-  if (p.paused)
+  if (p.held)
+    text += tr(" Paused while you choose.");
+  else if (p.paused)
     text += tr(" Paused while the screen is locked.");
   detail->setText(text);
 
@@ -212,11 +232,11 @@ void PromptRow::update(int defaultMinutes, const access::Prompt& p)
 // -=- PromptWindow
 
 PromptWindow::PromptWindow()
-  : QWidget(nullptr)
+  : QWidget(nullptr), announceTotal(1), announceSeconds(5), announcing(false)
 {
   setWindowTitle(tr("HeraldVNC"));
-  Qt::WindowFlags f = Qt::Tool | Qt::WindowStaysOnTopHint |
-                      Qt::CustomizeWindowHint | Qt::WindowTitleHint;
+  Qt::WindowFlags f = Qt::Tool | Qt::FramelessWindowHint |
+                      Qt::WindowStaysOnTopHint;
 #if QT_VERSION >= 0x050000
   f |= Qt::WindowDoesNotAcceptFocus;
 #endif
@@ -228,16 +248,42 @@ PromptWindow::PromptWindow()
   setFocusPolicy(Qt::NoFocus);
 
   QVBoxLayout* outer = new QVBoxLayout(this);
-  outer->setContentsMargins(14, 14, 14, 14);
+  outer->setContentsMargins(14, 12, 14, 14);
   outer->setSpacing(10);
 
-  QLabel* heading = new QLabel(tr("Remote access request"), this);
-  heading->setObjectName("heading");
-  outer->addWidget(heading);
+  // A red dot, what this is, and a close button for the plain notice
+  QLabel* dot = new QLabel(QString::fromUtf8("\u25cf"), this);
+  dot->setStyleSheet("color: #e5484d; font-size: 14px;");
+  headingText = new QLabel(tr("HeraldVNC"), this);
+  headingText->setObjectName("heading");
+  closeButton = new QToolButton(this);
+  closeButton->setObjectName("close");
+  closeButton->setText(QString::fromUtf8("\u2715"));
+  closeButton->setFocusPolicy(Qt::NoFocus);
+  closeButton->setCursor(Qt::PointingHandCursor);
+  QHBoxLayout* head = new QHBoxLayout();
+  head->setSpacing(6);
+  head->addWidget(dot);
+  head->addWidget(headingText);
+  head->addStretch(1);
+  head->addWidget(closeButton);
+  outer->addLayout(head);
 
-  rows = new QVBoxLayout();
+  // Who is waiting; it scrolls when there are more than fit on the screen
+  rowsHost = new QWidget();
+  rowsHost->setObjectName("rowsHost");
+  rows = new QVBoxLayout(rowsHost);
+  rows->setContentsMargins(0, 0, 0, 0);
   rows->setSpacing(10);
-  outer->addLayout(rows);
+  scroll = new QScrollArea(this);
+  scroll->setObjectName("scroll");
+  scroll->setWidgetResizable(true);
+  scroll->setFrameShape(QFrame::NoFrame);
+  scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  scroll->setFocusPolicy(Qt::NoFocus);
+  scroll->setWidget(rowsHost);
+  outer->addWidget(scroll);
+  scroll->hide();
 
   refuseAllButton = new QPushButton(tr("Refuse all"), this);
   refuseAllButton->setObjectName("refuse");
@@ -246,6 +292,40 @@ PromptWindow::PromptWindow()
   outer->addWidget(refuseAllButton, 0, Qt::AlignRight);
   refuseAllButton->hide();
   connect(refuseAllButton, SIGNAL(clicked()), this, SLOT(refuseAll()));
+
+  // The plain notice
+  announceCard = new QWidget(this);
+  QVBoxLayout* al = new QVBoxLayout(announceCard);
+  al->setContentsMargins(0, 0, 0, 0);
+  al->setSpacing(10);
+  announceBody = new QLabel(announceCard);
+  announceBody->setWordWrap(true);
+  announceBody->setTextFormat(Qt::RichText);
+  // Drains over the time the notice stays, so it is no surprise when it goes
+  announceBar = new QProgressBar(announceCard);
+  announceBar->setTextVisible(false);
+  announceBar->setFixedHeight(4);
+  announceBar->setRange(0, 1000);
+  announceBar->setValue(1000);
+  announceButton = new QPushButton(tr("Disconnect"), announceCard);
+  announceButton->setFocusPolicy(Qt::NoFocus);
+  announceButton->setCursor(Qt::PointingHandCursor);
+  QHBoxLayout* foot = new QHBoxLayout();
+  foot->addStretch(1);
+  foot->addWidget(announceButton);
+  al->addWidget(announceBody);
+  al->addWidget(announceBar);
+  al->addLayout(foot);
+  outer->addWidget(announceCard);
+  announceCard->hide();
+
+  announceTimer = new QTimer(this);
+  announceTimer->setSingleShot(true);
+  tickTimer = new QTimer(this);
+  connect(tickTimer, SIGNAL(timeout()), this, SLOT(announceTick()));
+  connect(announceTimer, SIGNAL(timeout()), this, SLOT(announceEnded()));
+  connect(closeButton, SIGNAL(clicked()), this, SLOT(announceEnded()));
+  connect(announceButton, SIGNAL(clicked()), this, SLOT(disconnectClicked()));
 
   setFixedWidth(380);
   styling = false;
@@ -264,42 +344,10 @@ void PromptWindow::changeEvent(QEvent* e)
 // Flat, rounded and quiet, in whatever colors the desktop is using
 void PromptWindow::applyStyle()
 {
-  QPalette pal = QApplication::palette();
-  QColor window = pal.color(QPalette::Window);
-  bool dark = window.lightness() < 128;
-  QColor text = pal.color(QPalette::WindowText);
-  QColor card = dark ? window.lighter(125) : pal.color(QPalette::Base);
-  QColor border = dark ? window.lighter(160) : window.darker(112);
-  // Quieter text: the text color a third of the way to the background
-  QColor muted((text.red() * 2 + window.red()) / 3,
-               (text.green() * 2 + window.green()) / 3,
-               (text.blue() * 2 + window.blue()) / 3);
-  QColor accent = pal.color(QPalette::Highlight);
-  QColor onAccent = pal.color(QPalette::HighlightedText);
-  QColor accentHover = dark ? accent.lighter(112) : accent.darker(110);
-  QColor hover = dark ? window.lighter(140) : window.darker(105);
-
-  QString css = QString(
-    "PromptWindow { background: %1; }"
-    "QLabel { color: %2; }"
-    "QLabel#heading { font-size: 15px; font-weight: bold; padding: 2px 2px; }"
-    "QLabel#title { font-size: 14px; font-weight: bold; }"
-    "QLabel#muted { color: %3; }"
-    "QFrame#card { background: %4; border: 1px solid %5; "
-    "  border-radius: 10px; }"
-    "QProgressBar { background: %5; border: none; border-radius: 2px; }"
-    "QProgressBar::chunk { background: %6; border-radius: 2px; }"
-    "QPushButton { border-radius: 6px; padding: 6px 16px; "
-    "  border: 1px solid %5; background: transparent; color: %2; }"
-    "QPushButton:hover { background: %7; }"
-    "QPushButton#approve { background: %6; border: 1px solid %6; "
-    "  color: %8; font-weight: bold; }"
-    "QPushButton#approve:hover { background: %9; border-color: %9; }"
-    "QComboBox, QSpinBox { border: 1px solid %5; border-radius: 6px; "
-    "  padding: 3px 8px; background: transparent; color: %2; }")
-    .arg(window.name(), text.name(), muted.name(), card.name(),
-         border.name())
-    .arg(accent.name(), hover.name(), onAccent.name(), accentHover.name());
+  // A thin border around the whole window, since it has no frame
+  QString css = cardStyleSheet() +
+    "PromptWindow { border: 1px solid " +
+    QApplication::palette().color(QPalette::Mid).name() + "; }";
   // Setting it raises palette events: only a real change goes on
   if (css == lastStyle || styling)
     return;
@@ -307,6 +355,22 @@ void PromptWindow::applyStyle()
   lastStyle = css;
   setStyleSheet(css);
   styling = false;
+}
+
+void PromptWindow::rowTouched()
+{
+  emit busy();
+}
+
+std::vector<quint64> PromptWindow::busyIds() const
+{
+  std::vector<quint64> ids;
+  for (size_t i = 0; i < shown.size(); i++) {
+    PromptRow* row = byId.value(shown[i]);
+    if (row && row->working())
+      ids.push_back(shown[i]);
+  }
+  return ids;
 }
 
 void PromptWindow::rowApproved(quint64 id, int minutes)
@@ -327,23 +391,133 @@ void PromptWindow::refuseAll()
     emit answered(ids[i], false, 0);
 }
 
+// What the window shows: the questions if there are any, else the notice
+void PromptWindow::showMode()
+{
+  bool asking = !shown.empty();
+  bool notice = !asking && announcing && !sessions.empty();
+
+  headingText->setText(asking ? tr("Remote access request") : tr("HeraldVNC"));
+  scroll->setVisible(asking);
+  closeButton->setVisible(notice);
+  announceCard->setVisible(notice);
+  refuseAllButton->setVisible(shown.size() > 1);
+
+  if (!asking && !notice) {
+    announceTimer->stop();
+    tickTimer->stop();
+    announcing = false;
+    if (isVisible()) {
+      hide();
+      emit geometryChanged(QRect());
+    }
+    return;
+  }
+  // Sized after the layout has the new contents
+  QTimer::singleShot(0, this, SLOT(place()));
+  if (!isVisible()) {
+    show();
+    raise();
+  }
+}
+
+void PromptWindow::announce(const std::vector<Session>& s, int seconds)
+{
+  if (!shown.empty() || s.empty() || seconds <= 0)
+    return;
+  announcing = true;
+  setSessions(s);
+  announceTimer->start(seconds * 1000);
+  announceTotal = seconds * 1000;
+  announceStart.start();
+  announceBar->setValue(1000);
+  tickTimer->start(50);
+  showMode();
+}
+
+void PromptWindow::announceTick()
+{
+  int left = announceTotal - announceStart.elapsed();
+  announceBar->setValue(left <= 0 ? 0 : (int)(1000LL * left / announceTotal));
+}
+
+void PromptWindow::setSessions(const std::vector<Session>& s)
+{
+  sessions = s;
+  announceBody->setText(richText(notificationText(sessions, 4), darkPalette()));
+  announceButton->setText(sessions.size() > 1 ? tr("Disconnect\u2026") :
+                                                 tr("Disconnect"));
+  if (announcing)
+    showMode();
+}
+
+void PromptWindow::announceEnded()
+{
+  tickTimer->stop();
+  announcing = false;
+  showMode();
+}
+
+void PromptWindow::disconnectClicked()
+{
+  if (sessions.empty())
+    return;
+  if (sessions.size() == 1) {
+    emit disconnectSession(sessions[0].id);
+    announceEnded();
+    return;
+  }
+  QMenu menu;
+  for (size_t i = 0; i < sessions.size(); i++) {
+    QAction* a = menu.addAction(tr("Disconnect %1 at %2")
+      .arg(QString::fromUtf8(displayName(sessions[i]).c_str()))
+      .arg(QString::fromUtf8(sessions[i].address.c_str())));
+    a->setData((qulonglong)sessions[i].id);
+  }
+  menu.addSeparator();
+  QAction* all = menu.addAction(tr("Disconnect all"));
+  QAction* chosen = menu.exec(announceButton->mapToGlobal(
+                                QPoint(0, announceButton->height())));
+  if (chosen == all)
+    emit disconnectAll();
+  else if (chosen)
+    emit disconnectSession(chosen->data().toULongLong());
+}
+
 void PromptWindow::place()
 {
   // Bottom right, above the panel, where a notification would be
-#if QT_VERSION >= 0x050000
-  QScreen* screen = QGuiApplication::primaryScreen();
-  QRect area = screen ? screen->availableGeometry() : QRect(0, 0, 1024, 768);
-#else
-  QRect area = QApplication::desktop()->availableGeometry(
-                 QApplication::desktop()->primaryScreen());
-#endif
-  adjustSize();
+  QRect area = primaryWorkArea();
+  int maxHeight = area.height() - 32;
+
+  // Everyone waiting if it fits; else the rows scroll inside a window as
+  // tall as the screen allows, with Refuse all always in reach
+  scroll->setMinimumHeight(0);
+  scroll->setMaximumHeight(QWIDGETSIZE_MAX);
+  if (scroll->isVisible()) {
+    int content = rowsHost->sizeHint().height();
+    int w = rowsHost->width() > 0 ? rowsHost->width() : width() - 28;
+    if (rows->hasHeightForWidth())
+      content = rows->heightForWidth(w);
+    scroll->setFixedHeight(content);
+    adjustSize();
+    if (height() > maxHeight) {
+      int fit = content - (height() - maxHeight);
+      scroll->setFixedHeight(fit < 120 ? 120 : fit);
+      adjustSize();
+    }
+    // Wider by the scroll bar, if there is one: the rows wrap again
+  } else {
+    adjustSize();
+  }
   move(area.right() - width() - 16, area.bottom() - height() - 16);
+  emit geometryChanged(geometry());
 }
 
 void PromptWindow::update(int defaultMinutes,
                           const std::vector<access::Prompt>& prompts)
 {
+  bool asking = !shown.empty();
   bool structural = prompts.size() != shown.size();
   for (size_t i = 0; !structural && i < prompts.size(); i++)
     structural = prompts[i].id != shown[i];
@@ -355,11 +529,12 @@ void PromptWindow::update(int defaultMinutes,
     for (size_t i = 0; i < prompts.size(); i++) {
       PromptRow* row = byId.take(prompts[i].id);
       if (!row) {
-        row = new PromptRow(prompts[i].id, this);
+        row = new PromptRow(prompts[i].id, rowsHost);
         connect(row, SIGNAL(approve(quint64, int)),
                 this, SLOT(rowApproved(quint64, int)));
         connect(row, SIGNAL(refuse(quint64)),
                 this, SLOT(rowRefused(quint64)));
+        connect(row, SIGNAL(busy()), this, SLOT(rowTouched()));
       }
       keep.insert(prompts[i].id, row);
     }
@@ -377,22 +552,23 @@ void PromptWindow::update(int defaultMinutes,
       byId[prompts[i].id]->show();
       shown.push_back(prompts[i].id);
     }
-    refuseAllButton->setVisible(prompts.size() > 1);
   }
 
   for (size_t i = 0; i < prompts.size(); i++)
     byId[prompts[i].id]->update(defaultMinutes, prompts[i]);
 
-  if (prompts.empty()) {
-    hide();
+  bool wasAsking = asking;
+  asking = !prompts.empty();
+  if (asking) {
+    // A question says it all: no notice beside it
+    announcing = false;
+    announceTimer->stop();
+    tickTimer->stop();
+  } else if (wasAsking && !sessions.empty() && announceSeconds > 0) {
+    // Answered, and someone is in: the same window says so
+    announce(sessions, announceSeconds);
     return;
   }
-  if (structural || !isVisible()) {
-    // Sized after the layout has the new rows
-    QTimer::singleShot(0, this, SLOT(place()));
-    if (!isVisible()) {
-      show();
-      raise();
-    }
-  }
+  if (structural || asking != wasAsking || !isVisible())
+    showMode();
 }

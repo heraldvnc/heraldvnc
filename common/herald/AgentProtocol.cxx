@@ -257,7 +257,7 @@ void herald::agent::writePrompts(MessageWriter& w, int defaultMinutes,
     w.str(p.who.user);
     w.str(p.who.address);
     w.u8((p.require ? PromptRequire : 0) | (p.expiring ? PromptExpiring : 0) |
-         (p.paused ? PromptPaused : 0));
+         (p.paused ? PromptPaused : 0) | (p.held ? PromptHeld : 0));
     w.u16(p.secondsLeft < 0 ? 0 : (p.secondsLeft > 65535 ? 65535 :
                                    p.secondsLeft));
     w.u16(p.connections);
@@ -282,6 +282,7 @@ bool herald::agent::readPrompts(MessageReader& r, int* defaultMinutes,
     p.require = flags & PromptRequire;
     p.expiring = flags & PromptExpiring;
     p.paused = flags & PromptPaused;
+    p.held = flags & PromptHeld;
     p.secondsLeft = r.u16();
     p.connections = r.u16();
     if (!r.ok())
@@ -344,4 +345,27 @@ bool herald::agent::readLocal(MessageReader& r, access::Local* local)
     return false;
   *local = (access::Local)v;
   return true;
+}
+
+void herald::agent::writeBusy(MessageWriter& w,
+                              const std::vector<uint64_t>& ids)
+{
+  size_t n = ids.size() < MaxPrompts ? ids.size() : MaxPrompts;
+  w.u16((uint16_t)n);
+  for (size_t i = 0; i < n; i++)
+    w.u64(ids[i]);
+}
+
+bool herald::agent::readBusy(MessageReader& r, std::vector<uint64_t>* ids)
+{
+  uint16_t n = r.u16();
+  if (!r.ok() || n > MaxPrompts)
+    return false;
+  ids->clear();
+  for (uint16_t i = 0; i < n; i++) {
+    ids->push_back(r.u64());
+    if (!r.ok())
+      return false;
+  }
+  return r.complete();
 }

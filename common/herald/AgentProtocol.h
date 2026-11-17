@@ -41,13 +41,15 @@
 namespace herald {
   namespace agent {
 
-    const uint16_t ProtocolVersion = 3;
+    const uint16_t ProtocolVersion = 4;
 
     // Longest message, and longest string, either side accepts
     const uint32_t MaxMessage = 64 * 1024;
     const uint16_t MaxString = 1024;
     // Most clients listed in one Clients message
     const uint16_t MaxClients = 256;
+    // Most prompts one message names (the controller allows far fewer)
+    const uint16_t MaxPrompts = 64;
 
     enum MessageType : uint16_t {
       // Server to agent
@@ -72,7 +74,8 @@ namespace herald {
       MsgGiveControl = 106,   // u64 id of a user waiting for control
       MsgLaunch = 107,        // u8 TrayServer::Tool, started as the user
       MsgBannerCovered = 108, // u8 covered, str program covering it
-      MsgLocal = 109          // u8 access::Local: the agent says whether the screen is locked
+      MsgLocal = 109,         // u8 access::Local: the agent says whether the screen is locked
+      MsgPromptBusy = 110     // u16 n, n x u64 prompt: the user is choosing in these (said every second)
     };
 
     enum PolicyFlags : uint32_t {
@@ -85,13 +88,19 @@ namespace herald {
       // stay
       PolicyNoTrayIcon = 16,
       // "Add new client" in the tray menu (ShowAddNewClient)
-      PolicyShowAddClient = 32
+      PolicyShowAddClient = 32,
+      // The banner is a dock window that reserves its space at the top
+      // (windows move down for it); without it, an unmanaged window that
+      // stays on top of everything, fullscreen windows too, and leaves
+      // every window where it is
+      PolicyBannerReserveSpace = 64
     };
 
     enum PromptFlags : uint8_t {
       PromptRequire = 1,
       PromptExpiring = 2,
-      PromptPaused = 4
+      PromptPaused = 4,
+      PromptHeld = 8
     };
 
     // The same values as ListConnInfo's status
@@ -206,6 +215,10 @@ namespace herald {
     };
     void writeAccess(MessageWriter& w, const AccessState& state);
     bool readAccess(MessageReader& r, AccessState* state);
+
+    // Which prompts the local user is working in; false on a long list
+    void writeBusy(MessageWriter& w, const std::vector<uint64_t>& ids);
+    bool readBusy(MessageReader& r, std::vector<uint64_t>* ids);
 
     // The local desktop's state as the agent sees it (Linux: the screen
     // saver's lock). False on a value outside access::Local.

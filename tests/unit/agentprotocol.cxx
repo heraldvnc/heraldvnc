@@ -251,8 +251,8 @@ TEST(AgentProtocol, sessions)
 TEST(AgentProtocol, prompts)
 {
   std::vector<herald::access::Prompt> in = {
-    {3, {"alice", "192.0.2.1", false}, 2, true, false, 25, false},
-    {4, {"", "198.51.100.7", false}, 1, false, false, 7, true},
+    {3, {"alice", "192.0.2.1", false}, 2, true, false, 25, false, false},
+    {4, {"", "198.51.100.7", false}, 1, false, false, 7, true, false},
   };
   MessageWriter w(MsgPrompts);
   writePrompts(w, 60, in);
@@ -333,4 +333,50 @@ TEST(AgentProtocol, local)
     herald::access::Local out = herald::access::Local::Active;
     EXPECT_FALSE(readLocal(r, &out));
   }
+}
+
+TEST(AgentProtocol, busy)
+{
+  std::vector<uint64_t> in = {3, 7};
+  MessageWriter w(MsgPromptBusy);
+  writeBusy(w, in);
+  MessageBuffer b;
+  MessageReader r;
+  b.feed(w.data().data(), w.data().size());
+  ASSERT_TRUE(b.next(&r));
+  EXPECT_EQ(r.type(), MsgPromptBusy);
+  std::vector<uint64_t> out;
+  ASSERT_TRUE(readBusy(r, &out));
+  EXPECT_EQ(out, in);
+
+  // Too many, and a list that is cut short
+  std::vector<uint8_t> many = frame(2 + 2, MsgPromptBusy, {0xff, 0xff});
+  MessageBuffer b2;
+  b2.feed(many.data(), many.size());
+  ASSERT_TRUE(b2.next(&r));
+  EXPECT_FALSE(readBusy(r, &out));
+  std::vector<uint8_t> shortList = frame(2 + 2 + 3, MsgPromptBusy, {1, 0, 1, 2, 3});
+  MessageBuffer b3;
+  b3.feed(shortList.data(), shortList.size());
+  ASSERT_TRUE(b3.next(&r));
+  EXPECT_FALSE(readBusy(r, &out));
+}
+
+TEST(AgentProtocol, promptsCarryTheHold)
+{
+  std::vector<herald::access::Prompt> in = {
+    {5, {"alice", "192.0.2.1", false}, 1, true, false, 20, true, true}
+  };
+  MessageWriter w(MsgPrompts);
+  writePrompts(w, 60, in);
+  MessageBuffer b;
+  MessageReader r;
+  b.feed(w.data().data(), w.data().size());
+  ASSERT_TRUE(b.next(&r));
+  int minutes;
+  std::vector<herald::access::Prompt> out;
+  ASSERT_TRUE(readPrompts(r, &minutes, &out));
+  ASSERT_EQ(out.size(), 1u);
+  EXPECT_TRUE(out[0].held);
+  EXPECT_TRUE(out[0].paused);
 }

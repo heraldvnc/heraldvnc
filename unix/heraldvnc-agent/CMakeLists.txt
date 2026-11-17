@@ -34,16 +34,19 @@ endif()
 message(STATUS "heraldvnc-agent: building with Qt ${HERALD_QT_FOUND}")
 
 set(CMAKE_AUTOMOC ON)
-set(AGENT_SOURCES main.cxx Agent.cxx PromptWindow.cxx)
+set(CMAKE_AUTORCC ON)
+find_package(X11 REQUIRED)
+set(AGENT_SOURCES main.cxx Agent.cxx PromptWindow.cxx Banner.cxx
+  Tray.cxx Style.cxx heraldvnc-agent.qrc)
 
 if(HERALD_QT_FOUND EQUAL 4)
   include(${QT_USE_FILE})
   add_executable(heraldvnc-agent ${AGENT_SOURCES})
-  target_link_libraries(heraldvnc-agent PRIVATE herald ${QT_LIBRARIES})
+  target_link_libraries(heraldvnc-agent PRIVATE herald ${QT_LIBRARIES} ${X11_LIBRARIES})
 else()
   add_executable(heraldvnc-agent ${AGENT_SOURCES})
   target_link_libraries(heraldvnc-agent PRIVATE herald
-    Qt${HERALD_QT_FOUND}::Widgets Qt${HERALD_QT_FOUND}::DBus)
+    Qt${HERALD_QT_FOUND}::Widgets Qt${HERALD_QT_FOUND}::DBus ${X11_LIBRARIES})
 endif()
 
 # Qt 6 needs C++17; the rest of the tree stays as it is
@@ -52,5 +55,7 @@ if(HERALD_QT_FOUND EQUAL 6)
 else()
   set_target_properties(heraldvnc-agent PROPERTIES CXX_STANDARD 11 CXX_STANDARD_REQUIRED ON)
 endif()
+
+target_include_directories(heraldvnc-agent SYSTEM PRIVATE ${X11_INCLUDE_DIR})
 
 install(TARGETS heraldvnc-agent DESTINATION ${CMAKE_INSTALL_FULL_BINDIR})

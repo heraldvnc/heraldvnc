@@ -123,7 +123,8 @@ namespace herald {
       bool require;         // offer the approval period drop-down
       bool expiring;        // asking again before an approval ends
       int secondsLeft;
-      bool paused;          // the prompt can't be seen right now
+      bool paused;          // the countdown stands still (see held too)
+      bool held;            // the user is choosing: the agent said so lately
     };
 
     class Controller {
@@ -196,6 +197,12 @@ namespace herald {
       uint64_t nextDeadline() const;
 
       // The names in prompts() and waiting() are label()s, for showing
+      // The local user is working in the prompt (an open list, a custom
+      // period): its countdown waits. The hold lasts HoldMs, so the agent
+      // says it again every second; one that stops saying it, or dies, lets
+      // the countdown go on. Not for a prompt about an approval running out.
+      void holdPrompt(uint64_t promptId, uint64_t now);
+
       std::vector<Prompt> prompts(uint64_t now) const;
       // View-only users who weren't approved and could be (R10)
       std::vector<std::pair<uint64_t, Identity>> waiting() const;
@@ -226,6 +233,7 @@ namespace herald {
         uint64_t deadline;            // when running
         int64_t remaining;            // when paused
         bool paused;
+        uint64_t heldUntil = 0;       // the user is choosing, until then
         std::vector<uint64_t> conns;
       };
 
@@ -271,6 +279,7 @@ namespace herald {
     };
 
     // Limits from the requirements
+    const int HoldMs = 3000;
     const int MaxPending = 5;
     const int ReconnectGraceSeconds = 60;
     const int UnnamedCooldownCapSeconds = 60;
