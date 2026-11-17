@@ -141,11 +141,15 @@ void Agent::handle(MessageReader& msg)
         vlog.info(_("The server speaks agent protocol %u, we speak %u"),
                   version, ProtocolVersion);
       settings.indicatorOff = flags & PolicyIndicatorOff;
+      settings.bannerReserve = flags & PolicyBannerReserveSpace;
       {
         const std::lock_guard<std::mutex> a(lock);
         policy = flags;
       }
       notifier->setSettings(settings);
+      toastSeconds = settings.toastSeconds;
+      indicatorOff = settings.indicatorOff;
+      prompt->setAnnounceSeconds(indicatorOff ? 0 : toastSeconds);
 
       // The tray icon only if the server wants one; everything else we
       // show stays either way
@@ -185,7 +189,14 @@ void Agent::handle(MessageReader& msg)
       std::vector<Session> sessions;
       if (!readSessions(msg, &sessions))
         break;
+      // The banner, and the notice in the prompt's own window: a new
+      // connection is announced there unless a question says it already
+      bool announce = hasNewSession(shownSessions, sessions);
+      shownSessions = sessions;
       notifier->update(sessions);
+      prompt->setSessions(sessions);
+      if (announce && (toastSeconds > 0) && !indicatorOff)
+        prompt->announce(sessions, toastSeconds);
       return;
     }
 
@@ -307,6 +318,13 @@ void Agent::disconnectSession(uint64_t id)
   }
   MessageWriter msg(MsgSetClients);
   writeClients(msg, acceptNew, {{id, "", ClientDisconnect, "", 0}}, false);
+  queue(msg);
+}
+
+void Agent::promptBusy(const std::vector<uint64_t>& ids)
+{
+  MessageWriter msg(MsgPromptBusy);
+  writeBusy(msg, ids);
   queue(msg);
 }
 

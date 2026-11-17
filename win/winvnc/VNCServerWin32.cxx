@@ -99,6 +99,10 @@ static LogWriter accessLog("Access");
 static BoolParameter showTrayIcon("ShowTrayIcon",
   _("Show the configuration applet in the system tray"), true);
 
+static BoolParameter bannerReserveSpace("BannerReserveSpace",
+  _("Make the banner keep its space at the top like a taskbar, so windows "
+    "are moved down for it; off, it floats above everything and moves "
+    "nothing"), false);
 static BoolParameter showBanner("ShowBanner",
   _("Show a banner across the top of every monitor while anyone is "
     "connected"), true);
@@ -265,6 +269,8 @@ void VNCServerWin32::regConfigChanged() {
   // -=- The notification settings may have changed too
   if (notifier)
     notifier->setSettings(notifierSettings());
+  if (promptUi && !isServiceProcess())
+    promptUi->setAnnounceSeconds(notifierSettings().toastSeconds);
   sendHello(-1);
 }
 
@@ -281,6 +287,7 @@ int VNCServerWin32::run() {
     notifier = new Notifier(this);
     notifier->setSettings(notifierSettings());
     promptUi = new PromptWindow(this, false);
+    promptUi->setAnnounceSeconds(notifierSettings().toastSeconds);
   }
 
   // - Create the tray icon (if possible). The service's tray is in
@@ -673,6 +680,13 @@ void VNCServerWin32::answerPrompt(uint64_t id, bool approve, int minutes)
   SetEvent(answerEvent);
 }
 
+void VNCServerWin32::promptBusy(const std::vector<uint64_t>& ids)
+{
+  const std::lock_guard<std::mutex> a(answersLock);
+  busyPrompts.insert(busyPrompts.end(), ids.begin(), ids.end());
+  SetEvent(answerEvent);
+}
+
 void VNCServerWin32::raiseMode(access::Mode mode)
 {
   const std::lock_guard<std::mutex> a(answersLock);
@@ -867,10 +881,15 @@ void VNCServerWin32::processEvent(HANDLE event_) {
   } else if (event_ == answerEvent.h) {
     // The local user answered a prompt in this process
     std::vector<Answer> todo;
+    std::vector<uint64_t> busy;
     {
       const std::lock_guard<std::mutex> a(answersLock);
       todo.swap(answers);
+      busy.swap(busyPrompts);
     }
+    // The countdown of these waits while the user chooses
+    for (uint64_t id : busy)
+      accessControl.holdPrompt(id, GetTickCount64());
     for (const Answer& a : todo) {
       if (a.kind == Answer::Prompt)
         applyAccess(accessControl.answer(a.id, a.approve, a.minutes,
@@ -1120,6 +1139,8 @@ void VNCServerWin32::sendHello(int client)
     policy |= agent::PolicyNoTrayIcon;
   if (STrayIconThread::showAddClient)
     policy |= agent::PolicyShowAddClient;
+  if (bannerReserveSpace)
+    policy |= agent::PolicyBannerReserveSpace;
 
   agent::MessageWriter hello(agent::MsgHello);
   hello.u16(agent::ProtocolVersion);
@@ -1137,6 +1158,7 @@ Notifier::Settings VNCServerWin32::notifierSettings()
   s.toastSeconds = accessControl.effectiveMode() == access::Mode::Unattended ?
                    0 : (int)notificationSeconds;
   s.banner = showBanner;
+  s.bannerReserve = bannerReserveSpace;
   if (!Notifier::parseBannerSize((const char*)bannerSize, &s.bannerSize))
     vlog.error(_("Unknown BannerSize \"%s\", using Medium"),
                (const char*)bannerSize);
@@ -1171,10 +1193,18 @@ void VNCServerWin32::checkSessions(core::Timer* /*t*/)
   std::vector<Session> now = currentSessions();
 
   if (now != sessions) {
+    bool announce = hasNewSession(sessions, now);
     sessions = now;
     sendSessions(-1);
     if (notifier)
       notifier->update(sessions);
+    // Without the service the notice is ours too, in the prompt's window
+    if (promptUi && !isServiceProcess()) {
+      promptUi->setSessions(sessions);
+      int seconds = notifierSettings().toastSeconds;
+      if (announce && (seconds > 0))
+        promptUi->announce(sessions, seconds);
+    }
   }
 
   sessionsTimer.start(SessionsCheckInterval);
@@ -1369,6 +1399,19 @@ void VNCServerWin32::agentMessage(int client, const Sender& from,
       if (!msg.complete() || (tool > (uint8_t)Tool::Settings))
         break;
       launchTool((Tool)tool);
+      return;
+    }
+
+  case agent::MsgPromptBusy:
+    {
+      std::vector<uint64_t> ids;
+      if (!agent::readBusy(msg, &ids))
+        break;
+      vlog.debug("The local user is choosing in %u prompt(s)",
+                 (unsigned)ids.size());
+      for (uint64_t id : ids)
+        accessControl.holdPrompt(id, GetTickCount64());
+      checkAccess();
       return;
     }
 

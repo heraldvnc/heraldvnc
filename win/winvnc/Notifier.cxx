@@ -52,22 +52,17 @@ static bool windowAnswers(HWND hwnd)
 static const UINT WM_NOTIFIER_UPDATE = WM_APP + 1;
 static const UINT WM_NOTIFIER_REBUILD = WM_APP + 2;
 static const UINT WM_BANNER_APPBAR = WM_APP + 3;
-static const UINT_PTR TIMER_TOAST = 1;
 // Keeps the banners on top, and notices when something covers them
 static const UINT_PTR TIMER_BANNER = 2;
 static const UINT BannerWatchInterval = 500;
 // Covered this long counts (menus, tooltips and the Start menu come and
 // go quicker)
 static const uint64_t BannerCoveredAfter = 3000;
-static const int ID_DISCONNECT = 100;
 static const int ID_MENU_ALL = 999;
 static const int ID_MENU_FIRST = 1000;
 
 
 // Sizes in DIPs
-static const int ToastWidth = 360;
-static const int ToastPadding = 14;
-static const int ToastMargin = 16;
 static const int ButtonWidth = 110;
 static const int ButtonHeight = 28;
 
@@ -93,6 +88,7 @@ static const BannerStyle& bannerStyle(Notifier::BannerSize size)
 struct Banner {
   HWND hwnd;
   RECT monitor;
+  bool appbar;   // registered as a taskbar-like bar
 };
 
 struct Notifier::Impl {
@@ -110,8 +106,6 @@ struct Notifier::Impl {
   std::vector<Session> sessions;
   std::vector<TextRun> runs;
   Settings settings;
-  HWND toast = nullptr;
-  HWND toastButton = nullptr;
   std::vector<Banner> banners;
   // Something other than us over a banner: since when, and whose
   uint64_t coveredSince = 0;
@@ -119,7 +113,7 @@ struct Notifier::Impl {
 };
 
 
-// Disconnect, from the toast's button or a click on the banner. With
+// Disconnect, from a click on the banner. With
 // one session and confirm false, at once; otherwise through a menu.
 static void disconnectFrom(Notifier::Impl* im, HWND hwnd, POINT pt,
                            bool confirm)
@@ -159,221 +153,6 @@ static void disconnectFrom(Notifier::Impl* im, HWND hwnd, POINT pt,
 
 
 //
-// -=- The toast
-//
-
-// The toast's layout for the current text, at the primary monitor's DPI
-struct ToastLayout {
-  UINT dpi;
-  int width, height, pad, titleHeight, lineHeight, textTop;
-  RECT close;
-};
-
-static ToastLayout toastLayout(Notifier::Impl* im, HDC dc,
-                               std::vector<Piece>* pieces)
-{
-  ToastLayout l;
-  POINT origin = {0, 0};
-  int used, lines;
-
-  l.dpi = monitorDpi(MonitorFromPoint(origin, MONITOR_DEFAULTTOPRIMARY));
-  l.width = scale(ToastWidth, l.dpi);
-  l.pad = scale(ToastPadding, l.dpi);
-  l.titleHeight = scale(20, l.dpi);
-  l.lineHeight = scale(19, l.dpi);
-  l.textTop = l.pad + l.titleHeight + scale(6, l.dpi);
-
-  HFONT font = makeFont(l.dpi, 10, false);
-  HGDIOBJ old = SelectObject(dc, font);
-  lines = layout(dc, im->runs, l.width - 2 * l.pad, true, l.lineHeight,
-                 pieces, &used);
-  SelectObject(dc, old);
-  DeleteObject(font);
-
-  l.height = l.textTop + lines * l.lineHeight + scale(10, l.dpi) +
-             scale(ButtonHeight, l.dpi) + l.pad;
-  int c = scale(24, l.dpi);
-  l.close = {l.width - c - scale(4, l.dpi), scale(4, l.dpi),
-             l.width - scale(4, l.dpi), scale(4, l.dpi) + c};
-  return l;
-}
-
-static void placeToast(Notifier::Impl* im)
-{
-  std::vector<Piece> pieces;
-  RECT work;
-  HDC dc = GetDC(im->toast);
-  ToastLayout l = toastLayout(im, dc, &pieces);
-  ReleaseDC(im->toast, dc);
-
-  // Bottom right of the primary monitor, above the taskbar
-  SystemParametersInfo(SPI_GETWORKAREA, 0, &work, 0);
-  int margin = scale(ToastMargin, l.dpi);
-  SetWindowPos(im->toast, HWND_TOPMOST, work.right - l.width - margin,
-               work.bottom - l.height - margin, l.width, l.height,
-               SWP_NOACTIVATE | SWP_SHOWWINDOW);
-
-  int bw = scale(ButtonWidth, l.dpi), bh = scale(ButtonHeight, l.dpi);
-  SetWindowPos(im->toastButton, nullptr, l.width - l.pad - bw,
-               l.height - l.pad - bh, bw, bh, SWP_NOZORDER | SWP_NOACTIVATE);
-  SetWindowTextW(im->toastButton, im->sessions.size() > 1 ?
-                 L"Disconnect\x2026" : L"Disconnect");
-  HFONT font = makeFont(l.dpi, 9, false);
-  HFONT oldFont = (HFONT)SendMessage(im->toastButton, WM_GETFONT, 0, 0);
-  SendMessage(im->toastButton, WM_SETFONT, (WPARAM)font, TRUE);
-  if (oldFont)
-    DeleteObject(oldFont);
-
-  InvalidateRect(im->toast, nullptr, TRUE);
-}
-
-static void hideToast(Notifier::Impl* im)
-{
-  if (!im->toast)
-    return;
-  KillTimer(im->toast, TIMER_TOAST);
-  ShowWindow(im->toast, SW_HIDE);
-}
-
-static LRESULT CALLBACK toastProc(HWND hwnd, UINT msg, WPARAM wParam,
-                                  LPARAM lParam)
-{
-  Notifier::Impl* im = (Notifier::Impl*)GetWindowLongPtr(hwnd, GWLP_USERDATA);
-
-  switch (msg) {
-  case WM_NCCREATE:
-    SetWindowLongPtr(hwnd, GWLP_USERDATA,
-                     (LONG_PTR)((CREATESTRUCT*)lParam)->lpCreateParams);
-    break;
-
-  case WM_PAINT:
-    {
-      PAINTSTRUCT ps;
-      std::vector<Piece> pieces;
-      HDC dc = BeginPaint(hwnd, &ps);
-      ToastLayout l = toastLayout(im, dc, &pieces);
-      RECT rc = {0, 0, l.width, l.height};
-
-      FillRect(dc, &rc, (HBRUSH)GetStockObject(WHITE_BRUSH));
-      HBRUSH border = CreateSolidBrush(Border);
-      FrameRect(dc, &rc, border);
-      DeleteObject(border);
-
-      // Title: a red dot and the name
-      drawDot(dc, l.pad + scale(5, l.dpi), l.pad + l.titleHeight / 2,
-              scale(5, l.dpi));
-      HFONT bold = makeFont(l.dpi, 10, true);
-      HGDIOBJ old = SelectObject(dc, bold);
-      SetBkMode(dc, TRANSPARENT);
-      SetTextColor(dc, Ink);
-      RECT title = {l.pad + scale(16, l.dpi), l.pad, l.width - l.pad,
-                    l.pad + l.titleHeight};
-      DrawTextW(dc, L"HeraldVNC", -1, &title,
-                DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-      SelectObject(dc, old);
-      DeleteObject(bold);
-
-      // Close
-      HFONT symbol = makeFont(l.dpi, 11, false);
-      old = SelectObject(dc, symbol);
-      SetTextColor(dc, RGB(0x60, 0x60, 0x60));
-      DrawTextW(dc, L"\x2715", -1, &l.close,
-                DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-      SelectObject(dc, old);
-      DeleteObject(symbol);
-
-      HFONT font = makeFont(l.dpi, 10, false);
-      old = SelectObject(dc, font);
-      drawPieces(dc, pieces, l.pad, l.textTop, Ink, Red);
-      SelectObject(dc, old);
-      DeleteObject(font);
-
-      EndPaint(hwnd, &ps);
-      return 0;
-    }
-
-  case WM_LBUTTONUP:
-    {
-      std::vector<Piece> pieces;
-      HDC dc = GetDC(hwnd);
-      ToastLayout l = toastLayout(im, dc, &pieces);
-      ReleaseDC(hwnd, dc);
-      POINT pt = {(short)LOWORD(lParam), (short)HIWORD(lParam)};
-      if (PtInRect(&l.close, pt))
-        hideToast(im);
-      return 0;
-    }
-
-  case WM_COMMAND:
-    if (LOWORD(wParam) == ID_DISCONNECT) {
-      RECT rc;
-      GetWindowRect(im->toastButton, &rc);
-      disconnectFrom(im, hwnd, {rc.left, rc.bottom}, false);
-      return 0;
-    }
-    break;
-
-  case WM_TIMER:
-    if (wParam == TIMER_TOAST) {
-      // Not while the user is looking at it with the mouse
-      RECT rc;
-      POINT pt;
-      GetWindowRect(hwnd, &rc);
-      GetCursorPos(&pt);
-      if (PtInRect(&rc, pt)) {
-        SetTimer(hwnd, TIMER_TOAST, 1000, nullptr);
-        return 0;
-      }
-      hideToast(im);
-      return 0;
-    }
-    break;
-
-  case WM_MOUSEACTIVATE:
-    return MA_NOACTIVATE;
-
-  case WM_DPICHANGED:
-  case WM_DISPLAYCHANGE:
-    if (IsWindowVisible(hwnd))
-      placeToast(im);
-    break;
-  }
-
-  return DefWindowProcW(hwnd, msg, wParam, lParam);
-}
-
-static void showToast(Notifier::Impl* im, bool restartTimer)
-{
-  if (!im->toast) {
-    im->toast = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW |
-                                WS_EX_NOACTIVATE,
-                                L"HeraldVNCToast", L"HeraldVNC", WS_POPUP,
-                                0, 0, 10, 10, nullptr, nullptr,
-                                GetModuleHandle(nullptr), im);
-    im->toastButton = CreateWindowW(L"BUTTON", L"Disconnect",
-                                    WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
-                                    0, 0, 10, 10, im->toast,
-                                    (HMENU)(INT_PTR)ID_DISCONNECT,
-                                    GetModuleHandle(nullptr), nullptr);
-    if (!im->toast || !im->toastButton) {
-      vlog.error("Unable to create the toast: %lu", GetLastError());
-      return;
-    }
-  }
-
-  placeToast(im);
-  if (restartTimer) {
-    int seconds = im->settings.toastSeconds;
-    if (seconds < 3)
-      seconds = 3;
-    if (seconds > 10)
-      seconds = 10;
-    SetTimer(im->toast, TIMER_TOAST, seconds * 1000, nullptr);
-  }
-}
-
-
-//
 // -=- The banners
 //
 
@@ -388,12 +167,21 @@ static Banner* findBanner(Notifier::Impl* im, HWND hwnd)
 
 static void placeBanner(Notifier::Impl* im, const Banner& b)
 {
-  APPBARDATA abd = {};
   UINT dpi = monitorDpi(MonitorFromRect(&b.monitor,
                                         MONITOR_DEFAULTTONEAREST));
   int h = scale(bannerStyle(im->settings.bannerSize).height, dpi);
 
+  if (!b.appbar) {
+    // Floating: on top of everything, taking no space from any window
+    SetWindowPos(b.hwnd, HWND_TOPMOST, b.monitor.left, b.monitor.top,
+                 b.monitor.right - b.monitor.left, h,
+                 SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    InvalidateRect(b.hwnd, nullptr, TRUE);
+    return;
+  }
+
   // Reserve the space like a taskbar, so no window goes under it
+  APPBARDATA abd = {};
   abd.cbSize = sizeof(abd);
   abd.hWnd = b.hwnd;
   abd.uEdge = ABE_TOP;
@@ -446,7 +234,21 @@ static LRESULT CALLBACK bannerProc(HWND hwnd, UINT msg, WPARAM wParam,
       int avail = rc.right - 2 * (scale(style.margin, dpi) + 2 * dotR + gap);
       HFONT font = makeFont(dpi, style.points, true);
       HGDIOBJ old = SelectObject(dc, font);
-      layout(dc, im->runs, avail, false, 0, &pieces, &used);
+      // As many names as fit across the screen, then "and N more"
+      static const size_t caps[] = {0, 4, 3, 2, 1};
+      for (size_t c = 0; c < sizeof(caps) / sizeof(caps[0]); c++) {
+        std::vector<TextRun> runs = notificationText(im->sessions, caps[c]);
+        TEXTMETRICW m;
+        GetTextMetricsW(dc, &m);
+        bool last = c + 1 == sizeof(caps) / sizeof(caps[0]);
+        pieces.clear();
+        if ((layout(dc, runs, avail, true, m.tmHeight, &pieces, &used) <= 1) ||
+            last) {
+          if (last && used > avail)
+            layout(dc, runs, avail, false, 0, &pieces, &used);
+          break;
+        }
+      }
       TEXTMETRICW tm;
       GetTextMetricsW(dc, &tm);
       int left = (rc.right - used) / 2;
@@ -507,10 +309,12 @@ static void hideBanners(Notifier::Impl* im)
   }
 
   for (Banner& b : im->banners) {
-    APPBARDATA abd = {};
-    abd.cbSize = sizeof(abd);
-    abd.hWnd = b.hwnd;
-    SHAppBarMessage(ABM_REMOVE, &abd);
+    if (b.appbar) {
+      APPBARDATA abd = {};
+      abd.cbSize = sizeof(abd);
+      abd.hWnd = b.hwnd;
+      SHAppBarMessage(ABM_REMOVE, &abd);
+    }
     DestroyWindow(b.hwnd);
   }
   im->banners.clear();
@@ -533,11 +337,14 @@ static void showBanners(Notifier::Impl* im)
         vlog.error("Unable to create a banner: %lu", GetLastError());
         continue;
       }
-      APPBARDATA abd = {};
-      abd.cbSize = sizeof(abd);
-      abd.hWnd = b.hwnd;
-      abd.uCallbackMessage = WM_BANNER_APPBAR;
-      SHAppBarMessage(ABM_NEW, &abd);
+      b.appbar = im->settings.bannerReserve;
+      if (b.appbar) {
+        APPBARDATA abd = {};
+        abd.cbSize = sizeof(abd);
+        abd.hWnd = b.hwnd;
+        abd.uCallbackMessage = WM_BANNER_APPBAR;
+        SHAppBarMessage(ABM_NEW, &abd);
+      }
       im->banners.push_back(b);
     }
   }
@@ -647,14 +454,16 @@ static void watchBanners(Notifier::Impl* im)
 static void apply(Notifier::Impl* im, const std::vector<Session>& sessions,
                   const Notifier::Settings& settings)
 {
-  bool someoneNew = hasNewSession(im->sessions, sessions);
+  // The other kind of banner: start over
+  if (settings.bannerReserve != im->settings.bannerReserve)
+    hideBanners(im);
 
   im->sessions = sessions;
   im->settings = settings;
-  im->runs = notificationText(sessions);
+  // The toast names a few and counts the rest; the banner fits to its width
+  im->runs = notificationText(sessions, 4);
 
   if (sessions.empty() || settings.indicatorOff) {
-    hideToast(im);
     hideBanners(im);
     return;
   }
@@ -663,14 +472,6 @@ static void apply(Notifier::Impl* im, const std::vector<Session>& sessions,
     showBanners(im);
   else
     hideBanners(im);
-
-  // A toast for someone new; otherwise keep one that's up current
-  if (settings.toastSeconds <= 0)
-    hideToast(im);
-  else if (someoneNew)
-    showToast(im, true);
-  else if (im->toast && IsWindowVisible(im->toast))
-    showToast(im, false);
 }
 
 static LRESULT CALLBACK controlProc(HWND hwnd, UINT msg, WPARAM wParam,
@@ -706,10 +507,7 @@ static LRESULT CALLBACK controlProc(HWND hwnd, UINT msg, WPARAM wParam,
     return 0;
 
   case WM_CLOSE:
-    hideToast(im);
     hideBanners(im);
-    if (im->toast)
-      DestroyWindow(im->toast);
     DestroyWindow(hwnd);
     PostQuitMessage(0);
     return 0;
@@ -781,8 +579,6 @@ void Notifier::threadMain()
   Impl* im = impl;
 
   registerClass(L"HeraldVNCNotifier", controlProc, nullptr);
-  registerClass(L"HeraldVNCToast", toastProc,
-                (HBRUSH)GetStockObject(WHITE_BRUSH));
   registerClass(L"HeraldVNCBanner", bannerProc, nullptr);
 
   HWND hwnd = CreateWindowExW(0, L"HeraldVNCNotifier", L"", 0, 0, 0, 0, 0,
