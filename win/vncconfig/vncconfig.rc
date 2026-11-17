@@ -110,22 +110,24 @@ BEGIN
     LTEXT           "",IDC_POLICY_NOTE,7,96,337,20
 END
 
-IDD_NOTIFICATIONS DIALOGEX DISCARDABLE  0, 0, 351, 134
+IDD_NOTIFICATIONS DIALOGEX DISCARDABLE  0, 0, 351, 150
 STYLE DS_MODALFRAME | DS_CONTROL | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "Notifications"
 FONT 9, "Segoe UI", 400, 0, 0x1
 BEGIN
-    GROUPBOX        "While someone is connected",IDC_STATIC,7,7,337,46
+    GROUPBOX        "While someone is connected",IDC_STATIC,7,7,337,62
     LTEXT           "Banner across the top of every monitor:",IDC_STATIC,14,21,143,10
     COMBOBOX        IDC_SHOW_BANNER,160,19,70,60,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
-    LTEXT           "Show the notification for (seconds):",IDC_STATIC,14,37,143,10
-    EDITTEXT        IDC_NOTIFY_SECONDS,160,35,30,13,ES_NUMBER
-    GROUPBOX        "Tray menu",IDC_STATIC,7,59,337,40
+    CONTROL         "Keep the banner's space, so windows are moved down for it",IDC_BANNER_RESERVE,
+                    "Button",BS_AUTOCHECKBOX | WS_TABSTOP,14,35,323,10
+    LTEXT           "Show the notification for (seconds):",IDC_STATIC,14,52,143,10
+    EDITTEXT        IDC_NOTIFY_SECONDS,160,50,30,13,ES_NUMBER
+    GROUPBOX        "Tray menu",IDC_STATIC,7,75,337,40
     CONTROL         "Let the local user tighten remote access for their session",IDC_ALLOW_RAISE,
-                    "Button",BS_AUTOCHECKBOX | WS_TABSTOP,14,71,323,10
+                    "Button",BS_AUTOCHECKBOX | WS_TABSTOP,14,87,323,10
     CONTROL         "Show ""Add new client"" (connect out to a listening viewer)",IDC_SHOW_ADD_CLIENT,
-                    "Button",BS_AUTOCHECKBOX | WS_TABSTOP,14,84,323,10
-    LTEXT           "",IDC_POLICY_NOTE,7,105,337,26
+                    "Button",BS_AUTOCHECKBOX | WS_TABSTOP,14,100,323,10
+    LTEXT           "",IDC_POLICY_NOTE,7,121,337,26
 END
 
 IDD_CONNECTIONS DIALOGEX DISCARDABLE  0, 0, 351, 162

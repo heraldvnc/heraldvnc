@@ -189,12 +189,14 @@ namespace rfb {
         number(IDC_NOTIFY_SECONDS, "NotificationSeconds", 5);
         flag(IDC_ALLOW_RAISE, "AllowRaiseMode", true);
         flag(IDC_SHOW_ADD_CLIENT, "ShowAddNewClient", false);
+        flag(IDC_BANNER_RESERVE, "BannerReserveSpace", false);
 
         std::string off;
         if (winvnc::indicatorDisabledByPolicy()) {
           off = _("Your organization has turned off the notification, the "
                   "banner and the blinking tray icon.");
           enableItem(IDC_SHOW_BANNER, false);
+          enableItem(IDC_BANNER_RESERVE, false);
           enableItem(IDC_NOTIFY_SECONDS, false);
         }
         policyNote(off);
@@ -208,6 +210,7 @@ namespace rfb {
         saveNumber(IDC_NOTIFY_SECONDS, "NotificationSeconds", 3, 10);
         saveFlag(IDC_ALLOW_RAISE, "AllowRaiseMode");
         saveFlag(IDC_SHOW_ADD_CLIENT, "ShowAddNewClient");
+        saveFlag(IDC_BANNER_RESERVE, "BannerReserveSpace");
         return true;
       }
 
