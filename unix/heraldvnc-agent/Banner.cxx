@@ -179,11 +179,12 @@ void BannerBar::paintEvent(QPaintEvent*)
     x = 24;
   int y = (height() + fm.ascent() - fm.descent()) / 2;
 
-  // A red dot at the left edge, as a pulse of attention
+  // A red dot either side of the text, as a pulse of attention
   p.setRenderHint(QPainter::Antialiasing);
   p.setPen(Qt::NoPen);
   p.setBrush(RedOnNavy);
-  p.drawEllipse(QPoint(12, height() / 2), 3, 3);
+  p.drawEllipse(QPoint(x - 11, height() / 2), 3, 3);
+  p.drawEllipse(QPoint(x + total + 11, height() / 2), 3, 3);
 
   for (size_t i = 0; i < runs.size(); i++) {
     QString t = QString::fromUtf8(runs[i].text.c_str());

@@ -100,6 +100,7 @@
 #define IDC_LEGACY_VNCAUTH              1106
 #define IDC_LEGACY_NONE                 1107
 #define IDC_SHOW_ADD_CLIENT             1108
+#define IDC_BANNER_RESERVE              1109
 
 // Next default values for new objects
 // 

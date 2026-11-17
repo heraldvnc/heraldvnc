@@ -94,6 +94,7 @@ static const int CustomIndex = 7;
 struct Palette {
   bool dark;
   COLORREF bg, card, border, text, muted, accent, onAccent, hover, track;
+  COLORREF control;     // the outline of the approval list, lighter than a card's
 };
 
 static Palette readPalette()
@@ -115,6 +116,7 @@ static Palette readPalette()
     p.onAccent = RGB(0x00, 0x00, 0x00);
     p.hover = RGB(0x37, 0x37, 0x37);
     p.track = RGB(0x46, 0x46, 0x46);
+    p.control = RGB(0x9a, 0x9a, 0x9a);
   } else {
     p.bg = RGB(0xf3, 0xf3, 0xf3);
     p.card = RGB(0xff, 0xff, 0xff);
@@ -125,6 +127,7 @@ static Palette readPalette()
     p.onAccent = RGB(0xff, 0xff, 0xff);
     p.hover = RGB(0xe8, 0xe8, 0xe8);
     p.track = RGB(0xe0, 0xe0, 0xe0);
+    p.control = RGB(0x8a, 0x8a, 0x8a);
   }
   return p;
 }
@@ -173,6 +176,15 @@ struct PromptWindow::Impl {
 };
 
 typedef PromptWindow::Impl Impl;
+
+static int px(Impl* im, int dip)
+{
+  return scale(dip, im->dpi);
+}
+
+static LRESULT CALLBACK comboSubclass(HWND hwnd, UINT msg, WPARAM wParam,
+                                      LPARAM lParam, UINT_PTR id,
+                                      DWORD_PTR ref);
 
 static std::wstring statusText(const Prompt& p)
 {
@@ -289,8 +301,13 @@ static void makeRow(Impl* im, Row& r, int index)
 
   r.period = r.hours = r.minutes = r.hoursUd = r.minutesUd = nullptr;
   if (r.prompt.require) {
+    // Drawn by us (drawCombo): the same colours in the light and the dark
     r.period = child(im, im->host, L"COMBOBOX", L"", CBS_DROPDOWNLIST |
-                     WS_VSCROLL, base + IdPeriod);
+                     CBS_OWNERDRAWFIXED | CBS_HASSTRINGS | WS_VSCROLL,
+                     base + IdPeriod);
+    SendMessage(r.period, CB_SETITEMHEIGHT, (WPARAM)-1, px(im, 20));
+    SendMessage(r.period, CB_SETITEMHEIGHT, 0, px(im, 24));
+    SetWindowSubclass(r.period, comboSubclass, 1, (DWORD_PTR)im);
     int select = CustomIndex;
     for (int i = 0; i <= CustomIndex; i++) {
       SendMessageW(r.period, CB_ADDSTRING, 0, (LPARAM)periodNames[i]);
@@ -298,7 +315,6 @@ static void makeRow(Impl* im, Row& r, int index)
         select = i;
     }
     SendMessage(r.period, CB_SETCURSEL, select, 0);
-    darkControl(im, r.period);
     r.hours = makeNumber(im, r, base + IdHours, 24, 1,
                          select == CustomIndex ? im->defaultMinutes / 60 : 1,
                          &r.hoursUd);
@@ -341,11 +357,6 @@ static void wakeDisplay()
   // A prompt nobody can see would let the timer decide (R4)
   SetThreadExecutionState(ES_DISPLAY_REQUIRED);
   PostMessage(HWND_BROADCAST, WM_SYSCOMMAND, SC_MONITORPOWER, (LPARAM)-1);
-}
-
-static int px(Impl* im, int dip)
-{
-  return scale(dip, im->dpi);
 }
 
 // Fonts and brushes for the current DPI and colours
@@ -701,6 +712,75 @@ static void drawBar(Impl* im, HDC dc, int x, int y, int width, int fraction)
   }
 }
 
+// The approval list: the closed box and the items of the open list
+// The button at the right of the closed list, which Windows draws itself:
+// painted over after it, in our colours, with the chevron
+static LRESULT CALLBACK comboSubclass(HWND hwnd, UINT msg, WPARAM wParam,
+                                      LPARAM lParam, UINT_PTR, DWORD_PTR ref)
+{
+  LRESULT result = DefSubclassProc(hwnd, msg, wParam, lParam);
+  if ((msg == WM_PAINT) || (msg == WM_ERASEBKGND)) {
+    Impl* im = (Impl*)ref;
+    HDC dc = GetDC(hwnd);
+    RECT rc, btn;
+    GetClientRect(hwnd, &rc);
+    int w = GetSystemMetrics(SM_CXVSCROLL);
+    btn = {rc.right - w, rc.top, rc.right, rc.bottom};
+    FillRect(dc, &btn, im->cardBrush);
+    // The seam between the field and the button
+    RECT seam = {btn.left - 3, rc.top + 1, btn.left, rc.bottom - 1};
+    FillRect(dc, &seam, im->cardBrush);
+    HBRUSH line = CreateSolidBrush(im->pal.control);
+    FrameRect(dc, &btn, line);
+    // The control's own light frame, around the whole box
+    FrameRect(dc, &rc, line);
+    InflateRect(&rc, -1, -1);
+    HBRUSH inner = CreateSolidBrush(im->pal.card);
+    FrameRect(dc, &rc, inner);
+    DeleteObject(inner);
+    DeleteObject(line);
+    int x = (btn.left + btn.right) / 2, y = (btn.top + btn.bottom) / 2;
+    int a = px(im, 3);
+    HPEN pen = CreatePen(PS_SOLID, 1, im->pal.text);
+    HGDIOBJ op = SelectObject(dc, pen);
+    MoveToEx(dc, x - a, y - a / 2, nullptr);
+    LineTo(dc, x, y + a / 2 + 1);
+    LineTo(dc, x + a + 1, y - a / 2 - 1);
+    SelectObject(dc, op);
+    DeleteObject(pen);
+    ReleaseDC(hwnd, dc);
+  }
+  return result;
+}
+
+static void drawCombo(Impl* im, DRAWITEMSTRUCT* d)
+{
+  bool field = d->itemState & ODS_COMBOBOXEDIT;
+  bool selected = (d->itemState & ODS_SELECTED) && !field;
+  RECT rc = d->rcItem;
+
+  if (field) {
+    FillRect(d->hDC, &rc, im->cardBrush);
+    HBRUSH line = CreateSolidBrush(im->pal.control);
+    FrameRect(d->hDC, &rc, line);
+    DeleteObject(line);
+  } else {
+    HBRUSH fill = CreateSolidBrush(selected ? im->pal.accent : im->pal.card);
+    FillRect(d->hDC, &rc, fill);
+    DeleteObject(fill);
+  }
+
+  wchar_t label[64] = L"";
+  if ((int)d->itemID >= 0)
+    SendMessageW(d->hwndItem, CB_GETLBTEXT, d->itemID, (LPARAM)label);
+  SetBkMode(d->hDC, TRANSPARENT);
+  SetTextColor(d->hDC, selected ? im->pal.onAccent : im->pal.text);
+  RECT text = {rc.left + px(im, 6), rc.top, rc.right - px(im, 22), rc.bottom};
+  HGDIOBJ old = SelectObject(d->hDC, im->font);
+  DrawTextW(d->hDC, label, -1, &text, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+  SelectObject(d->hDC, old);
+}
+
 static void drawButton(Impl* im, DRAWITEMSTRUCT* d)
 {
   bool accent = (d->CtlID % IdStride == IdApprove) && (d->CtlID >= (UINT)IdBase);
@@ -943,8 +1023,18 @@ static LRESULT CALLBACK hostProc(HWND hwnd, UINT msg, WPARAM wParam,
     }
 
   case WM_DRAWITEM:
-    drawButton(im, (DRAWITEMSTRUCT*)lParam);
+    if (((DRAWITEMSTRUCT*)lParam)->CtlType == ODT_COMBOBOX)
+      drawCombo(im, (DRAWITEMSTRUCT*)lParam);
+    else
+      drawButton(im, (DRAWITEMSTRUCT*)lParam);
     return TRUE;
+
+  case WM_MEASUREITEM:
+    if (((MEASUREITEMSTRUCT*)lParam)->CtlType == ODT_COMBOBOX) {
+      ((MEASUREITEMSTRUCT*)lParam)->itemHeight = px(im, 24);
+      return TRUE;
+    }
+    break;
 
   case WM_COMMAND:
     if (rowCommand(im, wParam))
@@ -952,6 +1042,7 @@ static LRESULT CALLBACK hostProc(HWND hwnd, UINT msg, WPARAM wParam,
     break;
 
   case WM_CTLCOLOREDIT:
+  case WM_CTLCOLORSTATIC:
   case WM_CTLCOLORLISTBOX:
     {
       HDC dc = (HDC)wParam;
