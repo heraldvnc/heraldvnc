@@ -55,6 +55,7 @@ RestartIfNeededByRun=no
 ; Everything the build staged: the programs, their DLLs, the translations
 Source: "{#StageDir}\*"; DestDir: "{app}"; Flags: ignoreversion restartreplace recursesubdirs createallsubdirs
 Source: "{#SrcDir}\README.rst"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SrcDir}\release\heraldvnc-wizard-small-2x.bmp"; DestDir: "{app}"; DestName: "heraldvnc-logo.bmp"; Flags: ignoreversion
 Source: "{#SrcDir}\LICENCE.TXT"; DestDir: "{app}"; Flags: ignoreversion
 ; The engine, to look before any file is copied (with the DLLs it needs)
 Source: "{#StageDir}\heraldvnc-setup.exe"; DestDir: "{tmp}"; Flags: dontcopy
@@ -65,6 +66,11 @@ Name: "{autoprograms}\HeraldVNC Server\HeraldVNC settings"; Filename: "{app}\her
 Name: "{autoprograms}\HeraldVNC Server\License"; Filename: "write.exe"; Parameters: "LICENCE.TXT"; WorkingDir: "{app}"; Flags: useapppaths
 Name: "{autoprograms}\HeraldVNC Server\Read me"; Filename: "write.exe"; Parameters: "README.rst"; WorkingDir: "{app}"; Flags: useapppaths
 Name: "{autoprograms}\HeraldVNC Server\Uninstall HeraldVNC Server"; Filename: "{uninstallexe}"
+
+[Messages]
+ConfirmUninstall=Remove %1 and everything Setup installed?%n%nThe service is stopped and the firewall rule is taken away. Your settings and passwords are kept unless you choose to remove them next.
+UninstalledAll=%1 was removed from this computer.
+UninstalledMost=%1 was removed from this computer.%n%nSome items could not be removed; they can be deleted by hand.
 
 [Run]
 ; Offered on the last page, never ticked for you, never in a silent install
@@ -423,57 +429,191 @@ begin
   PwNote.Caption := 'Write it down now: this is the only time it is shown.';
 end;
 
+var
+  AdvForm: TSetupForm;
+  AdvMemo: TNewMemo;
+  AdvNote: TNewStaticText;
+  AdvAccepted: Boolean;
+  NotePanel: TPanel;
+
+{ Whether the lines would be taken as [Settings] by the engine, checked
+  now and changing nothing; empty if they would, else what is wrong }
+function AdvancedProblem(const Lines: String): String;
+var
+  IniName, Output: String;
+  Code: Integer;
+begin
+  Result := '';
+  if Trim(Lines) = '' then
+    Exit;
+  IniName := ExpandConstant('{tmp}\advanced-check.ini');
+  SaveStringToFile(IniName, AnsiString('[Settings]' + #13#10 + Lines + #13#10), False);
+  Code := Run(ExpandConstant('{tmp}\heraldvnc-setup.exe'),
+              '-check /AccountsOnly /CONFIG=' + Q(IniName), Output);
+  DeleteFile(IniName);
+  if Code <> 0 then begin
+    Result := Output;
+    StringChangeEx(Result, 'heraldvnc-config: ', '', True);
+    if Result = '' then
+      Result := 'The settings could not be checked.';
+  end;
+end;
+
+function AdvancedCheck(): Boolean;
+var
+  Problem: String;
+begin
+  Problem := AdvancedProblem(AdvMemo.Text);
+  Result := Problem = '';
+  if Result then begin
+    AdvNote.Font.Color := brGood;
+    if Trim(AdvMemo.Text) = '' then
+      AdvNote.Caption := #$2713 + ' Nothing to add.'
+    else
+      AdvNote.Caption := #$2713 + ' These settings are valid.';
+  end else begin
+    AdvNote.Font.Color := brWarn;
+    AdvNote.Caption := #$2717 + ' ' + Problem;
+  end;
+end;
+
+procedure AdvancedCheckClick(Sender: TObject);
+begin
+  AdvancedCheck();
+end;
+
+procedure AdvancedOkClick(Sender: TObject);
+begin
+  { Only settings that would be accepted are kept }
+  if AdvancedCheck() then begin
+    AdvAccepted := True;
+    AdvForm.Close();
+  end;
+end;
+
 procedure AdvancedClick(Sender: TObject);
 var
-  Form: TSetupForm;
-  Memo: TNewMemo;
-  Hint: TNewStaticText;
-  Ok, Cancel: TNewButton;
+  Head, Line: TPanel;
+  Title, Sub, Hint: TNewStaticText;
+  Check, Ok, Cancel: TNewButton;
 begin
-  Form := CreateCustomForm(ScaleX(440), ScaleY(300), False, True);
+  AdvForm := CreateCustomForm(430, 330, False, False);
   try
-    Form.Caption := 'Advanced settings';
-    Hint := TNewStaticText.Create(Form);
-    Hint.Parent := Form;
-    Hint.Left := ScaleX(12);
-    Hint.Top := ScaleY(10);
-    Hint.Width := Form.ClientWidth - ScaleX(24);
+    AdvForm.Caption := 'Advanced settings';
+    { The brand's header, as on the wizard's pages }
+    Head := TPanel.Create(AdvForm);
+    Head.Parent := AdvForm;
+    Head.Left := 0;
+    Head.Top := 0;
+    Head.Width := AdvForm.ClientWidth;
+    Head.Height := ScaleY(54);
+    Head.BevelOuter := bvNone;
+    Head.ParentBackground := False;
+    Head.StyleElements := [];
+    Head.Color := brNavy;
+    Title := TNewStaticText.Create(AdvForm);
+    Title.Parent := Head;
+    Title.Left := ScaleX(16);
+    Title.Top := ScaleY(8);
+    Title.StyleElements := [];
+    Title.Font.Style := [fsBold];
+    Title.Font.Size := 11;
+    Title.Font.Color := brCream;
+    Title.Color := brNavy;
+    Title.Caption := 'Advanced settings';
+    Sub := TNewStaticText.Create(AdvForm);
+    Sub.Parent := Head;
+    Sub.Left := ScaleX(16);
+    Sub.Top := ScaleY(30);
+    Sub.StyleElements := [];
+    Sub.Font.Color := brSlate;
+    Sub.Color := brNavy;
+    Sub.Caption := 'Any server setting, added to what you chose on the earlier pages';
+    Line := TPanel.Create(AdvForm);
+    Line.Parent := AdvForm;
+    Line.Left := 0;
+    Line.Top := Head.Height;
+    Line.Width := AdvForm.ClientWidth;
+    Line.Height := ScaleY(3);
+    Line.BevelOuter := bvNone;
+    Line.ParentBackground := False;
+    Line.StyleElements := [];
+    Line.Color := brGold;
+
+    Hint := TNewStaticText.Create(AdvForm);
+    Hint.Parent := AdvForm;
+    Hint.Left := ScaleX(16);
+    Hint.Top := ScaleY(70);
+    Hint.Width := AdvForm.ClientWidth - ScaleX(32);
+    Hint.Height := ScaleY(34);
     Hint.AutoSize := False;
     Hint.WordWrap := True;
-    Hint.Height := ScaleY(48);
-    Hint.Caption := 'Any server setting, one per line as Name=value (for example ' +
-      'NotificationSeconds=7 or ShowBanner=0). They are checked before ' +
-      'anything is installed. The settings tool can change everything later.';
-    Memo := TNewMemo.Create(Form);
-    Memo.Parent := Form;
-    Memo.Left := ScaleX(12);
-    Memo.Top := ScaleY(64);
-    Memo.Width := Form.ClientWidth - ScaleX(24);
-    Memo.Height := ScaleY(180);
-    Memo.ScrollBars := ssVertical;
-    Memo.Text := AdvancedLines;
-    Ok := TNewButton.Create(Form);
-    Ok.Parent := Form;
+    Hint.Font.Color := clGrayText;
+    Hint.Caption := 'One per line, as Name=value: for example NotificationSeconds=7 ' +
+      'or ShowBanner=0. The settings tool can change everything later.';
+    AdvMemo := TNewMemo.Create(AdvForm);
+    AdvMemo.Parent := AdvForm;
+    AdvMemo.Left := ScaleX(16);
+    AdvMemo.Top := ScaleY(108);
+    AdvMemo.Width := AdvForm.ClientWidth - ScaleX(32);
+    AdvMemo.Height := ScaleY(150);
+    AdvMemo.ScrollBars := ssVertical;
+    AdvMemo.Font.Name := 'Consolas';
+    AdvMemo.Font.Size := 10;
+    AdvMemo.Text := AdvancedLines;
+    { On a panel that follows the theme: a label straight on the form would
+      paint the light system colour in dark mode }
+    NotePanel := TPanel.Create(AdvForm);
+    NotePanel.Parent := AdvForm;
+    NotePanel.Left := ScaleX(16);
+    NotePanel.Top := ScaleY(266);
+    NotePanel.Width := AdvForm.ClientWidth - ScaleX(32);
+    NotePanel.Height := ScaleY(56);
+    NotePanel.BevelOuter := bvNone;
+    NotePanel.ParentColor := True;
+    NotePanel.ParentBackground := True;
+    AdvNote := TNewStaticText.Create(AdvForm);
+    AdvNote.Parent := NotePanel;
+    AdvNote.Left := 0;
+    AdvNote.Top := 0;
+    AdvNote.Width := NotePanel.Width;
+    AdvNote.Height := NotePanel.Height;
+    AdvNote.AutoSize := False;
+    AdvNote.WordWrap := True;
+    AdvNote.Font.Style := [fsBold];
+
+    Check := TNewButton.Create(AdvForm);
+    Check.Parent := AdvForm;
+    Check.Caption := 'Check';
+    Check.Left := ScaleX(16);
+    Check.Top := AdvForm.ClientHeight - ScaleY(40);
+    Check.Width := ScaleX(80);
+    Check.Height := ScaleY(25);
+    Check.OnClick := @AdvancedCheckClick;
+    Ok := TNewButton.Create(AdvForm);
+    Ok.Parent := AdvForm;
     Ok.Caption := 'OK';
-    Ok.ModalResult := mrOk;
     Ok.Default := True;
-    Ok.Left := Form.ClientWidth - ScaleX(172);
-    Ok.Top := Form.ClientHeight - ScaleY(36);
-    Ok.Width := ScaleX(75);
-    Ok.Height := ScaleY(23);
-    Cancel := TNewButton.Create(Form);
-    Cancel.Parent := Form;
+    Ok.Left := AdvForm.ClientWidth - ScaleX(184);
+    Ok.Top := AdvForm.ClientHeight - ScaleY(40);
+    Ok.Width := ScaleX(80);
+    Ok.Height := ScaleY(25);
+    Ok.OnClick := @AdvancedOkClick;
+    Cancel := TNewButton.Create(AdvForm);
+    Cancel.Parent := AdvForm;
     Cancel.Caption := 'Cancel';
     Cancel.ModalResult := mrCancel;
     Cancel.Cancel := True;
-    Cancel.Left := Form.ClientWidth - ScaleX(90);
-    Cancel.Top := Form.ClientHeight - ScaleY(36);
-    Cancel.Width := ScaleX(75);
-    Cancel.Height := ScaleY(23);
-    if Form.ShowModal() = mrOk then
-      AdvancedLines := Memo.Text;
+    Cancel.Left := AdvForm.ClientWidth - ScaleX(96);
+    Cancel.Top := AdvForm.ClientHeight - ScaleY(40);
+    Cancel.Width := ScaleX(80);
+    Cancel.Height := ScaleY(25);
+    AdvAccepted := False;
+    AdvForm.ShowModal();
+    if AdvAccepted then
+      AdvancedLines := AdvMemo.Text;
   finally
-    Form.Free();
+    AdvForm.Free();
   end;
 end;
 
@@ -1366,12 +1506,194 @@ begin
   end;
 end;
 
+{ ---- The uninstaller ----
+  The same brand as the wizard on its progress page, what it is doing in words, and
+  a question about the settings: they are kept by default (so that a new install
+  finds them), or removed with the passwords. A silent uninstall keeps them
+  unless /REMOVESETTINGS is given. }
+
+var
+  RemoveSettings: Boolean;
+
+function SettingsRemovalAsked(): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+    if Uppercase(ParamStr(I)) = '/REMOVESETTINGS' then
+      Result := True;
+end;
+
+procedure InitializeUninstallProgressForm();
+begin
+  UninstallProgressForm.MainPanel.StyleElements := [];
+  UninstallProgressForm.PageNameLabel.StyleElements := [];
+  UninstallProgressForm.PageDescriptionLabel.StyleElements := [];
+  UninstallProgressForm.MainPanel.Color := brNavy;
+  UninstallProgressForm.PageNameLabel.Font.Color := brCream;
+  UninstallProgressForm.PageNameLabel.Font.Size := 11;
+  UninstallProgressForm.PageNameLabel.Font.Style := [fsBold];
+  UninstallProgressForm.PageDescriptionLabel.Font.Color := brSlate;
+  { The logo, as on the wizard's pages }
+  if FileExists(ExpandConstant('{app}\heraldvnc-logo.bmp')) then
+    begin
+      UninstallProgressForm.WizardSmallBitmapImage.Bitmap.LoadFromFile(ExpandConstant('{app}\heraldvnc-logo.bmp'));
+      UninstallProgressForm.WizardSmallBitmapImage.Stretch := True;
+      UninstallProgressForm.WizardSmallBitmapImage.Height := UninstallProgressForm.MainPanel.Height;
+      UninstallProgressForm.WizardSmallBitmapImage.Width := UninstallProgressForm.MainPanel.Height;
+      UninstallProgressForm.WizardSmallBitmapImage.Top := 0;
+      UninstallProgressForm.WizardSmallBitmapImage.Left := UninstallProgressForm.ClientWidth -
+        UninstallProgressForm.WizardSmallBitmapImage.Width - ScaleX(8);
+      UninstallProgressForm.WizardSmallBitmapImage.Anchors := [akTop, akRight];
+    end;
+  UninstallProgressForm.PageNameLabel.AutoSize := True;
+  UninstallProgressForm.PageNameLabel.Top := ScaleY(8);
+  UninstallProgressForm.PageDescriptionLabel.Left := UninstallProgressForm.PageNameLabel.Left;
+  UninstallProgressForm.PageDescriptionLabel.Top := UninstallProgressForm.PageNameLabel.Top +
+    UninstallProgressForm.PageNameLabel.Height + ScaleY(3);
+end;
+
+procedure UninstallStatus(const Text: String);
+begin
+  UninstallProgressForm.StatusLabel.Caption := Text;
+  UninstallProgressForm.StatusLabel.Repaint();
+  UninstallProgressForm.Repaint();
+end;
+
+{ Keep or delete the settings: one question in the brand, in place of a
+  plain message box }
+var
+  KeepRadio, DeleteRadio: TNewRadioButton;
+
+function AskDeleteSettings(): Boolean;
+var
+  Form: TSetupForm;
+  Head, Line: TPanel;
+  Title, Sub, Text1, Text2: TNewStaticText;
+  Go: TNewButton;
+begin
+  Result := False;
+  { The size is given in the form's own units: not scaled again }
+  Form := CreateCustomForm(380, 240, False, False);
+  try
+    Form.Caption := 'HeraldVNC Server Uninstall';
+    Head := TPanel.Create(Form);
+    Head.Parent := Form;
+    Head.Left := 0;
+    Head.Top := 0;
+    Head.Width := Form.ClientWidth;
+    Head.Height := ScaleY(54);
+    Head.BevelOuter := bvNone;
+    Head.ParentBackground := False;
+    Head.StyleElements := [];
+    Head.Color := brNavy;
+    Title := TNewStaticText.Create(Form);
+    Title.Parent := Head;
+    Title.Left := ScaleX(16);
+    Title.Top := ScaleY(8);
+    Title.StyleElements := [];
+    Title.Font.Style := [fsBold];
+    Title.Font.Size := 11;
+    Title.Font.Color := brCream;
+    Title.Color := brNavy;
+    Title.Caption := 'Your settings and passwords';
+    Sub := TNewStaticText.Create(Form);
+    Sub.Parent := Head;
+    Sub.Left := ScaleX(16);
+    Sub.Top := ScaleY(30);
+    Sub.StyleElements := [];
+    Sub.Font.Color := brSlate;
+    Sub.Color := brNavy;
+    Sub.Caption := 'HeraldVNC Server is about to be removed';
+    Line := TPanel.Create(Form);
+    Line.Parent := Form;
+    Line.Left := 0;
+    Line.Top := Head.Height;
+    Line.Width := Form.ClientWidth;
+    Line.Height := ScaleY(3);
+    Line.BevelOuter := bvNone;
+    Line.ParentBackground := False;
+    Line.StyleElements := [];
+    Line.Color := brGold;
+
+    KeepRadio := TNewRadioButton.Create(Form);
+    KeepRadio.Parent := Form;
+    KeepRadio.Left := ScaleX(20);
+    KeepRadio.Top := ScaleY(76);
+    KeepRadio.Width := Form.ClientWidth - ScaleX(40);
+    KeepRadio.Font.Style := [fsBold];
+    KeepRadio.Caption := 'Keep my settings and passwords';
+    KeepRadio.Checked := True;
+    Text1 := TNewStaticText.Create(Form);
+    Text1.Parent := Form;
+    Text1.Left := ScaleX(42);
+    Text1.Top := ScaleY(98);
+    Text1.Width := Form.ClientWidth - ScaleX(64);
+    Text1.Height := ScaleY(34);
+    Text1.AutoSize := False;
+    Text1.WordWrap := True;
+    Text1.Font.Color := clGrayText;
+    Text1.Caption := 'A later install finds them again. (Recommended)';
+    DeleteRadio := TNewRadioButton.Create(Form);
+    DeleteRadio.Parent := Form;
+    DeleteRadio.Left := ScaleX(20);
+    DeleteRadio.Top := ScaleY(140);
+    DeleteRadio.Width := Form.ClientWidth - ScaleX(40);
+    DeleteRadio.Font.Style := [fsBold];
+    DeleteRadio.Caption := 'Delete my settings and passwords';
+    Text2 := TNewStaticText.Create(Form);
+    Text2.Parent := Form;
+    Text2.Left := ScaleX(42);
+    Text2.Top := ScaleY(162);
+    Text2.Width := Form.ClientWidth - ScaleX(64);
+    Text2.Height := ScaleY(48);
+    Text2.AutoSize := False;
+    Text2.WordWrap := True;
+    Text2.Font.Color := clGrayText;
+    Text2.Caption := 'The settings, the stored password, the logs and the key the server made are removed.';
+
+    Go := TNewButton.Create(Form);
+    Go.Parent := Form;
+    Go.Caption := 'Continue';
+    Go.Default := True;
+    Go.ModalResult := mrOk;
+    Go.Left := Form.ClientWidth - ScaleX(100);
+    Go.Top := Form.ClientHeight - ScaleY(40);
+    Go.Width := ScaleX(84);
+    Go.Height := ScaleY(25);
+    Form.ShowModal();
+    Result := DeleteRadio.Checked;
+  finally
+    Form.Free();
+  end;
+end;
+
+function InitializeUninstall(): Boolean;
+begin
+  Result := True;
+  RemoveSettings := SettingsRemovalAsked();
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usUninstall then begin
+    { Asked once, before anything is taken away }
+    if (not UninstallSilent()) and (not RemoveSettings) then
+      RemoveSettings := AskDeleteSettings();
+    UninstallStatus('Stopping the service...');
     StopEverything();
+    UninstallStatus('Removing the service and the firewall rule...');
     Quietly(ExpandConstant('{app}\heraldvnc-server.exe'), '-unregister');
     Quietly(ExpandConstant('{app}\heraldvnc-setup.exe'), '-remove');
     RestoreSAS();
+    UninstallStatus('Removing the files...');
+  end;
+  if (CurUninstallStep = usPostUninstall) and RemoveSettings then begin
+    { The settings, the password, the logs and the key the server made }
+    RegDeleteKeyIncludingSubkeys(HKLM, 'SOFTWARE\HeraldVNC');
+    RegDeleteKeyIncludingSubkeys(HKCU, 'SOFTWARE\HeraldVNC');
+    RegDeleteValue(HKCU, 'SOFTWARE\Microsoft\Windows\CurrentVersion\Run', 'HeraldVNC');
+    DelTree(ExpandConstant('{commonappdata}\HeraldVNC'), True, True, True);
   end;
 end;
