@@ -48,7 +48,8 @@ namespace setup {
     ServiceFailed = 107,    // later steps
     NotListening = 108,
     RecordFailed = 109,     // the password record couldn't be written
-    WriteFailed = 110       // the settings couldn't be written (rolled back)
+    WriteFailed = 110,      // the settings couldn't be written (rolled back)
+    UnsafeFolder = 111      // the install folder could be changed by users
   };
 
   struct Problem {

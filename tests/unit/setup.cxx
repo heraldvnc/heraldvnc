@@ -259,7 +259,10 @@ TEST(SetupArgs, theInstallersOwnSwitchesAreLeftAlone)
   std::vector<Problem> p;
   ASSERT_TRUE(parseArguments(
     {"/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/DIR=C:\\HV",
-     "/LOG=C:\\log.txt", "/SP-", "/Profile=standard"}, &l, &config, &p));
+     "/LOG=C:\\log.txt", "/SP-", "/ALLUSERS", "/CURRENTUSER", "/NOICONS",
+     "/CLOSEAPPLICATIONS", "/NORESTARTAPPLICATIONS", "/LANG=english",
+     "/SL5=\"$1A2B,1234,121344,C:\\\\x.exe\"", "/SPAWNWND=$123", "/NOTIFYWND=$456",
+     "/Profile=standard"}, &l, &config, &p));
   EXPECT_TRUE(l.settings.empty());
   EXPECT_EQ(l.install.size(), 1u);
 }
@@ -766,4 +769,21 @@ TEST(SetupPasswords, aRandomPasswordIsNotForUserMode)
   p.clear();
   EXPECT_TRUE(resolveOk(fresh(args({"/Password=a long enough one", "/Mode=user"})), &plan, &p))
     << allMessages(p);
+}
+
+TEST(SetupResolve, aPasswordOnTheCommandLineIsWarnedAbout)
+{
+  Plan plan;
+  std::vector<Problem> p;
+  ASSERT_TRUE(resolveOk(fresh(args({"/Password=a long enough one"})), &plan, &p));
+  bool warned = false;
+  for (const std::string& w : plan.warnings)
+    if (w.find("command line") != std::string::npos) warned = true;
+  EXPECT_TRUE(warned);
+  // not when it comes from the ini
+  Inputs in;
+  in.ini = ini("[Install]\nPassword=a long enough one\n");
+  ASSERT_TRUE(resolveOk(in, &plan, &p));
+  for (const std::string& w : plan.warnings)
+    EXPECT_EQ(w.find("command line"), std::string::npos);
 }

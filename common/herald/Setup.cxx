@@ -480,9 +480,10 @@ static const char* const innoSwitches[] = {
   "silent", "verysilent", "suppressmsgboxes", "norestart", "nocancel",
   "noicons", "sp-", "dir", "group", "type", "components", "tasks",
   "mergetasks", "log", "logclose", "lang", "loadinf", "saveinf",
-  "forcecloseapplications",
-  "noforcecloseapplications", "restartapplications", "norestartapplications",
-  "debug"
+  "allusers", "currentuser", "closeapplications", "nocloseapplications",
+  "forcecloseapplications", "noforcecloseapplications",
+  "restartapplications", "norestartapplications", "restartexitcode",
+  "nogui", "debug"
 };
 
 bool isInnoSwitch(const std::string& name)
@@ -492,6 +493,12 @@ bool isInnoSwitch(const std::string& name)
     if (l == s)
       return true;
   }
+  // Setup's own: /SL5="..." (its loader's data), the windows it talks to
+  if (l.compare(0, 2, "sl") == 0 && l.size() > 2 &&
+      l.find_first_not_of("0123456789", 2) == std::string::npos)
+    return true;
+  if (l == "spawnwnd" || l == "notifywnd" || l == "initprocwnd")
+    return true;
   return l == "nocloseapplications" || l == "help" || l == "?";
 }
 
@@ -841,6 +848,14 @@ bool resolve(const Inputs& in, Plan* plan, std::vector<Problem>* problems)
             "RandomPassword needs Mode=Service (a user-mode install is set "
             "up in two parts, which would make two different passwords)");
 
+  // Setup's /LOG records the command line it was given
+  if (in.arguments.install.count("Password") ||
+      in.arguments.install.count("LegacyPassword"))
+    p.warnings.push_back(
+      "a password on the command line can be read by other programs and is "
+      "written to Setup's /LOG; give a PasswordHash, or the password in the "
+      "ini file");
+
   if (p.profileApplied) {
     switch (p.profile) {
     case Profile::Locked:
@@ -914,9 +929,13 @@ bool resolve(const Inputs& in, Plan* plan, std::vector<Problem>* problems)
   for (const char* secret : {"Password", "PasswordHash", "ReadOnlyPasswordHash",
                              "LegacyPassword"})
     install.erase(secret);
-  if (!install.count("Port")) install["Port"] = "5900";
-  if (!install.count("Mode")) install["Mode"] = "Service";
-  if (!install.count("Autostart")) install["Autostart"] = "1";
+  // Defaults for a fresh install; an upgrade that names nothing keeps what
+  // it has, and so has nothing to fill in
+  if (p.profileApplied) {
+    if (!install.count("Port")) install["Port"] = "5900";
+    if (!install.count("Mode")) install["Mode"] = "Service";
+    if (!install.count("Autostart")) install["Autostart"] = "1";
+  }
   if (!install.count("Profile") && p.profileApplied)
     install["Profile"] = profileName(p.profile);
   p.install = install;

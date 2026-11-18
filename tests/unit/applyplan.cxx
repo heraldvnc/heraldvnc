@@ -96,6 +96,20 @@ public:
     return true;
   }
   bool removeFile(const std::string& p) override { return files.erase(p) > 0; }
+
+  // The firewall: what was asked for, in order
+  std::vector<std::string> fw;
+  bool failFirewall = false;
+  bool setFirewallRule(const std::string& name, const std::string& port,
+                       const std::string& remote, const std::string& program) override {
+    if (failFirewall) return false;
+    fw.push_back("set " + name + " " + port + " " + remote + " " + program);
+    return true;
+  }
+  bool removeFirewallRule(const std::string& name) override {
+    fw.push_back("remove " + name);
+    return true;
+  }
 };
 
 static const unsigned Quick = 1000;
@@ -482,4 +496,70 @@ TEST(ApplyPlan, theSecretNeverReachesTheLog)
   for (const std::string& l : r.log)
     EXPECT_EQ(l.find("sEcr3t"), std::string::npos);
   EXPECT_EQ(r.message.find("sEcr3t"), std::string::npos);
+}
+
+// ---- the firewall -----------------------------------------------------------------
+
+TEST(ApplyPlan, theFirewallRuleFollowsThePortAndTheScope)
+{
+  struct { std::vector<std::string> args; const char* want; } cases[] = {
+    { {"/AccountsOnly"}, "set HeraldVNC Server 5900 LocalSubnet " },
+    { {"/AccountsOnly", "/Port=5901", "/Firewall=any"}, "set HeraldVNC Server 5901 Any " },
+    { {"/AccountsOnly", "/Firewall=10.0.0.5,192.168.1.0/24"},
+      "set HeraldVNC Server 5900 10.0.0.5,192.168.1.0/24 " },
+    { {"/AccountsOnly", "/Who=guacamole", "/Gateway=10.0.0.5"},
+      "set HeraldVNC Server 5900 10.0.0.5 " },
+    { {"/AccountsOnly", "/Firewall=none"}, "remove HeraldVNC Server" },
+  };
+  for (auto& c : cases) {
+    MemoryStore st;
+    FakeEnv env;
+    Options o = quick();
+    o.serverExe = "C:\\\\hv\\\\server.exe";
+    Result r = apply(planOf(c.args), st, env, o);
+    ASSERT_EQ(r.code, Ok) << r.message;
+    ASSERT_EQ(env.fw.size(), 1u) << c.args.back();
+    std::string want = c.want;
+    if (want.compare(0, 3, "set") == 0)
+      want += "C:\\\\hv\\\\server.exe";
+    EXPECT_EQ(env.fw[0], want);
+  }
+}
+
+TEST(ApplyPlan, anUpgradeThatSaysNothingLeavesTheRuleAlone)
+{
+  MemoryStore st;
+  FakeEnv env;
+  ASSERT_EQ(apply(planOf({"/S:ShowBanner=0"}, true), st, env, quick()).code, Ok);
+  EXPECT_TRUE(env.fw.empty());
+  // but a new port updates it, with the port the settings had when none is named
+  st.set(Hive::Machine, S, "PortNumber", Value::ofDword(5950));
+  ASSERT_EQ(apply(planOf({"/Firewall=any"}, true), st, env, quick()).code, Ok);
+  ASSERT_EQ(env.fw.size(), 1u);
+  EXPECT_EQ(env.fw[0].find("set HeraldVNC Server 5950 Any"), 0u) << env.fw[0];
+}
+
+TEST(ApplyPlan, theUserHalfLeavesTheFirewallToTheMachineHalf)
+{
+  MemoryStore st;
+  FakeEnv env;
+  Options o = quick();
+  o.part = Part::User;
+  o.serverExe = "C:\\\\hv.exe";
+  ASSERT_EQ(apply(planOf({"/AccountsOnly", "/Mode=user"}), st, env, o).code, Ok);
+  EXPECT_TRUE(env.fw.empty());
+}
+
+TEST(ApplyPlan, aFirewallFailureRollsEverythingBack)
+{
+  MemoryStore st;
+  FakeEnv env;
+  env.dirs.insert("D:\\\\pw");
+  env.failFirewall = true;
+  st.set(Hive::Machine, S, "AccessMode", Value::ofString("Unattended"));
+  auto before = st.values;
+  Result r = apply(planOf({"/RandomPassword", "/PasswordDir=D:\\\\pw"}), st, env, quick());
+  EXPECT_EQ(r.code, ServiceFailed);
+  EXPECT_EQ(st.values, before);
+  EXPECT_TRUE(env.files.empty());
 }

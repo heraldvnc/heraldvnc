@@ -6,9 +6,11 @@ endif()
 # applying a plan to the registry, and the -apply, -export and -hash commands
 add_library(hvsetup STATIC
   ApplyPlan.cxx
+  ../winvnc/InstallCheck.cxx
   SetupCli.cxx
   WinSetup.cxx)
-target_include_directories(hvsetup PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(hvsetup PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}
+                           ${CMAKE_CURRENT_SOURCE_DIR}/..)
 target_include_directories(hvsetup SYSTEM PRIVATE ${NETTLE_INCLUDE_DIRS})
 target_link_libraries(hvsetup PUBLIC herald rfbserver rfb rdr core
                       ws2_32 iphlpapi advapi32 shell32 ole32)
