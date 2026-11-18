@@ -36,8 +36,10 @@ namespace rfb {
   public:
     // Takes over valid. The user is checked against PlainUsers here and
     // now; the password, if that passes, on a thread.
+    // checkUser false: the validator decides who may log in by itself (the
+    // HeraldVNC password, which any user name may go with)
     PasswordCheck(PasswordValidator* valid, const char* username,
-                  const char* password);
+                  const char* password, bool checkUser = true);
     // Doesn't wait: an unfinished check ends on its own
     ~PasswordCheck();
 

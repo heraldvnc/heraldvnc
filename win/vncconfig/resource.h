@@ -101,6 +101,8 @@
 #define IDC_LEGACY_NONE                 1107
 #define IDC_SHOW_ADD_CLIENT             1108
 #define IDC_BANNER_RESERVE              1109
+#define IDC_AUTH_CLASSIC_PASSWD         1110
+#define IDC_PASSWORD_NOTE               1111
 
 // Next default values for new objects
 // 

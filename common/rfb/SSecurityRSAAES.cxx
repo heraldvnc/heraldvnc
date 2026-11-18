@@ -48,7 +48,9 @@
 #include <rdr/AESOutStream.h>
 #include <rdr/RandomStream.h>
 
+#include <rfb/HeraldPasswordValidator.h>
 #include <rfb/PasswordCheck.h>
+#include <rfb/PasswordHash.h>
 #include <rfb/RSAKeyFile.h>
 #include <rfb/SSecurityRSAAES.h>
 #include <rfb/SConnection.h>
@@ -68,6 +70,7 @@ enum {
   ReadHash,
   ReadCredentials,
   CheckCredentials,
+  CheckPassword,
 };
 
 const int MinKeyLength = 1024;
@@ -367,9 +370,10 @@ bool SSecurityRSAAES::processMsg()
         startUserPassCheck();
         state = CheckCredentials;
       } else {
-        verifyPass();
-        wipePassword();
-        return true;
+        if (!startPasswordStep())
+          return true;
+        state = CheckPassword;
+        return false;
       }
       /* fall through */
     case CheckCredentials:
@@ -384,8 +388,15 @@ bool SSecurityRSAAES::processMsg()
       }
       // Not that account: the VNC password, if allowed, and the name
       // stays unverified
-      verifyPass();
-      wipePassword();
+      if (!startPasswordStep())
+        return true;
+      state = CheckPassword;
+      return false;
+    case CheckPassword:
+      if (!check->done())
+        return false;
+      checkTimer.stop();
+      finishHeraldPassword();
       return true;
   }
 
@@ -760,6 +771,38 @@ void SSecurityRSAAES::handleCheckTimeout(core::Timer* /*t*/)
     sc->securityReady();
   else
     checkTimer.repeat(CheckPollMs);
+}
+
+// Whether the VNC password step is over (the classic password, checked
+// here and now) or waits for a check on a thread (the HeraldVNC password)
+bool SSecurityRSAAES::startPasswordStep()
+{
+  if (!heraldPasswordConfigured()) {
+    verifyPass();
+    wipePassword();
+    return false;
+  }
+
+  if (!vncPasswordLogin()) {
+    wipePassword();
+    throw auth_error(_("Authentication failed"));
+  }
+
+  // 600000 rounds: on a thread of its own, not the server's one
+  heraldMatch = std::make_shared<std::atomic<int>>(0);
+  check.reset(new PasswordCheck(
+    HeraldPasswordValidator::forPassword(heraldMatch), username, password,
+    false));
+  wipePassword();
+  checkTimer.start(CheckPollMs);
+  return true;
+}
+
+void SSecurityRSAAES::finishHeraldPassword()
+{
+  if (!check->succeeded())
+    throw auth_error(_("Authentication failed"));
+  accessRights = (heraldMatch->load() == 2) ? AccessView : AccessDefault;
 }
 
 void SSecurityRSAAES::verifyPass()

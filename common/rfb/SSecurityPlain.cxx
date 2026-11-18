@@ -43,6 +43,10 @@
 #ifdef WIN32
 #include <rfb/WinPasswdValidator.h>
 #endif
+#ifdef HAVE_NETTLE
+#include <rfb/HeraldPasswordValidator.h>
+#include <rfb/PasswordHash.h>
+#endif
 
 using namespace rfb;
 
@@ -99,6 +103,11 @@ bool PasswordValidator::validUser(const char* username)
 {
   if (!username[0])
     return false;
+#ifdef HAVE_NETTLE
+  // The HeraldVNC password, checked by HeraldPasswordValidator (D76)
+  if (isHeraldLoginName(username) && heraldPasswordConfigured())
+    return true;
+#endif
   return listedByName(username) || !listedGroups().empty();
 }
 
@@ -120,6 +129,12 @@ SSecurityPlain::SSecurityPlain(SConnection* sc_)
   valid = new UnixPasswordValidator();
 #else
   valid = nullptr;
+#endif
+#ifdef HAVE_NETTLE
+  // The HeraldVNC password goes with a user name of its own; the rest is
+  // for the system's accounts (D76)
+  if (valid || heraldPasswordConfigured())
+    valid = HeraldPasswordValidator::forLogin(valid);
 #endif
 
   state = 0;

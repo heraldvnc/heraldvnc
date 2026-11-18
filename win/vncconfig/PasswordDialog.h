@@ -26,13 +26,18 @@ namespace rfb {
 
     class PasswordDialog : public Dialog {
     public:
-      PasswordDialog(const RegKey& rk, bool registryInsecure_);
+      // longPassword: the HeraldVNC password (D76, up to 255 characters,
+      // kept as a hash); otherwise the classic one (8 characters, only
+      // obfuscated)
+      PasswordDialog(const RegKey& rk, bool registryInsecure_,
+                     bool longPassword_ = false);
       bool showDialog(HWND owner=nullptr);
       void initDialog() override;
       bool onOk() override;
     protected:
       const RegKey& regKey;
       bool registryInsecure;
+      bool longPassword;
     };
 
   };

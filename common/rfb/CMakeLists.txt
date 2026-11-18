@@ -133,7 +133,8 @@ if(GNUTLS_FOUND)
 endif()
 
 if (NETTLE_FOUND)
-  target_sources(rfbserver PRIVATE RSAKeyFile.cxx SSecurityRSAAES.cxx)
+  target_sources(rfbserver PRIVATE RSAKeyFile.cxx SSecurityRSAAES.cxx
+                 PasswordHash.cxx HeraldPasswordValidator.cxx)
   target_sources(rfbclient PRIVATE CSecurityDH.cxx
                  CSecurityMSLogonII.cxx CSecurityRSAAES.cxx)
   target_include_directories(rfbserver SYSTEM PUBLIC ${NETTLE_INCLUDE_DIRS})

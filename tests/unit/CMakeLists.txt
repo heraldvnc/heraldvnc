@@ -53,6 +53,13 @@ if(NETTLE_FOUND)
                         ${HOGWEED_LIBRARIES} ${NETTLE_LIBRARIES}
                         GTest::gtest_main)
   gtest_discover_tests(rsakeyfile)
+
+  add_executable(passwordhash passwordhash.cxx)
+  target_include_directories(passwordhash SYSTEM PRIVATE ${NETTLE_INCLUDE_DIRS})
+  target_link_libraries(passwordhash PRIVATE rfbserver rfb rdr core
+                        ${HOGWEED_LIBRARIES} ${NETTLE_LIBRARIES}
+                        GTest::gtest_main)
+  gtest_discover_tests(passwordhash)
 endif()
 
 # HeraldVNC's shared pieces, on every platform

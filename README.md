@@ -64,12 +64,21 @@ a key the viewer can check; the server makes that key itself the first time
 it's needed (`Keys\rsa-key.pem` next to the log, for SYSTEM and Administrators
 only in the service), unless `RSAKey` names one. The viewer is asked for a user
 name and password: a Windows account allowed by `PlainUsers` logs in, and its
-name is shown as verified; otherwise the VNC password is accepted and the name
-is shown "(unverified)" (`RA2Login`, `Account,VncPassword` by default;
+name is shown as verified; otherwise the HeraldVNC password is accepted and the
+name is shown "(unverified)" (`RA2Login`, `Account,VncPassword` by default;
 `RequireUsername` means accounts only). `PlainUsers` takes accounts and groups
 (`@group`, a name or a SID); by default Administrators and the local group
 "HeraldVNC Users", which `-register` creates. VncAuth and None are off unless an
 administrator turns them on; older viewers without RSA-AES need that.
+
+The HeraldVNC password can be up to 255 characters and is kept only as a salted
+PBKDF2-HMAC-SHA256 hash (`PasswordHash`, `ReadOnlyPasswordHash` for one that only
+lets the user watch), set from the config tool's Security page. It is checked for
+the RSA-AES login (any user name, or none) and for TLSPlain with the user name
+`heraldvnc`. While a hash is set, the RSA-AES login uses it and no longer the
+classic password. The classic VNC password (`Password`) holds at most 8
+characters, a limit of the old challenge-response login; it is only obfuscated,
+not secret, and is for VncAuth and TLSVnc.
 
 With Apache Guacamole, guacd can only send a user name and password over
 anonymous TLS: turn on TLSPlain (Windows account) or TLSVnc (VNC password) on
