@@ -183,17 +183,36 @@ bool checkPasswordHash(const char* stored, const char* password)
   return sameBytes(got, hash.data(), sizeof(got));
 }
 
-int matchHeraldPassword(const char* password)
+HeraldPasswords currentHeraldPasswords()
+{
+  HeraldPasswords p;
+  p.full = (const char*)passwordHash;
+  p.readOnly = (const char*)readOnlyPasswordHash;
+  return p;
+}
+
+int matchHeraldPassword(const char* password, const HeraldPasswords& set)
 {
   // Both, whichever is set and whichever matches
-  bool full = checkPasswordHash(passwordHash, password);
-  bool view = checkPasswordHash(readOnlyPasswordHash, password);
+  bool full = checkPasswordHash(set.full.c_str(), password);
+  bool view = checkPasswordHash(set.readOnly.c_str(), password);
   if (full)
     return 1;
   return view ? 2 : 0;
 }
 
+int matchHeraldPassword(const char* password)
+{
+  return matchHeraldPassword(password, currentHeraldPasswords());
+}
+
 bool heraldPasswordConfigured()
+{
+  return ((const char*)passwordHash)[0] ||
+         ((const char*)readOnlyPasswordHash)[0];
+}
+
+bool heraldPasswordUsable()
 {
   return isPasswordHash(passwordHash) || isPasswordHash(readOnlyPasswordHash);
 }

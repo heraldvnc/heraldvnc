@@ -788,6 +788,11 @@ bool SSecurityRSAAES::startPasswordStep()
     throw auth_error(_("Authentication failed"));
   }
 
+  // Set but not a hash: nobody gets in with it, and the log says why
+  if (!heraldPasswordUsable())
+    vlog.error(_("PasswordHash is set but is not a valid password hash: "
+                 "nobody can log in with the HeraldVNC password"));
+
   // 600000 rounds: on a thread of its own, not the server's one
   heraldMatch = std::make_shared<std::atomic<int>>(0);
   check.reset(new PasswordCheck(

@@ -28,7 +28,8 @@ using namespace rfb;
 HeraldPasswordValidator::HeraldPasswordValidator(
   PasswordValidator* inner_, std::shared_ptr<std::atomic<int>> match_,
   bool anyName_)
-  : inner(inner_), match(match_), anyName(anyName_)
+  : inner(inner_), passwords(currentHeraldPasswords()), match(match_),
+    anyName(anyName_)
 {
 }
 
@@ -54,7 +55,7 @@ bool HeraldPasswordValidator::validateInternal(SConnection* sc,
                                                std::string& msg)
 {
   if (anyName || isHeraldLoginName(username)) {
-    int m = matchHeraldPassword(password);
+    int m = matchHeraldPassword(password, passwords);
     if (match)
       match->store(m);
     // TLSPlain has no read-only login: only the full password counts
