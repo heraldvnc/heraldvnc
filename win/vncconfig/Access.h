@@ -32,7 +32,16 @@
 #include <core/i18n.h>
 
 #include <rfb_win32/Dialog.h>
+#include <rfb_win32/MsgBox.h>
 #include <rfb_win32/Registry.h>
+
+#include <herald/Setup.h>
+
+#include "ProfileDialog.h"
+#include "../setup/WinSetup.h"
+
+// Which settings the tool is editing: the service's (HKLM) or user mode's
+extern HKEY configKey;
 
 #include <winvnc/Shared.h>
 #include <winvnc/Notifier.h>
@@ -116,6 +125,96 @@ namespace rfb {
     class AccessPage : public PolicyPage {
     public:
       AccessPage(const RegKey& rk) : PolicyPage(rk, IDD_ACCESS) {}
+
+      bool onCommand(int id, int cmd) override {
+        if (id == IDC_APPLY_PROFILE && cmd == BN_CLICKED) {
+          applyProfile();
+          return true;
+        }
+        if (id == IDC_EXPORT_INI && cmd == BN_CLICKED) {
+          exportIni();
+          return true;
+        }
+        return PolicyPage::onCommand(id, cmd);
+      }
+
+      // Sets the access mode and the ways to log in from a profile (D74),
+      // as the installer would; passwords are left alone
+      void applyProfile() {
+        ProfileDialog dlg;
+        if (!dlg.showDialog(handle))
+          return;
+        if (MsgBox(handle,
+                   _("Apply this profile? It changes the access mode and "
+                     "the ways to log in, and your other changes on these "
+                     "pages are saved first."),
+                   MB_ICONQUESTION | MB_YESNO) != IDYES)
+          return;
+        // What was typed in the pages first, then the profile over it
+        if (propSheet)
+          propSheet->commitPages();
+
+        herald::setup::Plan plan;
+        plan.profile = dlg.chosen;
+        plan.settings = herald::setup::profileLayer(dlg.chosen).settings;
+        plan.install["Mode"] = (configKey == HKEY_LOCAL_MACHINE) ? "Service"
+                                                                  : "User";
+        // Leave the autostart as it is
+        plan.install["Autostart"] = "";
+        hvsetup::RegistryStore store;
+        hvsetup::WinEnvironment env;
+        hvsetup::Options opt;
+        opt.part = (configKey == HKEY_LOCAL_MACHINE) ? hvsetup::Part::Machine
+                                                       : hvsetup::Part::User;
+        hvsetup::Result r = hvsetup::apply(plan, store, env, opt);
+        if (r.code != herald::setup::Ok) {
+          MsgBox(handle, r.message.c_str(), MB_ICONERROR | MB_OK);
+          return;
+        }
+        if (propSheet)
+          propSheet->reInitPages();
+
+        // Standard and Legacy need a password to log in with
+        const char* more = "";
+        if (dlg.chosen == herald::setup::Profile::Standard)
+          more = _("\n\nStandard logs in with the HeraldVNC password or a "
+                   "Windows account: set the password on the Security page "
+                   "if there is none.");
+        else if (dlg.chosen == herald::setup::Profile::Legacy)
+          more = _("\n\nLegacy needs the classic 8-character password: set "
+                   "it on the Security page if there is none.");
+        std::string text = std::string(_("The profile was applied.")) + more;
+        MsgBox(handle, text.c_str(), MB_ICONINFORMATION | MB_OK);
+      }
+
+      // The settings as an ini for another machine (no secrets)
+      void exportIni() {
+        OPENFILENAME ofn;
+        char filename[MAX_PATH] = "heraldvnc-config.ini";
+        ZeroMemory(&ofn, sizeof(ofn));
+        ofn.lStructSize = sizeof(ofn);
+        ofn.hwndOwner = handle;
+        ofn.lpstrFile = filename;
+        ofn.nMaxFile = sizeof(filename);
+        ofn.lpstrFilter = "Settings (*.ini)\0*.ini\0All\0*.*\0";
+        ofn.lpstrDefExt = "ini";
+        ofn.Flags = OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST;
+        if (!GetSaveFileName(&ofn))
+          return;
+        hvsetup::RegistryStore store;
+        hvsetup::WinEnvironment env;
+        herald::setup::Layer l = hvsetup::readSettings(
+          store, configKey == HKEY_LOCAL_MACHINE ? hvsetup::Hive::Machine
+                                                 : hvsetup::Hive::User);
+        if (!env.writeFile(filename, herald::setup::exportIni(l)))
+          MsgBox(handle, _("The file could not be written."),
+                 MB_ICONERROR | MB_OK);
+        else
+          MsgBox(handle,
+                 _("Saved. It holds no password; give the installer the "
+                   "file with /CONFIG=, and the password separately."),
+                 MB_ICONINFORMATION | MB_OK);
+      }
 
       void initDialog() override {
         loading = true;

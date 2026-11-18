@@ -295,3 +295,31 @@ TEST_F(PasswordHashTest, aCheckDoesntHoldUpTheCaller)
   ASSERT_TRUE(waitDone(check));
   EXPECT_TRUE(check.succeeded());
 }
+
+TEST_F(PasswordHashTest, aSettingThatIsNotAHashIsConfiguredButNeverMatches)
+{
+  rfb::passwordHash.setParam("herald1");
+  EXPECT_TRUE(rfb::heraldPasswordConfigured());
+  EXPECT_FALSE(rfb::heraldPasswordUsable());
+  EXPECT_EQ(rfb::matchHeraldPassword("herald1"), 0);
+  EXPECT_EQ(rfb::matchHeraldPassword(""), 0);
+
+  auto match = std::make_shared<std::atomic<int>>(0);
+  rfb::PasswordCheck check(rfb::HeraldPasswordValidator::forPassword(match),
+                           "", "herald1", false);
+  ASSERT_TRUE(waitDone(check));
+  EXPECT_FALSE(check.succeeded());
+}
+
+TEST_F(PasswordHashTest, aCheckUsesTheSettingsAsTheyWereWhenItWasMade)
+{
+  rfb::passwordHash.setParam(rfb::makePasswordHash("first one", Quick).c_str());
+  auto match = std::make_shared<std::atomic<int>>(0);
+  rfb::HeraldPasswordValidator* v =
+    rfb::HeraldPasswordValidator::forPassword(match);
+  // Reloaded settings, before the thread runs
+  rfb::passwordHash.setParam(rfb::makePasswordHash("second one", Quick).c_str());
+  rfb::PasswordCheck check(v, "", "first one", false);
+  ASSERT_TRUE(waitDone(check));
+  EXPECT_TRUE(check.succeeded());
+}

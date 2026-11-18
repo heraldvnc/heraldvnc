@@ -89,7 +89,7 @@ BEGIN
     PUSHBUTTON      "Classic 8-character password...",IDC_AUTH_CLASSIC_PASSWD,186,103,151,14
 END
 
-IDD_ACCESS DIALOGEX DISCARDABLE  0, 0, 351, 120
+IDD_ACCESS DIALOGEX DISCARDABLE  0, 0, 351, 140
 STYLE DS_MODALFRAME | DS_CONTROL | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "Access"
 FONT 9, "Segoe UI", 400, 0, 0x1
@@ -109,6 +109,24 @@ BEGIN
     CONTROL         "Let remote users use UAC prompts and the lock screen",
                     IDC_REMOTE_SECURE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,78,337,10
     LTEXT           "",IDC_POLICY_NOTE,7,96,337,20
+    PUSHBUTTON      "Apply a profile...",IDC_APPLY_PROFILE,7,122,110,14
+    PUSHBUTTON      "Export as ini...",IDC_EXPORT_INI,124,122,110,14
+END
+
+IDD_PROFILE DIALOGEX DISCARDABLE  0, 0, 250, 140
+STYLE DS_MODALFRAME | DS_SETFOREGROUND | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Apply a profile"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    CONTROL         "Locked down",IDC_PROFILE_LOCKED,"Button",BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP,10,10,230,10
+    LTEXT           "You approve every connection. Windows accounts only, no shared password.",IDC_STATIC,24,22,216,18
+    CONTROL         "Standard",IDC_PROFILE_STANDARD,"Button",BS_AUTORADIOBUTTON,10,44,230,10
+    LTEXT           "Allowed after 10 seconds unless you refuse. The HeraldVNC password and Windows accounts, encrypted.",IDC_STATIC,24,56,216,18
+    CONTROL         "Legacy",IDC_PROFILE_LEGACY,"Button",BS_AUTORADIOBUTTON,10,78,230,10
+    LTEXT           "The traditional VNC experience: the classic 8-character password, not encrypted.",IDC_STATIC,24,90,216,18
+    LTEXT           "",IDC_PROFILE_NOTE,10,110,230,18
+    DEFPUSHBUTTON   "Apply",IDOK,140,122,50,14
+    PUSHBUTTON      "Cancel",IDCANCEL,195,122,50,14
 END
 
 IDD_NOTIFICATIONS DIALOGEX DISCARDABLE  0, 0, 351, 150

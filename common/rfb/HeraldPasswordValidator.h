@@ -28,6 +28,9 @@
 #include <atomic>
 #include <memory>
 
+#include <string>
+
+#include <rfb/PasswordHash.h>
 #include <rfb/SSecurityPlain.h>
 
 namespace rfb {
@@ -57,6 +60,8 @@ namespace rfb {
                             bool anyName);
 
     std::unique_ptr<PasswordValidator> inner;
+    // The settings as they were when this was made (server thread)
+    HeraldPasswords passwords;
     std::shared_ptr<std::atomic<int>> match;
     bool anyName;
   };

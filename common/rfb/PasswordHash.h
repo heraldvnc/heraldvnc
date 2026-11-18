@@ -38,6 +38,7 @@ namespace rfb {
 
   // The server's settings: the password, and one that only lets the user
   // watch. Empty: none set, and the classic Password applies as before.
+  // Not empty but not a hash: nobody can log in with it (and it is logged).
   extern core::StringParameter passwordHash;
   extern core::StringParameter readOnlyPasswordHash;
 
@@ -64,13 +65,28 @@ namespace rfb {
   // wherever it differs; a malformed or empty stored hash never matches.
   bool checkPasswordHash(const char* stored, const char* password);
 
-  // Which of the two settings the password matches: 0 none, 1 the full
-  // password, 2 the read-only one. Both are tried, so that the time
-  // doesn't say which one exists.
+  // The two settings as they are now. A check on another thread uses a
+  // copy taken on the server's thread: the settings are reloaded on a
+  // thread of their own and a string isn't safe to read meanwhile.
+  struct HeraldPasswords {
+    std::string full, readOnly;
+  };
+  HeraldPasswords currentHeraldPasswords();
+
+  // Which of the two the password matches: 0 none, 1 the full password,
+  // 2 the read-only one. Both are tried, so that the time doesn't say
+  // which one exists.
+  int matchHeraldPassword(const char* password, const HeraldPasswords& set);
+  // The same, with the settings as they are now (server thread only)
   int matchHeraldPassword(const char* password);
 
-  // Whether either setting is a usable hash
+  // Whether a HeraldVNC password is meant to be in use: either setting is
+  // not empty. A value that isn't a valid hash still counts, and then
+  // nobody gets in with it, rather than a typo quietly bringing back the
+  // classic password.
   bool heraldPasswordConfigured();
+  // Whether at least one of them is a valid hash
+  bool heraldPasswordUsable();
 
 }
 

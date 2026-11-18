@@ -47,6 +47,15 @@ target_link_libraries(smsgreader PRIVATE rfbserver rfb rdr core GTest::gtest_mai
 gtest_discover_tests(smsgreader)
 
 if(NETTLE_FOUND)
+  # The installer's apply step: plain C++ over two small interfaces, so
+  # it is tested here on every platform
+  add_executable(applyplan applyplan.cxx ../../win/setup/ApplyPlan.cxx)
+  target_include_directories(applyplan SYSTEM PRIVATE ${NETTLE_INCLUDE_DIRS})
+  target_link_libraries(applyplan PRIVATE herald rfbserver rfb rdr core
+                        ${HOGWEED_LIBRARIES} ${NETTLE_LIBRARIES}
+                        GTest::gtest_main)
+  gtest_discover_tests(applyplan)
+
   add_executable(rsakeyfile rsakeyfile.cxx)
   target_include_directories(rsakeyfile SYSTEM PRIVATE ${NETTLE_INCLUDE_DIRS})
   target_link_libraries(rsakeyfile PRIVATE rfbserver rfb rdr core
@@ -63,6 +72,18 @@ if(NETTLE_FOUND)
 endif()
 
 # HeraldVNC's shared pieces, on every platform
+add_executable(setup setup.cxx)
+target_link_libraries(setup PRIVATE herald GTest::gtest_main)
+gtest_discover_tests(setup)
+
+if(UNIX)
+  add_executable(setupkeys setupkeys.cxx)
+  target_compile_definitions(setupkeys PRIVATE
+                             HERALD_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+  target_link_libraries(setupkeys PRIVATE herald GTest::gtest_main)
+  gtest_discover_tests(setupkeys)
+endif()
+
 add_executable(agentprotocol agentprotocol.cxx)
 target_link_libraries(agentprotocol PRIVATE herald GTest::gtest_main)
 gtest_discover_tests(agentprotocol)

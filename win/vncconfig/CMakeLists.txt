@@ -6,11 +6,12 @@ add_executable(vncconfig WIN32
   ../winvnc/Policy.cxx
   Legacy.cxx
   PasswordDialog.cxx
+  ProfileDialog.cxx
   vncconfig.cxx
   vncconfig.rc)
 
 target_include_directories(vncconfig PUBLIC ${CMAKE_BINARY_DIR}/win)
-target_link_libraries(vncconfig PRIVATE herald rfb_win32 rfbserver rfb network rdr)
+target_link_libraries(vncconfig PRIVATE hvsetup herald rfb_win32 rfbserver rfb network rdr)
 target_link_libraries(vncconfig PRIVATE ws2_32)
 set_target_properties(vncconfig PROPERTIES OUTPUT_NAME heraldvnc-config)
 
