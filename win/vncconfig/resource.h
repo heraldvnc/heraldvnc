@@ -103,6 +103,13 @@
 #define IDC_BANNER_RESERVE              1109
 #define IDC_AUTH_CLASSIC_PASSWD         1110
 #define IDC_PASSWORD_NOTE               1111
+#define IDC_APPLY_PROFILE               1112
+#define IDC_EXPORT_INI                  1113
+#define IDC_PROFILE_LOCKED              1114
+#define IDC_PROFILE_STANDARD            1115
+#define IDC_PROFILE_LEGACY              1116
+#define IDC_PROFILE_NOTE                1117
+#define IDD_PROFILE                     140
 
 // Next default values for new objects
 // 

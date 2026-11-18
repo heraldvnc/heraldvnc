@@ -6,6 +6,7 @@ add_executable(vncconfig WIN32
   ../winvnc/Policy.cxx
   Legacy.cxx
   PasswordDialog.cxx
+  ProfileDialog.cxx
   vncconfig.cxx
   vncconfig.rc)
 
