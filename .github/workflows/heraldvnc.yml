@@ -1,5 +1,7 @@
 # HeraldVNC CI: cross-build the Windows server with MinGW in a container,
-# then run the unit tests on a real Windows runner; build the Linux servers
+# build the installer from it (Inno Setup under Wine in a container) and
+# check the installer's engine on a real Windows runner, then run the unit
+# tests on a real Windows runner; build the Linux servers
 # and viewer and run their unit tests, so that changes to the shared code
 # can't break them unnoticed; and fuzz the agent pipe's parser for a bit.
 name: HeraldVNC
@@ -40,6 +42,75 @@ jobs:
           name: unit-tests-windows-x64
           path: build/test-bin
           retention-days: 3
+
+  build-installer:
+    name: Windows installer
+    needs: build-windows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: src
+      - uses: actions/download-artifact@v8
+        with:
+          name: heraldvnc-server-windows-x64
+          path: build/stage
+      - name: Build the Inno Setup image
+        run: docker build -t heraldvnc-inno src/contrib/heraldvnc/inno
+      - name: Build the installer
+        run: |
+          VERSION=$(sed -n 's/^set(HERALDVNC_VERSION \(.*\))$/\1/p' src/CMakeLists.txt)
+          mkdir out
+          docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp \
+            -v "$PWD/src:/work/src:ro" -v "$PWD/build:/work/build:ro" \
+            -v "$PWD/out:/out" \
+            heraldvnc-inno build-installer.sh /work/build/stage /out \
+            "$VERSION" "${GITHUB_SHA::8}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: heraldvnc-installer-windows-x64
+          path: out/*.exe
+
+  installer-engine-windows:
+    name: Installer engine (Windows)
+    needs: build-windows
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: heraldvnc-server-windows-x64
+          path: stage
+      # The checks Setup makes before it copies a file, on real Windows: the
+      # exit codes are the ones the installer reports (HV-PKG-12)
+      - name: Engine exit codes
+        shell: pwsh
+        working-directory: stage
+        run: |
+          function Run([int]$want, [string]$what, [string[]]$arguments) {
+            $p = Start-Process -FilePath .\heraldvnc-setup.exe -ArgumentList (@('-check') + $arguments) -Wait -PassThru -NoNewWindow
+            if ($p.ExitCode -ne $want) { throw "$what: expected $want, got $($p.ExitCode)" }
+            Write-Host "ok $what ($want)"
+          }
+          Run 0   'accounts only'            @('/AccountsOnly')
+          Run 0   'standard with a password' @('/Password=a-long-password-1')
+          Run 105 'standard without one'     @()
+          Run 105 'a short password'         @('/Password=short')
+          Run 106 'locked down, nobody there' @('/Profile=locked','/Use=unattended')
+          Run 103 'an unknown option'        @('/Nonsense=1','/AccountsOnly')
+          Run 104 'a bad value'              @('/Port=99999','/AccountsOnly')
+          Run 111 'a folder anyone can change' @('/AccountsOnly','/InstallDir=C:\HeraldVNCTest')
+      - name: Hash a password and check it
+        shell: pwsh
+        working-directory: stage
+        run: |
+          'a-password-to-hash' | Set-Content -NoNewline in.txt
+          $p = Start-Process -FilePath .\heraldvnc-setup.exe -ArgumentList '-hash' -Wait -PassThru -RedirectStandardInput in.txt -RedirectStandardOutput out.txt
+          if ($p.ExitCode -ne 0) { throw "-hash exited $($p.ExitCode)" }
+          $h = (Get-Content out.txt -Raw).Trim()
+          if ($h -notmatch '^pbkdf2-sha256\$600000\$[0-9a-f]{32}\$[0-9a-f]{64}$') { throw "not a hash: $h" }
+          Write-Host "ok $h"
 
   unit-tests-windows:
     name: Unit tests (Windows)
