@@ -84,7 +84,7 @@ BEGIN
     PUSHBUTTON      "Certificate...",IDC_LOAD_CERT,186,33,72,14
     PUSHBUTTON      "Private key...",IDC_LOAD_CERTKEY,265,33,72,14
     GROUPBOX        "Not encrypted (not recommended)",IDC_STATIC,179,59,165,40
-    CONTROL         "Classic VNC password, not encrypted (VncAuth)",IDC_LEGACY_VNCAUTH,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,186,71,151,10
+    CONTROL         "Classic password, no encryption (VncAuth)",IDC_LEGACY_VNCAUTH,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,186,71,151,10
     CONTROL         "No password (None)",IDC_LEGACY_NONE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,186,84,151,10
     PUSHBUTTON      "Classic 8-character password...",IDC_AUTH_CLASSIC_PASSWD,186,103,151,14
 END
