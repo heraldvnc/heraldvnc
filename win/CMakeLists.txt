@@ -7,6 +7,7 @@ configure_file(resdefs.h.in ${CMAKE_CURRENT_BINARY_DIR}/resdefs.h)
 add_subdirectory(rfb_win32)
 
 if(BUILD_WINVNC)
+add_subdirectory(setup)
 add_subdirectory(vncconfig)
 add_subdirectory(winvnc)
 add_subdirectory(wm_hooks)

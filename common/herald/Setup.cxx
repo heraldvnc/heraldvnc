@@ -826,6 +826,13 @@ bool resolve(const Inputs& in, Plan* plan, std::vector<Problem>* problems)
     }
   }
 
+  // A password made on the machine must be recorded somewhere, or nobody
+  // would ever know it
+  if (random && !isSet(install, "PasswordDir"))
+    problem(problems, PasswordProblem,
+            "RandomPassword=1 needs PasswordDir=, the folder where each "
+            "machine's password is recorded");
+
   if (p.profileApplied) {
     switch (p.profile) {
     case Profile::Locked:

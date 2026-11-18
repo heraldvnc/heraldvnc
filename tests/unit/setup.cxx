@@ -554,7 +554,7 @@ TEST(SetupPasswords, standardNeedsExactlyOneWay)
 
   for (auto a : std::vector<std::vector<std::string>>{
          {"/Password=a long enough one"}, {std::string("/PasswordHash=") + GoodHash},
-         {"/RandomPassword"}, {"/AccountsOnly"}}) {
+         {"/RandomPassword", "/PasswordDir=C:\\\\pw"}, {"/AccountsOnly"}}) {
     p.clear();
     EXPECT_TRUE(resolveOk(fresh(args(a)), &plan, &p)) << a[0] << allMessages(p);
   }
@@ -571,7 +571,7 @@ TEST(SetupPasswords, theKindFollowsTheOption)
   EXPECT_EQ(plan.hash, GoodHash);
   EXPECT_EQ(plan.readOnlyHash, GoodHash);
   p.clear();
-  ASSERT_TRUE(resolveOk(fresh(args({"/RandomPassword"})), &plan, &p));
+  ASSERT_TRUE(resolveOk(fresh(args({"/RandomPassword", "/PasswordDir=C:\\\\pw"})), &plan, &p));
   EXPECT_EQ(plan.password, PasswordKind::Random);
   p.clear();
   ASSERT_TRUE(resolveOk(fresh(args({"/AccountsOnly"})), &plan, &p));
@@ -682,7 +682,7 @@ TEST(SetupPasswords, aRandomLegacyPasswordIsClassic)
 {
   Plan plan;
   std::vector<Problem> p;
-  ASSERT_TRUE(resolveOk(fresh(args({"/Profile=legacy", "/RandomPassword"})), &plan, &p));
+  ASSERT_TRUE(resolveOk(fresh(args({"/Profile=legacy", "/RandomPassword", "/PasswordDir=C:\\\\pw"})), &plan, &p));
   EXPECT_EQ(plan.password, PasswordKind::ClassicRandom);
 }
 
@@ -743,4 +743,13 @@ TEST(SetupExport, readsBackToTheSameSettings)
 TEST(SetupExport, theHeaderSaysWhereItGoes)
 {
   EXPECT_NE(exportIni(Layer()).find("/CONFIG="), std::string::npos);
+}
+
+TEST(SetupPasswords, aRandomPasswordNeedsAPlaceToBeRecorded)
+{
+  Plan plan;
+  std::vector<Problem> p;
+  EXPECT_FALSE(resolveOk(fresh(args({"/RandomPassword"})), &plan, &p));
+  EXPECT_TRUE(hasCode(p, PasswordProblem));
+  EXPECT_NE(allMessages(p).find("PasswordDir"), std::string::npos);
 }

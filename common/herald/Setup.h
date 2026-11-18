@@ -47,7 +47,8 @@ namespace setup {
     Conflict = 106,         // values that can't go together
     ServiceFailed = 107,    // later steps
     NotListening = 108,
-    RecordFailed = 109
+    RecordFailed = 109,     // the password record couldn't be written
+    WriteFailed = 110       // the settings couldn't be written (rolled back)
   };
 
   struct Problem {

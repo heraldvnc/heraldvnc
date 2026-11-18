@@ -36,6 +36,8 @@
 #include <rfb_win32/CurrentUser.h>
 #include <rfb_win32/Win32Util.h>
 
+#include "../setup/WinSetup.h"
+
 using namespace core;
 using namespace rfb;
 using namespace rfb::win32;
@@ -121,6 +123,14 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE /*prev*/, char* /*cmdLine*/, int /*
   logParams.setParam("*:stderr:100");
   vlog.info(_("Starting vncconfig applet"));
 #endif
+
+  // The installer's commands (-apply, -export, -hash): no window, and the
+  // exit code says how it went
+  {
+    int exitCode = 0;
+    if (hvsetup::runSetupCommand(__argc, __argv, &exitCode))
+      return exitCode;
+  }
 
   try {
     try {

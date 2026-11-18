@@ -12,7 +12,7 @@ ninja -C $BUILD
 
 # Stage winvnc + tools + every non-system DLL they import (recursively)
 rm -rf $STAGE && mkdir -p $STAGE
-cp $BUILD/win/winvnc/*.exe $BUILD/win/vncconfig/*.exe \
+cp $BUILD/win/winvnc/*.exe $BUILD/win/vncconfig/*.exe $BUILD/win/setup/*.exe \
    $BUILD/win/wm_hooks/wm_hooks.dll $STAGE/
 SYSROOT=/usr/x86_64-w64-mingw32/sys-root/mingw/bin
 todo="$STAGE/*.exe $STAGE/*.dll"
