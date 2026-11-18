@@ -217,7 +217,9 @@ end;
 
 var
   Given: String;                      { install options already given }
-  UsePage, HowPage, SecPage, PwPage: TWizardPage;
+  UpgradePage, UsePage, HowPage, SecPage, PwPage: TWizardPage;
+  KeepSettings, ChooseAgain: TNewRadioButton;
+  IsUpgrade: Boolean;
   UseBoth, UseAttended, UseUnattended: TNewRadioButton;
   WhoMe, WhoTeam, WhoNet: TNewRadioButton;
   GatewayEdit, PortEdit, FirewallList: TNewEdit;
@@ -243,6 +245,19 @@ begin
   Result := IsGiven('Password') or IsGiven('PasswordHash') or
             IsGiven('LegacyPassword') or IsGiven('RandomPassword') or
             IsGiven('AccountsOnly') or IsGiven('AllowEmptyPassword');
+end;
+
+{ An earlier install is there, and nothing said what to do about its settings }
+function UpgradeAsked(): Boolean;
+begin
+  Result := IsUpgrade and (not WizardSilent()) and (not IsGiven('Profile')) and
+            (not IsGiven('Reconfigure'));
+end;
+
+{ The user chose to keep them: no questions }
+function KeepChosen(): Boolean;
+begin
+  Result := UpgradeAsked() and KeepSettings.Checked;
 end;
 
 function Describe(Parent: TWinControl; Top: Integer; const Text: String;
@@ -455,8 +470,19 @@ begin
   if (Code = 0) and (Pos('given=', Output) = 1) then
     Given := Copy(Output, 7, Length(Output));
 
+  { 0. An earlier install: keep its settings, or choose again }
+  IsUpgrade := RegKeyExists(HKLM, UninstallKey());
+  UpgradePage := CreateCustomPage(wpLicense, 'HeraldVNC is already installed',
+    'Setup will update it. What should happen to its settings?');
+  Surface := UpgradePage.Surface;
+  Panel := Group(Surface, ScaleY(4), ScaleY(120));
+  KeepSettings := Radio(Panel, 0, 'Keep my settings (recommended)', True);
+  Describe(Panel, ScaleY(18), 'The access mode, passwords and firewall rule stay as they are; only the program is updated.', 32);
+  ChooseAgain := Radio(Panel, ScaleY(60), 'Choose the settings again', False);
+  Describe(Panel, ScaleY(78), 'The questions are asked as for a new install, and the answers replace the current settings.', 32);
+
   { 1. How is this computer used? }
-  UsePage := CreateCustomPage(wpLicense, 'How is this computer used?',
+  UsePage := CreateCustomPage(UpgradePage.ID, 'How is this computer used?',
     'This sets how remote users are announced and when you are asked.');
   Surface := UsePage.Surface;
   Panel := Group(Surface, ScaleY(4), ScaleY(190));
@@ -589,6 +615,15 @@ begin
       Result := True;
     Exit;
   end;
+  if PageID = UpgradePage.ID then
+    Result := not UpgradeAsked()
+  else if (PageID = UsePage.ID) or (PageID = HowPage.ID) or
+          (PageID = SecPage.ID) or (PageID = PwPage.ID) then begin
+    if KeepChosen() then begin
+      Result := True;
+      Exit;
+    end;
+  end;
   if PageID = UsePage.ID then Result := IsGiven('Use')
   else if PageID = HowPage.ID then Result := IsGiven('Who')
   else if PageID = SecPage.ID then Result := IsGiven('Profile')
@@ -692,7 +727,14 @@ function WizardAnswers(): String;
 var
   Text: String;
 begin
+  { Keeping the settings: nothing to add }
+  if KeepChosen() then begin
+    Result := '';
+    Exit;
+  end;
   Text := '[Install]' + #13#10;
+  if UpgradeAsked() and ChooseAgain.Checked then
+    Text := Text + 'Reconfigure=1' + #13#10;
   if not IsGiven('Use') then Text := Text + 'Use=' + ChosenUse() + #13#10;
   if not IsGiven('Profile') then Text := Text + 'Profile=' + ChosenProfile() + #13#10;
   if not IsGiven('Who') then begin
@@ -735,6 +777,11 @@ var
   Text, Line: String;
 begin
   Text := '';
+  if KeepChosen() then begin
+    Result := Space + 'The program is updated; its settings, passwords and' + NewLine +
+              Space + 'firewall rule stay as they are.' + NewLine + NewLine + MemoDirInfo;
+    Exit;
+  end;
   if not IsGiven('Profile') then begin
     if ChosenProfile() = 'Locked' then
       Line := 'You approve every connection.' + NewLine + Space + 'People log in with a Windows account.'
@@ -776,7 +823,7 @@ begin
   { The wizard's answers, in a file of their own: a password stays off the
     command line }
   WizardArg := '';
-  if not WizardSilent() then begin
+  if (not WizardSilent()) and (not KeepChosen()) then begin
     WizardIni := ExpandConstant('{tmp}\wizard.ini');
     SaveStringToFile(WizardIni, AnsiString(WizardAnswers()), False);
     WizardArg := ' /Wizard=' + Q(WizardIni);
