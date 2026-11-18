@@ -833,6 +833,14 @@ bool resolve(const Inputs& in, Plan* plan, std::vector<Problem>* problems)
             "RandomPassword=1 needs PasswordDir=, the folder where each "
             "machine's password is recorded");
 
+  // The installer sets up the machine and the user in two runs: a password
+  // made in each would differ, and the record would hold one the server
+  // never takes. Fleets run as a service anyway.
+  if (random && install.count("Mode") && install["Mode"] == "User")
+    problem(problems, PasswordProblem,
+            "RandomPassword needs Mode=Service (a user-mode install is set "
+            "up in two parts, which would make two different passwords)");
+
   if (p.profileApplied) {
     switch (p.profile) {
     case Profile::Locked:

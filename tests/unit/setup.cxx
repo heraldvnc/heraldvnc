@@ -753,3 +753,17 @@ TEST(SetupPasswords, aRandomPasswordNeedsAPlaceToBeRecorded)
   EXPECT_TRUE(hasCode(p, PasswordProblem));
   EXPECT_NE(allMessages(p).find("PasswordDir"), std::string::npos);
 }
+
+TEST(SetupPasswords, aRandomPasswordIsNotForUserMode)
+{
+  Plan plan;
+  std::vector<Problem> p;
+  EXPECT_FALSE(resolveOk(fresh(args({"/RandomPassword", "/PasswordDir=C:\\\\pw", "/Mode=user"})),
+                         &plan, &p));
+  EXPECT_TRUE(hasCode(p, PasswordProblem));
+  EXPECT_NE(allMessages(p).find("Mode=Service"), std::string::npos);
+  // while a chosen one is fine in user mode
+  p.clear();
+  EXPECT_TRUE(resolveOk(fresh(args({"/Password=a long enough one", "/Mode=user"})), &plan, &p))
+    << allMessages(p);
+}
