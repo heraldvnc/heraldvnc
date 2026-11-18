@@ -23,12 +23,19 @@
 #include <winsock2.h>
 #include <windows.h>
 #include <shlobj.h>
+#include <iphlpapi.h>
+#include <tlhelp32.h>
+#include <aclapi.h>
 
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
 
+#include <set>
+
 #include <rfb/PasswordHash.h>
+
+#include <winvnc/InstallCheck.h>
 
 #include "WinSetup.h"
 
@@ -150,13 +157,227 @@ static int printProblems(const std::vector<Problem>& problems,
   return code;
 }
 
-static int apply_(const std::vector<std::string>& rest)
+// ---- the install folder ----------------------------------------------------------
+
+static bool pathExists(const std::string& p)
+{
+  return GetFileAttributesA(p.c_str()) != INVALID_FILE_ATTRIBUTES;
+}
+
+static std::string parentOf(const std::string& p)
+{
+  size_t at = p.find_last_of("\\/");
+  if (at == std::string::npos || at == 0)
+    return p;
+  // C:\ is its own parent
+  if (at == 2 && p[1] == ':')
+    return p.substr(0, 3);
+  return p.substr(0, at);
+}
+
+static bool securityOf(const std::string& path, PSECURITY_DESCRIPTOR* sd)
+{
+  return GetNamedSecurityInfoA(path.c_str(), SE_FILE_OBJECT,
+                               OWNER_SECURITY_INFORMATION |
+                               DACL_SECURITY_INFORMATION, nullptr, nullptr,
+                               nullptr, nullptr, sd) == ERROR_SUCCESS;
+}
+
+// Whether HeraldVNC may be installed in dir (D46: the service runs the
+// program in it as SYSTEM, so only administrators may be able to change
+// the folder, or one above it). A folder that doesn't exist yet takes the
+// permissions of the nearest one that does.
+static bool installFolderIsSafe(const std::string& dir, std::string* why)
+{
+  std::string cur = dir;
+  while (!cur.empty() && (cur.back() == '\\' || cur.back() == '/') &&
+         cur.size() > 3)
+    cur.pop_back();
+  while (!pathExists(cur)) {
+    std::string up = parentOf(cur);
+    if (up == cur) {
+      *why = "the folder " + dir + " can't be checked";
+      return false;
+    }
+    cur = up;
+  }
+  bool first = true;
+  for (;;) {
+    PSECURITY_DESCRIPTOR sd = nullptr;
+    if (!securityOf(cur, &sd)) {
+      *why = "the permissions of " + cur + " can't be read";
+      return false;
+    }
+    std::string who;
+    bool ok = winvnc::install::onlyAdminsCanChange(
+      sd, first ? winvnc::install::Kind::Folder
+                : winvnc::install::Kind::Ancestor, &who);
+    LocalFree(sd);
+    if (!ok) {
+      *why = "the folder " + cur + " can be changed by " + who +
+             ": the service runs the program in it as SYSTEM, so install "
+             "somewhere only administrators can write, such as Program "
+             "Files";
+      return false;
+    }
+    std::string up = parentOf(cur);
+    if (up == cur)
+      return true;
+    cur = up;
+    first = false;
+  }
+}
+
+// ---- the service is up -------------------------------------------------------------
+
+static const char* ServiceName = "HeraldVNC";
+
+// The process id of the running service, or 0 (and why)
+static DWORD servicePid(std::string* state)
+{
+  SC_HANDLE scm = OpenSCManagerA(nullptr, nullptr, SC_MANAGER_CONNECT);
+  if (!scm) {
+    *state = "can't reach the service manager";
+    return 0;
+  }
+  SC_HANDLE svc = OpenServiceA(scm, ServiceName, SERVICE_QUERY_STATUS);
+  DWORD pid = 0;
+  if (!svc) {
+    *state = "the HeraldVNC service is not installed";
+  } else {
+    SERVICE_STATUS_PROCESS st;
+    DWORD n;
+    if (QueryServiceStatusEx(svc, SC_STATUS_PROCESS_INFO, (LPBYTE)&st,
+                             sizeof(st), &n)) {
+      if (st.dwCurrentState == SERVICE_RUNNING)
+        pid = st.dwProcessId;
+      else
+        *state = "the HeraldVNC service is not running (state " +
+                 std::to_string(st.dwCurrentState) + ")";
+    } else {
+      *state = "the service's state can't be read";
+    }
+    CloseServiceHandle(svc);
+  }
+  CloseServiceHandle(scm);
+  return pid;
+}
+
+// The service process and the programs it started: the service itself only
+// starts the server (and its agent) in the user's session, and that is
+// what listens
+static std::set<DWORD> serviceFamily(DWORD pid)
+{
+  std::set<DWORD> family;
+  family.insert(pid);
+  HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+  if (snap == INVALID_HANDLE_VALUE)
+    return family;
+  PROCESSENTRY32 e;
+  e.dwSize = sizeof(e);
+  // Children come after their parent only by luck: go round until nothing new
+  bool grew = true;
+  while (grew) {
+    grew = false;
+    if (Process32First(snap, &e)) {
+      do {
+        if (family.count(e.th32ParentProcessID) && !family.count(e.th32ProcessID)) {
+          family.insert(e.th32ProcessID);
+          grew = true;
+        }
+      } while (Process32Next(snap, &e));
+    }
+  }
+  CloseHandle(snap);
+  return family;
+}
+
+// Whether one of pids (none: any process) is listening on the TCP port
+static bool listening(unsigned port, const std::set<DWORD>& pids)
+{
+  for (ULONG family : {(ULONG)AF_INET, (ULONG)AF_INET6}) {
+    ULONG size = 0;
+    GetExtendedTcpTable(nullptr, &size, FALSE, family,
+                        TCP_TABLE_OWNER_PID_LISTENER, 0);
+    std::vector<BYTE> buf(size + 1024);
+    size = (ULONG)buf.size();
+    if (GetExtendedTcpTable(buf.data(), &size, FALSE, family,
+                            TCP_TABLE_OWNER_PID_LISTENER, 0) != NO_ERROR)
+      continue;
+    if (family == AF_INET) {
+      MIB_TCPTABLE_OWNER_PID* t = (MIB_TCPTABLE_OWNER_PID*)buf.data();
+      for (DWORD i = 0; i < t->dwNumEntries; i++)
+        if (ntohs((u_short)t->table[i].dwLocalPort) == port &&
+            (pids.empty() || pids.count(t->table[i].dwOwningPid)))
+          return true;
+    } else {
+      MIB_TCP6TABLE_OWNER_PID* t = (MIB_TCP6TABLE_OWNER_PID*)buf.data();
+      for (DWORD i = 0; i < t->dwNumEntries; i++)
+        if (ntohs((u_short)t->table[i].dwLocalPort) == port &&
+            (pids.empty() || pids.count(t->table[i].dwOwningPid)))
+          return true;
+    }
+  }
+  return false;
+}
+
+// The service is running and has the port open: not by connecting, which
+// the Hosts filter may refuse from this very computer
+static int probe_(const std::vector<std::string>& rest)
+{
+  unsigned port = 0;
+  bool user = false;
+  int seconds = 20;
+  for (const std::string& a : rest) {
+    std::string l = lowerOf(a);
+    if (l.compare(0, 6, "/port=") == 0)
+      port = (unsigned)strtoul(a.c_str() + 6, nullptr, 10);
+    else if (l.compare(0, 9, "/seconds=") == 0)
+      seconds = atoi(a.c_str() + 9);
+    else if (l == "-user" || l == "/mode=user")
+      user = true;
+  }
+  if (!port) {
+    // The port the settings have
+    RegistryStore store;
+    Value v;
+    port = (store.get(user ? Hive::User : Hive::Machine, SettingsKey,
+                      "PortNumber", &v) && v.kind == Value::Dword)
+             ? v.dword : 5900;
+  }
+  std::string state = "";
+  for (int i = 0; i <= seconds * 2; i++) {
+    DWORD pid = 0;
+    bool ok;
+    if (user) {
+      ok = listening(port, std::set<DWORD>());
+      state = "nothing is listening on TCP port " + std::to_string(port);
+    } else {
+      pid = servicePid(&state);
+      ok = pid != 0 && listening(port, serviceFamily(pid));
+      if (pid != 0 && !ok)
+        state = "the service is running but is not listening on TCP port " +
+                std::to_string(port);
+    }
+    if (ok) {
+      say("HeraldVNC is running and listening on TCP port " +
+          std::to_string(port));
+      return Ok;
+    }
+    Sleep(500);
+  }
+  say("heraldvnc-config: " + state + " (see the Application event log, "
+      "source HeraldVNC)", true);
+  return NotListening;
+}
+
+static int apply_(const std::vector<std::string>& rest, bool checkOnly)
 {
   // Our own switches first; the rest are the settings'
   std::vector<std::string> args;
   Part part = Part::Both;
   std::string logFile = dataDir().empty() ? "" : dataDir() + "\\install.log";
-  std::string serverExe;
+  std::string serverExe, installDir, resultFile;
   for (const std::string& a : rest) {
     std::string l = lowerOf(a);
     if (l.compare(0, 6, "/part=") == 0) {
@@ -172,6 +393,10 @@ static int apply_(const std::vector<std::string>& rest)
       logFile = a.substr(11);
     } else if (l.compare(0, 11, "/serverexe=") == 0) {
       serverExe = a.substr(11);
+    } else if (l.compare(0, 12, "/installdir=") == 0) {
+      installDir = a.substr(12);
+    } else if (l.compare(0, 12, "/resultfile=") == 0) {
+      resultFile = a.substr(12);
     } else {
       args.push_back(a);
     }
@@ -204,6 +429,23 @@ static int apply_(const std::vector<std::string>& rest)
   if (!resolve(in, &plan, &problems))
     return printProblems(problems, logFile);
 
+  // The folder, whatever else: this is what the service will run as SYSTEM
+  std::string why;
+  if (!installDir.empty() && !installFolderIsSafe(installDir, &why)) {
+    Problem p;
+    p.code = UnsafeFolder;
+    p.message = why;
+    problems.push_back(p);
+    return printProblems(problems, logFile);
+  }
+
+  if (checkOnly) {
+    for (const std::string& w : plan.warnings)
+      say("heraldvnc-config: warning: " + w);
+    say("heraldvnc-config: the settings are valid");
+    return Ok;
+  }
+
   WinEnvironment env;
   Options opt;
   opt.part = part;
@@ -222,6 +464,22 @@ static int apply_(const std::vector<std::string>& rest)
   else
     lines.push_back("done");
   logLines(logFile, lines);
+  // For the installer, which can't see the ini: how it was set up
+  if (!resultFile.empty() && r.code == Ok) {
+    std::string mode = plan.install.count("Mode")
+                         ? lowerOf(plan.install.at("Mode")) : "";
+    if (mode.empty()) {
+      std::string st;
+      SC_HANDLE scm = OpenSCManagerA(nullptr, nullptr, SC_MANAGER_CONNECT);
+      SC_HANDLE svc = scm ? OpenServiceA(scm, ServiceName, SERVICE_QUERY_STATUS)
+                          : nullptr;
+      mode = svc ? "service" : "user";
+      if (svc) CloseServiceHandle(svc);
+      if (scm) CloseServiceHandle(scm);
+    }
+    env.writeFile(resultFile, "mode=" + mode + "\r\nrecord=" + r.recordFile +
+                              "\r\n");
+  }
   for (const std::string& w : plan.warnings)
     say("heraldvnc-config: warning: " + w);
   for (const std::string& w : r.warnings)
@@ -324,7 +582,23 @@ bool runSetupCommand(int argc, char** argv, int* exitCode)
   for (int i = 2; i < argc; i++)
     rest.push_back(argv[i]);
   if (strcasecmp(argv[1], "-apply") == 0) {
-    *exitCode = apply_(rest);
+    *exitCode = apply_(rest, false);
+    return true;
+  }
+  if (strcasecmp(argv[1], "-check") == 0) {
+    // Everything -apply checks, and nothing changed: the installer asks
+    // before it copies a file
+    *exitCode = apply_(rest, true);
+    return true;
+  }
+  if (strcasecmp(argv[1], "-probe") == 0) {
+    *exitCode = probe_(rest);
+    return true;
+  }
+  if (strcasecmp(argv[1], "-remove") == 0) {
+    // What the installer made outside the registry, for the uninstaller
+    WinEnvironment env;
+    *exitCode = env.removeFirewallRule(FirewallRuleName) ? Ok : ServiceFailed;
     return true;
   }
   if (strcasecmp(argv[1], "-export") == 0) {

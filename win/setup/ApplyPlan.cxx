@@ -37,6 +37,7 @@ const char* const SettingsKey = "Software\\HeraldVNC\\Server";
 const char* const PolicyKey = "SOFTWARE\\Policies\\HeraldVNC\\Server";
 const char* const RunKey = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 const char* const RunValue = "HeraldVNC";
+const char* const FirewallRuleName = "HeraldVNC Server";
 
 // The classic password's value and the HeraldVNC password's
 static const char* const ClassicName = "Password";
@@ -347,6 +348,52 @@ Result apply(const Plan& plan, Store& store, Environment& env,
     r.code = WriteFailed;
     r.log.push_back("a write failed: the changes were rolled back");
     return r;
+  }
+
+  // 7. The firewall: for a fresh install, or when the port or the scope was
+  // given; an upgrade that says nothing about them leaves the rule alone
+  if (doMachine) {
+    bool asked = plan.profileApplied || plan.install.count("Port") > 0 ||
+                 plan.install.count("Firewall") > 0;
+    // A port given on the command line is in plan.install; otherwise the
+    // one the settings had
+    std::string port = plan.install.count("Port") ? plan.install.at("Port")
+                                                   : "";
+    if (port.empty()) {
+      Value pv;
+      port = (store.get(settingsHive, SettingsKey, "PortNumber", &pv) &&
+              pv.kind == Value::Dword) ? std::to_string(pv.dword) : "5900";
+    }
+    if (asked && !plan.firewall.empty()) {
+      bool good = true;
+      if (plan.firewall == "none") {
+        good = env.removeFirewallRule(FirewallRuleName);
+        r.log.push_back("no firewall rule asked for: removed ours");
+      } else {
+        std::string remote = plan.firewall == "subnet" ? "LocalSubnet"
+                           : plan.firewall == "any" ? "Any" : plan.firewall;
+        good = env.setFirewallRule(FirewallRuleName, port, remote,
+                                   opt.serverExe);
+        r.log.push_back("firewall rule \"" + std::string(FirewallRuleName) +
+                        "\": TCP " + port + " from " + remote);
+      }
+      if (!good) {
+        for (size_t i = old.size(); i-- > 0;) {
+          const Old& o = old[i];
+          if (o.existed)
+            store.set(o.w.hive, o.w.key, o.w.name, o.value);
+          else
+            store.remove(o.w.hive, o.w.key, o.w.name);
+        }
+        if (!record.empty()) {
+          env.removeFile(record);
+          r.recordFile.clear();
+        }
+        r.log.push_back("the firewall rule failed: the changes were "
+                        "rolled back");
+        return fail(ServiceFailed, "the firewall rule could not be set");
+      }
+    }
   }
 
   for (const Write& w : writes)

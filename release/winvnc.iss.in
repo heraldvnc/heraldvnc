@@ -1,163 +1,281 @@
-[Setup]
-#ifdef WIN64
-ArchitecturesInstallIn64BitMode=x64
+; The HeraldVNC Server installer (D74, HV-PKG-3, HV-PKG-11 to 13).
+;
+; Built with Inno Setup (contrib/heraldvnc/inno): iscc /DStageDir=... /DSrcDir=...
+; StageDir is the staged bundle (the programs, their DLLs, locale), SrcDir the
+; source tree.
+;
+; The settings come from heraldvnc-setup.exe, which this script runs with the
+; command line it was given (/Profile=, /Password=, /CONFIG=, ...): once
+; before any file is copied, to refuse what can't work (-check, changing
+; nothing), and once to apply it. Setup's own exit code can only say it
+; stopped before the install (7) or during it (4); the engine's code (101 to
+; 111) and the reason are in %ProgramData%\HeraldVNC\install.log, and
+; "heraldvnc-setup -check" gives the code beforehand.
+
+#ifndef StageDir
+  #error "Pass /DStageDir=<the staged bundle>"
 #endif
+#ifndef SrcDir
+  #error "Pass /DSrcDir=<the source tree>"
+#endif
+
+[Setup]
+ArchitecturesInstallIn64BitMode=x64compatible
+ArchitecturesAllowed=x64compatible
 AppId={{7C79E52D-6D32-45BB-AFB0-026C45F8A60F}
 AppName=HeraldVNC Server
 AppVerName=HeraldVNC Server v@HERALDVNC_VERSION@ (@BUILD@)
 AppVersion=@HERALDVNC_VERSION@
 AppPublisher=HeraldVNC
 AppPublisherURL=https://heraldvnc.com
-DefaultDirName={pf}\HeraldVNC Server
+DefaultDirName={autopf}\HeraldVNC Server
 DefaultGroupName=HeraldVNC Server
-LicenseFile=@CMAKE_SOURCE_DIR@\LICENCE.TXT
-WizardImageFile=@CMAKE_SOURCE_DIR@\release\heraldvnc-wizard.bmp,@CMAKE_SOURCE_DIR@\release\heraldvnc-wizard-2x.bmp
-WizardSmallImageFile=@CMAKE_SOURCE_DIR@\release\heraldvnc-wizard-small.bmp,@CMAKE_SOURCE_DIR@\release\heraldvnc-wizard-small-2x.bmp
-
-[Dirs]
-; This directory is necessary to prevent the X509 file chooser from causing
-; an error dialog to appear when GetOpenFileName is called by SYSTEM account.
-Name: "{sys}\config\systemprofile\Desktop"
+DisableProgramGroupPage=yes
+PrivilegesRequired=admin
+MinVersion=10.0.19045
+WizardStyle=modern
+SetupIconFile={#SrcDir}\win\winvnc\winvnc.ico
+UninstallDisplayIcon={app}\heraldvnc-server.exe
+LicenseFile={#SrcDir}\LICENCE.TXT
+WizardImageFile={#SrcDir}\release\heraldvnc-wizard.bmp,{#SrcDir}\release\heraldvnc-wizard-2x.bmp
+WizardSmallImageFile={#SrcDir}\release\heraldvnc-wizard-small.bmp,{#SrcDir}\release\heraldvnc-wizard-small-2x.bmp
+; The service is stopped here, not by Windows' Restart Manager
+CloseApplications=no
+RestartIfNeededByRun=no
 
 [Files]
-Source: "@CMAKE_BINARY_DIR@\win\winvnc\heraldvnc-server.exe"; DestDir: "{app}"; Flags: ignoreversion restartreplace; 
-Source: "@CMAKE_BINARY_DIR@\win\wm_hooks\wm_hooks.dll"; DestDir: "{app}"; Flags: ignoreversion restartreplace; 
-Source: "@CMAKE_BINARY_DIR@\win\vncconfig\heraldvnc-config.exe"; DestDir: "{app}"; Flags: ignoreversion restartreplace; 
-Source: "@CMAKE_SOURCE_DIR@\README.rst"; DestDir: "{app}"; Flags: ignoreversion
-Source: "@CMAKE_SOURCE_DIR@\LICENCE.TXT"; DestDir: "{app}"; Flags: ignoreversion
-
-#define LINGUAS
-#define Lang
-#sub AddLanguage
-  #define Lang = FileRead(LINGUAS)
-  Source: "@CMAKE_BINARY_DIR@\po\{#Lang}.mo"; DestDir: "{app}\locale\{#Lang}\LC_MESSAGES"; DestName: "tigervnc.mo"; Flags: ignoreversion
-#endsub
-#for {LINGUAS = FileOpen("@CMAKE_SOURCE_DIR@\po\LINGUAS"); !FileEof(LINGUAS); ""} AddLanguage
+; Everything the build staged: the programs, their DLLs, the translations
+Source: "{#StageDir}\*"; DestDir: "{app}"; Flags: ignoreversion restartreplace recursesubdirs createallsubdirs
+Source: "{#SrcDir}\README.rst"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SrcDir}\LICENCE.TXT"; DestDir: "{app}"; Flags: ignoreversion
+; The engine, to look before any file is copied (with the DLLs it needs)
+Source: "{#StageDir}\heraldvnc-setup.exe"; DestDir: "{tmp}"; Flags: dontcopy
+Source: "{#StageDir}\*.dll"; DestDir: "{tmp}"; Flags: dontcopy
 
 [Icons]
-Name: "{group}\VNC server (User-Mode)\Run VNC server"; FileName: "{app}\heraldvnc-server.exe"; Parameters: "-noconsole";
-Name: "{group}\VNC server (User-Mode)\Configure VNC server"; FileName: "{app}\heraldvnc-config.exe"; Parameters: "-user";
-
-Name: "{group}\VNC server (Service-Mode)\Configure VNC service"; FileName: "{app}\heraldvnc-config.exe"; Parameters: "-noconsole -service";
-Name: "{group}\VNC server (Service-Mode)\Register VNC service"; FileName: "{app}\heraldvnc-server.exe"; Parameters: "-register";
-Name: "{group}\VNC server (Service-Mode)\Unregister VNC service"; FileName: "{app}\heraldvnc-server.exe"; Parameters: "-unregister";
-Name: "{group}\VNC server (Service-Mode)\Start VNC service"; FileName: "{app}\heraldvnc-server.exe"; Parameters: "-noconsole -start";
-Name: "{group}\VNC server (Service-Mode)\Stop VNC service"; FileName: "{app}\heraldvnc-server.exe"; Parameters: "-noconsole -stop";
-Name: "{group}\License"; FileName: "write.exe"; Parameters: "LICENCE.TXT"; WorkingDir: "{app}"; Flags: "useapppaths"
-Name: "{group}\Read me"; FileName: "write.exe"; Parameters: "README.rst"; WorkingDir: "{app}"; Flags: "useapppaths"
-Name: "{group}\Uninstall HeraldVNC Server"; FileName: "{uninstallexe}"; WorkingDir: "{app}";
-
-[Tasks]
-Name: installservice; Description: "&Register HeraldVNC Server as a system service"; GroupDescription: "Server configuration:"; 
-Name: startservice; Description: "&Start or restart the HeraldVNC service"; GroupDescription: "Server configuration:";
-
-[Run]
-Filename: "{app}\heraldvnc-server.exe"; Parameters: "-register"; Tasks: installservice
-Filename: "net"; Parameters: "start HeraldVNC"; Tasks: startservice
+Name: "{autoprograms}\HeraldVNC Server\HeraldVNC settings"; Filename: "{app}\heraldvnc-config.exe"; Parameters: "-noconsole -service"
+Name: "{autoprograms}\HeraldVNC Server\License"; Filename: "write.exe"; Parameters: "LICENCE.TXT"; WorkingDir: "{app}"; Flags: useapppaths
+Name: "{autoprograms}\HeraldVNC Server\Read me"; Filename: "write.exe"; Parameters: "README.rst"; WorkingDir: "{app}"; Flags: useapppaths
+Name: "{autoprograms}\HeraldVNC Server\Uninstall HeraldVNC Server"; Filename: "{uninstallexe}"
 
 [Code]
 
-{--- IShellLink ---}
-
 const
-  CLSID_ShellLink = '{00021401-0000-0000-C000-000000000046}';
-  SLDF_RUNAS_USER = $2000;
+  ServiceName = 'HeraldVNC';
+  InstallerKey = 'SOFTWARE\HeraldVNC\Installer';
+  PolicyKey = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System';
+  EngineLogRel = 'HeraldVNC\install.log';
 
-type
-  IShellLinkW = interface(IUnknown)
-    '{000214F9-0000-0000-C000-000000000046}'
-    procedure Dummy;
-    procedure Dummy2;
-    procedure Dummy3;
-    function GetDescription(pszName: String; cchMaxName: Integer): HResult;
-    function SetDescription(pszName: String): HResult;
-    function GetWorkingDirectory(pszDir: String; cchMaxPath: Integer): HResult;
-    function SetWorkingDirectory(pszDir: String): HResult;
-    function GetArguments(pszArgs: String; cchMaxPath: Integer): HResult;
-    function SetArguments(pszArgs: String): HResult;
-    function GetHotkey(var pwHotkey: Word): HResult;
-    function SetHotkey(wHotkey: Word): HResult;
-    function GetShowCmd(out piShowCmd: Integer): HResult;
-    function SetShowCmd(iShowCmd: Integer): HResult;
-    function GetIconLocation(pszIconPath: String; cchIconPath: Integer;
-      out piIcon: Integer): HResult;
-    function SetIconLocation(pszIconPath: String; iIcon: Integer): HResult;
-    function SetRelativePath(pszPathRel: String; dwReserved: DWORD): HResult;
-    function Resolve(Wnd: HWND; fFlags: DWORD): HResult;
-    function SetPath(pszFile: String): HResult;
-  end;
-
-  IShellLinkDataList = interface(IUnknown)
-    '{45E2B4AE-B1C3-11D0-B92F-00A0C90312E1}'
-    function AddDataBlock(pDataBlock : DWORD) : HResult;
-    function CopyDataBlock(dwSig : DWORD; var ppDataBlock : DWORD) : HResult;
-    function RemoveDataBlock(dwSig : DWORD) : HResult;
-    function GetFlags(var pdwFlags : DWORD) : HResult;
-    function SetFlags(dwFlags : DWORD) : HResult;
-  end;
-
-  IPersist = interface(IUnknown)
-    '{0000010C-0000-0000-C000-000000000046}'
-    function GetClassID(var classID: TGUID): HResult;
-  end;
-
-  IPersistFile = interface(IPersist)
-    '{0000010B-0000-0000-C000-000000000046}'
-    function IsDirty: HResult;
-    function Load(pszFileName: String; dwMode: Longint): HResult;
-    function Save(pszFileName: String; fRemember: BOOL): HResult;
-    function SaveCompleted(pszFileName: String): HResult;
-    function GetCurFile(out pszFileName: String): HResult;
-  end;
-
-var
-  OSVersion: TWindowsVersion;
-
-function InitializeSetup: Boolean;
+function Q(const S: String): String;
 begin
-  GetWindowsVersionEx(OSVersion);
-  Result := True;
+  Result := '"' + S + '"';
 end;
 
-procedure SetRunAsUserFlag(Path: String);
+{ The command line as Setup was given it: the engine ignores Setup's own
+  switches and reads the rest (/Profile=, /Password=, ...) }
+function ConfigArg(): String;
 var
-  Obj: IUnknown;
-  SL: IShellLinkW;
-  SDL: IShellLinkDataList;
-  PF: IPersistFile;
-  Flags: DWord;
+  Tail, Ini: String;
 begin
-  Obj := CreateComObject(StringToGuid(CLSID_ShellLink));
-  SL := IShellLinkW(Obj);
-  PF := IPersistFile(Obj);
-  SDL := IShellLinkDataList(Obj);
-  Path := ExpandConstant(Path);
-  OleCheck(PF.Load(Path, 0));
-  OleCheck(SDL.GetFlags(Flags));
-  OleCheck(SDL.SetFlags(Flags or SLDF_RUNAS_USER));
-  OleCheck(PF.Save(Path, True));
+  Result := '';
+  Tail := Uppercase(GetCmdTail());
+  if Pos('/CONFIG=', Tail) > 0 then
+    Exit;
+  { heraldvnc-config.ini beside the installer, when none was named }
+  Ini := ExtractFilePath(ExpandConstant('{srcexe}')) + 'heraldvnc-config.ini';
+  if FileExists(Ini) then
+    Result := ' /CONFIG=' + Q(Ini);
+end;
+
+function EngineArgs(): String;
+begin
+  Result := GetCmdTail() + ConfigArg();
+end;
+
+{ Runs a program through cmd, its output into a file, and gives back the
+  exit code and what it said }
+function Run(const Exe, Args: String; var Output: String): Integer;
+var
+  OutFile: String;
+  Raw: AnsiString;
+  Code: Integer;
+begin
+  OutFile := ExpandConstant('{tmp}\run-output.txt');
+  DeleteFile(OutFile);
+  if not Exec(ExpandConstant('{cmd}'),
+              '/C ""' + Exe + '" ' + Args + ' > "' + OutFile + '" 2>&1"', '',
+              SW_HIDE, ewWaitUntilTerminated, Code) then
+    Code := -1;
+  Output := '';
+  if LoadStringFromFile(OutFile, Raw) then
+    Output := Trim(String(Raw));
+  DeleteFile(OutFile);
+  Result := Code;
+end;
+
+function LogFile(): String;
+begin
+  Result := ExpandConstant('{commonappdata}') + '\' + EngineLogRel;
+end;
+
+var
+  { Whether HeraldVNC was installed before this run: a failed first install
+    leaves nothing behind, a failed upgrade keeps the old files }
+  WasInstalled: Boolean;
+
+function UninstallKey(): String;
+begin
+  Result := 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{7C79E52D-6D32-45BB-AFB0-026C45F8A60F}_is1';
+end;
+
+procedure Quietly(const Exe, Args: String);
+var
+  Code: Integer;
+begin
+  Exec(Exe, Args, '', SW_HIDE, ewWaitUntilTerminated, Code);
+end;
+
+procedure StopEverything();
+begin
+  Quietly(ExpandConstant('{sys}\net.exe'), 'stop ' + ServiceName);
+  { The user-mode server, and the agent the service started }
+  Quietly(ExpandConstant('{sys}\taskkill.exe'), '/F /IM heraldvnc-server.exe');
+end;
+
+{ Before a file is copied: does what was asked for make sense? }
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Output: String;
+  Code: Integer;
+begin
+  Result := '';
+  WasInstalled := RegKeyExists(HKLM, UninstallKey());
+  ExtractTemporaryFiles('*');
+  Code := Run(ExpandConstant('{tmp}\heraldvnc-setup.exe'),
+              '-check ' + EngineArgs() + ' /InstallDir=' + Q(WizardDirValue) +
+              ' /EngineLog=' + Q(LogFile()), Output);
+  if Code <> 0 then begin
+    if Output = '' then
+      Output := 'the settings could not be checked';
+    Result := Output + #13#10 + '(HeraldVNC setup code ' + IntToStr(Code) + ')';
+  end;
+end;
+
+{ What the setup was asked for: service or user mode }
+function ReadMode(const ResultFile: String): String;
+var
+  Raw: AnsiString;
+begin
+  Result := 'service';
+  if LoadStringFromFile(ResultFile, Raw) then
+    if Pos('mode=user', String(Raw)) > 0 then
+      Result := 'user';
+end;
+
+procedure ExitProcess(Code: Cardinal);
+  external 'ExitProcess@kernel32.dll stdcall';
+
+{ A step after the copy failed. Setup can't take its files back from a
+  script, and Abort leaves Setup's exit code at 0, so: undo what was done,
+  tell the log, and end with exit code 4 (a fatal error during the install),
+  which is what a caller of a silent install looks at. }
+procedure Fail(const What: String);
+begin
+  Log('HeraldVNC setup failed: ' + What);
+  StopEverything();
+  Quietly(ExpandConstant('{app}\heraldvnc-server.exe'), '-unregister');
+  Quietly(ExpandConstant('{app}\heraldvnc-setup.exe'), '-remove');
+  if not WasInstalled then begin
+    DelTree(ExpandConstant('{app}'), True, True, True);
+    RegDeleteKeyIncludingSubkeys(HKLM, UninstallKey());
+  end;
+  { A message in a normal run, only the log in a silent one }
+  SuppressibleMsgBox(What + #13#10#13#10 + 'See ' + LogFile(), mbCriticalError,
+                     MB_OK, IDOK);
+  ExitProcess(4);
+end;
+
+{ Allows the service to simulate Ctrl+Alt+Del (the secure desktop), as
+  before; what was there is kept, to put back on uninstall }
+procedure AllowSAS();
+var
+  Flags: Cardinal;
+begin
+  if not RegQueryDWordValue(HKLM, PolicyKey, 'SoftwareSASGeneration', Flags) then
+    Flags := 0;
+  if not RegValueExists(HKLM, InstallerKey, 'PreviousSoftwareSASGeneration') then begin
+    if RegValueExists(HKLM, PolicyKey, 'SoftwareSASGeneration') then
+      RegWriteDWordValue(HKLM, InstallerKey, 'PreviousSoftwareSASGeneration', Flags)
+    else
+      RegWriteStringValue(HKLM, InstallerKey, 'PreviousSoftwareSASGeneration', 'none');
+  end;
+  RegWriteDWordValue(HKLM, PolicyKey, 'SoftwareSASGeneration', Flags or 1);
+end;
+
+procedure RestoreSAS();
+var
+  Previous: Cardinal;
+  Text: String;
+begin
+  if RegQueryDWordValue(HKLM, InstallerKey, 'PreviousSoftwareSASGeneration', Previous) then
+    RegWriteDWordValue(HKLM, PolicyKey, 'SoftwareSASGeneration', Previous)
+  else if RegQueryStringValue(HKLM, InstallerKey, 'PreviousSoftwareSASGeneration', Text) then
+    RegDeleteValue(HKLM, PolicyKey, 'SoftwareSASGeneration');
+  RegDeleteKeyIncludingSubkeys(HKLM, InstallerKey);
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 var
-  Flags: DWord;
+  Output, Mode, ResFile: String;
+  Code: Integer;
+  Setup, Server: String;
 begin
-  { Post-install actions on Windows Vista and higher:
-    o Modify Service-Mode start menu commands so they run as administrator.
-    o Set up the SoftwareSASGeneration system policy so as to allow services to simulate Ctrl+Alt+Del. }
-  if (CurStep = ssPostInstall) and (OSVersion.Major >= 6) then begin
-    SetRunAsUserFlag('{group}\VNC server (Service-Mode)\Configure VNC Service.lnk');
-    SetRunAsUserFlag('{group}\VNC server (Service-Mode)\Register VNC Service.lnk');
-    SetRunAsUserFlag('{group}\VNC server (Service-Mode)\Unregister VNC Service.lnk');
-    SetRunAsUserFlag('{group}\VNC server (Service-Mode)\Start VNC Service.lnk');
-    SetRunAsUserFlag('{group}\VNC server (Service-Mode)\Stop VNC Service.lnk');
-    if not RegQueryDWordValue(
-      HKEY_LOCAL_MACHINE, 'SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System',
-      'SoftwareSASGeneration', Flags
-    ) then Flags := 0;
-    RegWriteDWordValue(
-      HKEY_LOCAL_MACHINE, 'SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System',
-      'SoftwareSASGeneration', Flags or 1
-    );
+  if CurStep = ssInstall then
+    { The programs are in use until they stop }
+    StopEverything();
+
+  if CurStep = ssPostInstall then begin
+    Setup := ExpandConstant('{app}\heraldvnc-setup.exe');
+    Server := ExpandConstant('{app}\heraldvnc-server.exe');
+    ResFile := ExpandConstant('{tmp}\engine-result.txt');
+
+    { The settings, the password, the firewall }
+    Code := Run(Setup, '-apply ' + EngineArgs() + ' /Part=machine /ServerExe=' +
+                Q(Server) + ' /ResultFile=' + Q(ResFile) +
+                ' /EngineLog=' + Q(LogFile()), Output);
+    if Code <> 0 then
+      Fail(Output + ' (HeraldVNC setup code ' + IntToStr(Code) + ')');
+
+    { User mode keeps its settings under the user who ran Setup }
+    ExecAsOriginalUser(ExpandConstant('{cmd}'),
+      '/C ""' + Setup + '" -apply ' + EngineArgs() + ' /Part=user /ServerExe=' +
+      Q(Server) + ' > nul 2>&1"', '', SW_HIDE, ewWaitUntilTerminated, Code);
+
+    Mode := ReadMode(ResFile);
+    if Mode = 'service' then begin
+      { A service from an earlier install goes first }
+      Quietly(Server, '-unregister');
+      Code := Run(Server, '-register', Output);
+      if Code <> 0 then
+        Fail('the service could not be registered ' + Output);
+      Code := Run(ExpandConstant('{sys}\net.exe'), 'start ' + ServiceName, Output);
+      if Code <> 0 then
+        Fail('the service could not be started: ' + Output);
+      { Running, and listening: the Application event log says why not }
+      Code := Run(Setup, '-probe', Output);
+      if Code <> 0 then
+        Fail(Output + ' (HeraldVNC setup code ' + IntToStr(Code) + ')');
+      AllowSAS();
+    end;
   end;
-end;  
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usUninstall then begin
+    StopEverything();
+    Quietly(ExpandConstant('{app}\heraldvnc-server.exe'), '-unregister');
+    Quietly(ExpandConstant('{app}\heraldvnc-setup.exe'), '-remove');
+    RestoreSAS();
+  end;
+end;

@@ -24,6 +24,9 @@
 //   heraldvnc-config -apply [/CONFIG=file] [/Part=machine|user|both] [/Key=value ...]
 //   heraldvnc-config -export [-user] [file]
 //   heraldvnc-config -hash            (the password on standard input)
+//   heraldvnc-config -check [...]     (what -apply checks, changing nothing)
+//   heraldvnc-config -probe [/Port=n] (the service is running and listening)
+//   heraldvnc-config -remove          (the firewall rule, for the uninstaller)
 
 #ifndef __HVSETUP_WINSETUP_H__
 #define __HVSETUP_WINSETUP_H__
@@ -56,6 +59,10 @@ namespace hvsetup {
     bool directoryIsOpen(const std::string& path) override;
     bool writeFile(const std::string& path, const std::string& text) override;
     bool removeFile(const std::string& path) override;
+    bool setFirewallRule(const std::string& name, const std::string& port,
+                         const std::string& remote,
+                         const std::string& program) override;
+    bool removeFirewallRule(const std::string& name) override;
   };
 
   // The settings an earlier install left, as canonical values

@@ -96,6 +96,13 @@ namespace hvsetup {
     virtual bool writeFile(const std::string& path,
                            const std::string& text) = 0;
     virtual bool removeFile(const std::string& path) = 0;
+    // Windows Firewall: an inbound rule for the TCP port, from remote (\"Any\",
+    // \"LocalSubnet\" or a list of addresses), replacing any of that name
+    virtual bool setFirewallRule(const std::string& name,
+                                 const std::string& port,
+                                 const std::string& remote,
+                                 const std::string& program) = 0;
+    virtual bool removeFirewallRule(const std::string& name) = 0;
   };
 
   enum class Part {
@@ -127,6 +134,7 @@ namespace hvsetup {
   extern const char* const PolicyKey;       // SOFTWARE\Policies\HeraldVNC\Server
   extern const char* const RunKey;          // ...\Windows\CurrentVersion\Run
   extern const char* const RunValue;        // HeraldVNC
+  extern const char* const FirewallRuleName;  // HeraldVNC Server
 
   // A password of this many characters from an alphabet without look-alikes
   // (0 O 1 l I), made with env's generator; empty if it has none

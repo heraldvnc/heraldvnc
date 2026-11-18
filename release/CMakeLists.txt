@@ -24,8 +24,8 @@ if(BUILD_WINVNC)
   configure_file(winvnc.iss.in winvnc.iss)
 
   add_custom_command(OUTPUT heraldvnc-server${INST_SUFFIX}-${HERALDVNC_VERSION}.exe
-    COMMAND iscc -o. ${INST_DEFS} -Fheraldvnc-server${INST_SUFFIX}-${HERALDVNC_VERSION} winvnc.iss
-    DEPENDS winvnc4 wm_hooks vncconfig winvnc.iss)
+    COMMAND iscc -o. ${INST_DEFS} "-DStageDir=${CMAKE_BINARY_DIR}/stage" "-DSrcDir=${CMAKE_SOURCE_DIR}" -Fheraldvnc-server${INST_SUFFIX}-${HERALDVNC_VERSION} winvnc.iss
+    DEPENDS winvnc4 wm_hooks vncconfig heraldvnc-setup winvnc.iss)
   add_custom_target(winvnc_installer DEPENDS heraldvnc-server${INST_SUFFIX}-${HERALDVNC_VERSION}.exe)
 endif()
 

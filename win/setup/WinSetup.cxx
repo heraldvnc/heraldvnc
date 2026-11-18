@@ -296,4 +296,64 @@ bool WinEnvironment::removeFile(const std::string& path)
   return DeleteFileA(path.c_str()) != 0;
 }
 
+// netsh, from the system folder, waiting for it. Nothing but our own
+// strings goes into the command line (the rule name, a port number, the
+// addresses the setup already checked, the program's path).
+static bool runNetsh(const std::string& args, bool mustSucceed)
+{
+  char sys[MAX_PATH];
+  if (!GetSystemDirectoryA(sys, sizeof(sys)))
+    return false;
+  std::string exe = std::string(sys) + "\\netsh.exe";
+  std::string cmd = "\"" + exe + "\" " + args;
+  STARTUPINFOA si;
+  ZeroMemory(&si, sizeof(si));
+  si.cb = sizeof(si);
+  si.dwFlags = STARTF_USESHOWWINDOW;
+  si.wShowWindow = SW_HIDE;
+  PROCESS_INFORMATION pi;
+  std::vector<char> buf(cmd.begin(), cmd.end());
+  buf.push_back(0);
+  if (!CreateProcessA(exe.c_str(), buf.data(), nullptr, nullptr, FALSE,
+                      CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi))
+    return false;
+  WaitForSingleObject(pi.hProcess, 30000);
+  DWORD code = 1;
+  GetExitCodeProcess(pi.hProcess, &code);
+  CloseHandle(pi.hProcess);
+  CloseHandle(pi.hThread);
+  return mustSucceed ? code == 0 : true;
+}
+
+bool WinEnvironment::removeFirewallRule(const std::string& name)
+{
+  // No such rule is not a failure
+  return runNetsh("advfirewall firewall delete rule name=\"" + name + "\"",
+                  false);
+}
+
+bool WinEnvironment::setFirewallRule(const std::string& name,
+                                     const std::string& port,
+                                     const std::string& remote,
+                                     const std::string& program)
+{
+  // Only what can be in a port and an address list
+  if (port.find_first_not_of("0123456789") != std::string::npos ||
+      remote.find_first_not_of("0123456789abcdefABCDEF:./,[]LocalSubnetAny")
+        != std::string::npos ||
+      program.find('"') != std::string::npos)
+    return false;
+  std::string r;
+  for (char c : remote)
+    if (c != '[' && c != ']')
+      r += c;
+  removeFirewallRule(name);
+  std::string args = "advfirewall firewall add rule name=\"" + name +
+                     "\" dir=in action=allow protocol=TCP localport=" + port +
+                     " remoteip=" + r + " profile=any enable=yes";
+  if (!program.empty())
+    args += " program=\"" + program + "\"";
+  return runNetsh(args, true);
+}
+
 }

@@ -113,7 +113,7 @@ BEGIN
     PUSHBUTTON      "Export as ini...",IDC_EXPORT_INI,124,122,110,14
 END
 
-IDD_PROFILE DIALOGEX DISCARDABLE  0, 0, 250, 140
+IDD_PROFILE DIALOGEX DISCARDABLE  0, 0, 250, 162
 STYLE DS_MODALFRAME | DS_SETFOREGROUND | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "Apply a profile"
 FONT 9, "Segoe UI", 400, 0, 0x1
@@ -124,9 +124,9 @@ BEGIN
     LTEXT           "Allowed after 10 seconds unless you refuse. The HeraldVNC password and Windows accounts, encrypted.",IDC_STATIC,24,56,216,18
     CONTROL         "Legacy",IDC_PROFILE_LEGACY,"Button",BS_AUTORADIOBUTTON,10,78,230,10
     LTEXT           "The traditional VNC experience: the classic 8-character password, not encrypted.",IDC_STATIC,24,90,216,18
-    LTEXT           "",IDC_PROFILE_NOTE,10,110,230,18
-    DEFPUSHBUTTON   "Apply",IDOK,140,122,50,14
-    PUSHBUTTON      "Cancel",IDCANCEL,195,122,50,14
+    LTEXT           "",IDC_PROFILE_NOTE,10,110,230,28
+    DEFPUSHBUTTON   "Apply",IDOK,140,144,50,14
+    PUSHBUTTON      "Cancel",IDCANCEL,195,144,50,14
 END
 
 IDD_NOTIFICATIONS DIALOGEX DISCARDABLE  0, 0, 351, 150
