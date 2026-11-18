@@ -708,6 +708,22 @@ TEST(SetupResolve, aFailedResolveLeavesThePlanAlone)
   EXPECT_EQ(plan.firewall, "marker");
 }
 
+TEST(SetupResolve, theWizardsAnswersFillOnlyWhatIsLeftOpen)
+{
+  Layer top = args({"/Profile=legacy"});
+  top.settings["ShowBanner"] = "0";
+  Layer wiz;
+  wiz.install["Profile"] = "Standard";   // given already: not replaced
+  wiz.install["Use"] = "Unattended";
+  wiz.settings["ShowBanner"] = "1";
+  wiz.settings["AllowSeconds"] = "20";
+  fillMissing(&top, wiz);
+  EXPECT_EQ(top.install["Profile"], "Legacy");
+  EXPECT_EQ(top.install["Use"], "Unattended");
+  EXPECT_EQ(top.settings["ShowBanner"], "0");
+  EXPECT_EQ(top.settings["AllowSeconds"], "20");
+}
+
 // ---- export ----------------------------------------------------------------------
 
 TEST(SetupExport, holdsNoSecretNorAnythingAboutThisMachine)
