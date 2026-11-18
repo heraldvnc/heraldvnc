@@ -123,8 +123,3 @@ bool winvnc::policyString(const char* name, std::string* value)
   return r == PolicyRead::Found;
 }
 
-bool winvnc::indicatorDisabledByPolicy()
-{
-  unsigned long value = 0;
-  return policyDword("DisableIndicator", &value) && value != 0;
-}

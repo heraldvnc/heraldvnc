@@ -101,7 +101,6 @@ namespace winvnc {
     bool closeDisabled() const override;
     bool addClientShown() const override;
     bool followInputDesktop() const override { return true; }
-    bool indicatorDisabled() const override;
     agent::AccessState accessState() const override;
     void raiseMode(access::Mode mode) override;
     void giveControl(uint64_t id) override;

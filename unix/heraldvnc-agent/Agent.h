@@ -87,7 +87,6 @@ private:
   std::vector<herald::Session> sessions;
   int toastSeconds;
   bool announcePending;
-  bool indicatorOff;
   // The last state sent, and whether anything was
   bool locked, lockKnown;
 };

@@ -63,7 +63,6 @@ namespace winvnc {
     bool closeDisabled() const override;
     bool addClientShown() const override;
     bool followInputDesktop() const override { return false; }
-    bool indicatorDisabled() const override;
     agent::AccessState accessState() const override;
     void raiseMode(access::Mode mode) override;
     void giveControl(uint64_t id) override;
@@ -92,7 +91,6 @@ namespace winvnc {
     // Who is connected, for the notice (the agent's main thread only)
     std::vector<Session> shownSessions;
     int toastSeconds = 5;
-    bool indicatorOff = false;
 
     // What the server last told us, and messages waiting to be sent
     mutable std::mutex lock;

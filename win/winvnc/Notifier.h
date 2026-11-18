@@ -78,7 +78,6 @@ namespace winvnc {
       int toastSeconds = 5;      // 3-10, or 0 for no toast
       bool banner = true;
       BannerSize bannerSize = BannerSize::Medium;
-      bool indicatorOff = false; // by policy (D20): no toast, no banner
       // The banner keeps its space like a taskbar (windows move down for
       // it); by default it floats above everything and moves nothing
       bool bannerReserve = false;

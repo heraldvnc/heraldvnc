@@ -463,7 +463,7 @@ static void apply(Notifier::Impl* im, const std::vector<Session>& sessions,
   // The toast names a few and counts the rest; the banner fits to its width
   im->runs = notificationText(sessions, 4);
 
-  if (sessions.empty() || settings.indicatorOff) {
+  if (sessions.empty()) {
     hideBanners(im);
     return;
   }

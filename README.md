@@ -151,13 +151,11 @@ under `HKLM\SOFTWARE\Policies\HeraldVNC\Server`,
 which wins and shows the setting grayed out. Every decision is written to the
 Application event log.
 
-Only the organization can turn this off, with the policy value `DisableIndicator`
-(DWORD 1) under `HKLM\SOFTWARE\Policies\HeraldVNC\Server`, e.g. for kiosks and
-signage. Then there's no notification, banner or blinking, but the tray still
-shows the connected state, connections are still logged, and the service writes a
-warning to the Application event log every time it starts. This stops users and
-casual changes from silencing HeraldVNC; it doesn't stop an administrator, who
-controls the machine anyway.
+Nobody can turn the indicator off: not the settings, not a policy value, not the
+installer. While anyone is connected the tray icon blinks red. The banner can be
+turned off (`ShowBanner`), and a machine nobody sits at can use the Unattended PC
+mode, which asks nothing and shows no notice; the tray and the logs still record
+every connection.
 
 Logs and crash dumps go to `%ProgramData%\HeraldVNC` for the service (only
 SYSTEM and Administrators can change that folder) and to
