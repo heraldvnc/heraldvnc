@@ -90,7 +90,7 @@ jobs:
         run: |
           function Run([int]$want, [string]$what, [string[]]$arguments) {
             $p = Start-Process -FilePath .\heraldvnc-setup.exe -ArgumentList (@('-check') + $arguments) -Wait -PassThru -NoNewWindow
-            if ($p.ExitCode -ne $want) { throw "$what: expected $want, got $($p.ExitCode)" }
+            if ($p.ExitCode -ne $want) { throw "${what}: expected $want, got $($p.ExitCode)" }
             Write-Host "ok $what ($want)"
           }
           Run 0   'accounts only'            @('/AccountsOnly')
