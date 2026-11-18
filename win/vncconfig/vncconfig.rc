@@ -78,13 +78,13 @@ BEGIN
     PUSHBUTTON      "Set password...",IDC_AUTH_VNC_PASSWD,97,50,68,14
     GROUPBOX        "Apache Guacamole (anonymous TLS)",IDC_STATIC,7,79,165,40
     CONTROL         "Windows account (TLSPlain)",IDC_GUAC_ACCOUNT,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,14,91,151,10
-    CONTROL         "VNC password (TLSVnc)",IDC_GUAC_VNCPASS,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,14,104,151,10
+    CONTROL         "Classic VNC password (TLSVnc)",IDC_GUAC_VNCPASS,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,14,104,151,10
     GROUPBOX        "X.509 certificate",IDC_STATIC,179,7,165,46
     CONTROL         "Also offer TLS with this certificate",IDC_USE_X509,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,186,19,151,10
     PUSHBUTTON      "Certificate...",IDC_LOAD_CERT,186,33,72,14
     PUSHBUTTON      "Private key...",IDC_LOAD_CERTKEY,265,33,72,14
     GROUPBOX        "Not encrypted (not recommended)",IDC_STATIC,179,59,165,40
-    CONTROL         "VNC password, not encrypted (VncAuth)",IDC_LEGACY_VNCAUTH,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,186,71,151,10
+    CONTROL         "Classic VNC password, not encrypted (VncAuth)",IDC_LEGACY_VNCAUTH,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,186,71,151,10
     CONTROL         "No password (None)",IDC_LEGACY_NONE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,186,84,151,10
     PUSHBUTTON      "Classic 8-character password...",IDC_AUTH_CLASSIC_PASSWD,186,103,151,14
 END
