@@ -157,6 +157,11 @@ namespace setup {
   // changed: false and the problems (all of them) if the setup can't go on.
   bool resolve(const Inputs& in, Plan* plan, std::vector<Problem>* problems);
 
+  // Adds to *top what lower has and top hasn't: the wizard's answers go
+  // under the ini and the arguments, which are asked about only what they
+  // leave open
+  void fillMissing(Layer* top, const Layer& lower);
+
   // An ini for another machine from these settings: only keys that mean
   // the same elsewhere, no secrets, nothing about this machine
   std::string exportIni(const Layer& settings);

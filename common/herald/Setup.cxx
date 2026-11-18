@@ -949,6 +949,16 @@ bool resolve(const Inputs& in, Plan* plan, std::vector<Problem>* problems)
   return true;
 }
 
+void fillMissing(Layer* top, const Layer& lower)
+{
+  for (const auto& kv : lower.install)
+    top->install.insert(kv);
+  for (const auto& kv : lower.settings)
+    top->settings.insert(kv);
+  for (const auto& kv : lower.policy)
+    top->policy.insert(kv);
+}
+
 // ---- export -------------------------------------------------------------
 
 std::string exportIni(const Layer& settings)

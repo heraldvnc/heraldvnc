@@ -377,7 +377,7 @@ static int apply_(const std::vector<std::string>& rest, bool checkOnly)
   std::vector<std::string> args;
   Part part = Part::Both;
   std::string logFile = dataDir().empty() ? "" : dataDir() + "\\install.log";
-  std::string serverExe, installDir, resultFile;
+  std::string serverExe, installDir, resultFile, wizardFile;
   for (const std::string& a : rest) {
     std::string l = lowerOf(a);
     if (l.compare(0, 6, "/part=") == 0) {
@@ -397,6 +397,8 @@ static int apply_(const std::vector<std::string>& rest, bool checkOnly)
       installDir = a.substr(12);
     } else if (l.compare(0, 12, "/resultfile=") == 0) {
       resultFile = a.substr(12);
+    } else if (l.compare(0, 8, "/wizard=") == 0) {
+      wizardFile = a.substr(8);
     } else {
       args.push_back(a);
     }
@@ -416,6 +418,28 @@ static int apply_(const std::vector<std::string>& rest, bool checkOnly)
       problems.push_back(p);
     } else {
       parseIni(text, &in.ini, &problems);
+    }
+  }
+  // What the wizard asked, under everything that was given: it only asks
+  // about what the ini and the arguments leave open
+  if (!wizardFile.empty()) {
+    std::string text;
+    Layer wiz;
+    if (!readFile(wizardFile, &text)) {
+      Problem p;
+      p.code = IniUnreadable;
+      p.message = "cannot read the wizard's answers";
+      problems.push_back(p);
+    } else if (parseIni(text, &wiz, &problems)) {
+      // The answers sit under the arguments and the ini
+      for (const auto& kv : wiz.install)
+        if (!in.ini.install.count(kv.first) &&
+            !in.arguments.install.count(kv.first))
+          in.ini.install[kv.first] = kv.second;
+      for (const auto& kv : wiz.settings)
+        if (!in.ini.settings.count(kv.first) &&
+            !in.arguments.settings.count(kv.first))
+          in.ini.settings[kv.first] = kv.second;
     }
   }
   if (!problems.empty())
@@ -477,8 +501,14 @@ static int apply_(const std::vector<std::string>& rest, bool checkOnly)
       if (svc) CloseServiceHandle(svc);
       if (scm) CloseServiceHandle(scm);
     }
+    std::string addrs;
+    for (const std::string& a : env.addresses())
+      addrs += (addrs.empty() ? "" : ";") + a;
+    std::string port = plan.install.count("Port") ? plan.install.at("Port")
+                                                  : "5900";
     env.writeFile(resultFile, "mode=" + mode + "\r\nrecord=" + r.recordFile +
-                              "\r\n");
+                              "\r\nport=" + port + "\r\naddresses=" + addrs +
+                              "\r\nhost=" + env.hostName() + "\r\n");
   }
   for (const std::string& w : plan.warnings)
     say("heraldvnc-config: warning: " + w);
@@ -589,6 +619,22 @@ bool runSetupCommand(int argc, char** argv, int* exitCode)
     // Everything -apply checks, and nothing changed: the installer asks
     // before it copies a file
     *exitCode = apply_(rest, true);
+    return true;
+  }
+  if (strcasecmp(argv[1], "-given") == 0) {
+    // Which install options the ini and the arguments already give: the
+    // installer's wizard doesn't ask about those
+    Layer l;
+    std::string config, text;
+    std::vector<Problem> problems;
+    parseArguments(rest, &l, &config, &problems);
+    if (!config.empty() && readFile(config, &text))
+      parseIni(text, &l, &problems);
+    std::string keysOut;
+    for (const auto& kv : l.install)
+      keysOut += (keysOut.empty() ? "" : ",") + kv.first;
+    say("given=" + keysOut);
+    *exitCode = Ok;
     return true;
   }
   if (strcasecmp(argv[1], "-probe") == 0) {

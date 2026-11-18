@@ -87,9 +87,12 @@ begin
     Result := ' /CONFIG=' + Q(Ini);
 end;
 
+var
+  WizardArg: String;
+
 function EngineArgs(): String;
 begin
-  Result := GetCmdTail() + ConfigArg();
+  Result := GetCmdTail() + ConfigArg() + WizardArg;
 end;
 
 { Runs a program through cmd, its output into a file, and gives back the
@@ -140,25 +143,6 @@ begin
   Quietly(ExpandConstant('{sys}\net.exe'), 'stop ' + ServiceName);
   { The user-mode server, and the agent the service started }
   Quietly(ExpandConstant('{sys}\taskkill.exe'), '/F /IM heraldvnc-server.exe');
-end;
-
-{ Before a file is copied: does what was asked for make sense? }
-function PrepareToInstall(var NeedsRestart: Boolean): String;
-var
-  Output: String;
-  Code: Integer;
-begin
-  Result := '';
-  WasInstalled := RegKeyExists(HKLM, UninstallKey());
-  ExtractTemporaryFiles('*');
-  Code := Run(ExpandConstant('{tmp}\heraldvnc-setup.exe'),
-              '-check ' + EngineArgs() + ' /InstallDir=' + Q(WizardDirValue) +
-              ' /EngineLog=' + Q(LogFile()), Output);
-  if Code <> 0 then begin
-    if Output = '' then
-      Output := 'the settings could not be checked';
-    Result := Output + #13#10 + '(HeraldVNC setup code ' + IntToStr(Code) + ')';
-  end;
 end;
 
 { What the setup was asked for: service or user mode }
@@ -224,10 +208,593 @@ begin
   RegDeleteKeyIncludingSubkeys(HKLM, InstallerKey);
 end;
 
+
+{ ---- The questions (D74): how the PC is used, who connects, how secure ----
+  Five pages that choose the settings. What the ini or the command line
+  already give is not asked again, and a silent install asks nothing. The
+  answers go to the engine in a file of their own (never the command line,
+  where a password could be read), under everything that was given. }
+
+var
+  Given: String;                      { install options already given }
+  UsePage, HowPage, SecPage, PwPage: TWizardPage;
+  UseBoth, UseAttended, UseUnattended: TNewRadioButton;
+  WhoMe, WhoTeam, WhoNet: TNewRadioButton;
+  GatewayEdit, PortEdit, FirewallList: TNewEdit;
+  FirewallBox: TNewComboBox;
+  RunService, RunUser: TNewRadioButton;
+  AutostartBox: TNewCheckBox;
+  ProfLocked, ProfStandard, ProfLegacy: TNewRadioButton;
+  PwLabel, PwNote: TNewStaticText;
+  PwEdit, PwEdit2, ClassicEdit, ClassicEdit2, GroupEdit: TNewEdit;
+  PwStandardPanel, PwLockedPanel, PwLegacyPanel: TPanel;
+  GroupAdmins, GroupHerald, GroupNamed: TNewRadioButton;
+  EmptyBox: TNewCheckBox;
+  AdvancedLines: String;
+  WizardIni, LastResult: String;
+
+function IsGiven(const Key: String): Boolean;
+begin
+  Result := Pos(',' + Lowercase(Key) + ',', ',' + Lowercase(Given) + ',') > 0;
+end;
+
+function AnyPasswordGiven(): Boolean;
+begin
+  Result := IsGiven('Password') or IsGiven('PasswordHash') or
+            IsGiven('LegacyPassword') or IsGiven('RandomPassword') or
+            IsGiven('AccountsOnly') or IsGiven('AllowEmptyPassword');
+end;
+
+function Describe(Parent: TWinControl; Top: Integer; const Text: String;
+                  Height: Integer): TNewStaticText;
+begin
+  Result := TNewStaticText.Create(Parent);
+  Result.Parent := Parent;
+  Result.Left := ScaleX(20);
+  Result.Top := Top;
+  Result.Width := Parent.ClientWidth - ScaleX(24);
+  Result.Height := ScaleY(Height);
+  Result.AutoSize := False;
+  Result.WordWrap := True;
+  Result.ParentColor := True;
+  Result.Caption := Text;
+end;
+
+function Radio(Parent: TWinControl; Top: Integer; const Text: String;
+               Checked: Boolean): TNewRadioButton;
+begin
+  Result := TNewRadioButton.Create(Parent);
+  Result.Parent := Parent;
+  Result.Left := 0;
+  Result.Top := Top;
+  Result.Width := Parent.ClientWidth;
+  Result.Height := ScaleY(17);
+  Result.ParentColor := True;
+  Result.Caption := Text;
+  Result.Checked := Checked;
+end;
+
+function Field(Parent: TWinControl; Left, Top, Width: Integer; Password: Boolean): TNewEdit;
+begin
+  Result := TNewEdit.Create(Parent);
+  Result.Parent := Parent;
+  Result.Left := ScaleX(Left);
+  Result.Top := Top;
+  Result.Width := ScaleX(Width);
+  if Password then
+    Result.PasswordChar := '*';
+end;
+
+function Plain(Parent: TWinControl; Left, Top: Integer; const Text: String): TNewStaticText;
+begin
+  Result := TNewStaticText.Create(Parent);
+  Result.Parent := Parent;
+  Result.Left := ScaleX(Left);
+  Result.Top := Top;
+  Result.ParentColor := True;
+  Result.Caption := Text;
+end;
+
+function Group(Surface: TWinControl; Top, Height: Integer): TPanel;
+begin
+  Result := TPanel.Create(Surface);
+  Result.Parent := Surface;
+  Result.Left := 0;
+  Result.Top := Top;
+  Result.Width := Surface.ClientWidth;
+  Result.Height := Height;
+  Result.BevelOuter := bvNone;
+  Result.ParentColor := True;
+  Result.ParentBackground := True;
+end;
+
+function ChosenUse(): String;
+begin
+  if UseUnattended.Checked then Result := 'Unattended'
+  else if UseAttended.Checked then Result := 'Attended'
+  else Result := 'Both';
+end;
+
+function ChosenProfile(): String;
+begin
+  if ProfLocked.Checked then Result := 'Locked'
+  else if ProfLegacy.Checked then Result := 'Legacy'
+  else Result := 'Standard';
+end;
+
+function ChosenWho(): String;
+begin
+  if WhoTeam.Checked then Result := 'Guacamole'
+  else if WhoNet.Checked then Result := 'Network'
+  else Result := 'Me';
+end;
+
+procedure SelectPasswordPanel();
+begin
+  PwStandardPanel.Visible := ChosenProfile() = 'Standard';
+  PwLockedPanel.Visible := ChosenProfile() = 'Locked';
+  PwLegacyPanel.Visible := ChosenProfile() = 'Legacy';
+  if PwStandardPanel.Visible then begin
+    PwPage.Caption := 'Choose a password';
+    PwPage.Description := 'People connecting with the HeraldVNC password need this one.';
+  end else if PwLockedPanel.Visible then begin
+    PwPage.Caption := 'Who may connect?';
+    PwPage.Description := 'Locked down uses Windows accounts: there is no shared password.';
+  end else begin
+    PwPage.Caption := 'Choose the classic password';
+    PwPage.Description := 'The traditional VNC password: 8 characters at most.';
+  end;
+end;
+
+procedure FirewallChanged(Sender: TObject);
+begin
+  FirewallList.Enabled := FirewallBox.ItemIndex = 2;
+end;
+
+procedure WhoChanged(Sender: TObject);
+begin
+  GatewayEdit.Enabled := WhoTeam.Checked;
+end;
+
+procedure EmptyChanged(Sender: TObject);
+begin
+  ClassicEdit.Enabled := not EmptyBox.Checked;
+  ClassicEdit2.Enabled := not EmptyBox.Checked;
+end;
+
+procedure GroupChanged(Sender: TObject);
+begin
+  GroupEdit.Enabled := GroupNamed.Checked;
+end;
+
+procedure GenerateClick(Sender: TObject);
+var
+  I: Integer;
+  Alphabet, Text: String;
+begin
+  { Strong enough to type or read off once: no look-alikes }
+  Alphabet := 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+  Text := '';
+  for I := 1 to 20 do
+    Text := Text + Alphabet[1 + Random(Length(Alphabet))];
+  PwEdit.PasswordChar := #0;
+  PwEdit2.PasswordChar := #0;
+  PwEdit.Text := Text;
+  PwEdit2.Text := Text;
+  PwNote.Caption := 'Write it down now: this is the only time it is shown.';
+end;
+
+procedure AdvancedClick(Sender: TObject);
+var
+  Form: TSetupForm;
+  Memo: TNewMemo;
+  Hint: TNewStaticText;
+  Ok, Cancel: TNewButton;
+begin
+  Form := CreateCustomForm(ScaleX(440), ScaleY(300), False, True);
+  try
+    Form.Caption := 'Advanced settings';
+    Hint := TNewStaticText.Create(Form);
+    Hint.Parent := Form;
+    Hint.Left := ScaleX(12);
+    Hint.Top := ScaleY(10);
+    Hint.Width := Form.ClientWidth - ScaleX(24);
+    Hint.AutoSize := False;
+    Hint.WordWrap := True;
+    Hint.Height := ScaleY(48);
+    Hint.Caption := 'Any server setting, one per line as Name=value (for example ' +
+      'NotificationSeconds=7 or ShowBanner=0). They are checked before ' +
+      'anything is installed. The settings tool can change everything later.';
+    Memo := TNewMemo.Create(Form);
+    Memo.Parent := Form;
+    Memo.Left := ScaleX(12);
+    Memo.Top := ScaleY(64);
+    Memo.Width := Form.ClientWidth - ScaleX(24);
+    Memo.Height := ScaleY(180);
+    Memo.ScrollBars := ssVertical;
+    Memo.Text := AdvancedLines;
+    Ok := TNewButton.Create(Form);
+    Ok.Parent := Form;
+    Ok.Caption := 'OK';
+    Ok.ModalResult := mrOk;
+    Ok.Default := True;
+    Ok.Left := Form.ClientWidth - ScaleX(172);
+    Ok.Top := Form.ClientHeight - ScaleY(36);
+    Ok.Width := ScaleX(75);
+    Ok.Height := ScaleY(23);
+    Cancel := TNewButton.Create(Form);
+    Cancel.Parent := Form;
+    Cancel.Caption := 'Cancel';
+    Cancel.ModalResult := mrCancel;
+    Cancel.Cancel := True;
+    Cancel.Left := Form.ClientWidth - ScaleX(90);
+    Cancel.Top := Form.ClientHeight - ScaleY(36);
+    Cancel.Width := ScaleX(75);
+    Cancel.Height := ScaleY(23);
+    if Form.ShowModal() = mrOk then
+      AdvancedLines := Memo.Text;
+  finally
+    Form.Free();
+  end;
+end;
+
+procedure InitializeWizard();
+var
+  Surface: TWinControl;
+  Panel, Panel2: TPanel;
+  Generate: TNewButton;
+  Adv: TNewButton;
+  Output: String;
+  Code: Integer;
+  Tail: String;
+begin
+  { Which answers are already given (the ini and the command line) }
+  ExtractTemporaryFiles('*');
+  Given := '';
+  Code := Run(ExpandConstant('{tmp}\heraldvnc-setup.exe'), '-given ' + EngineArgs(), Output);
+  if (Code = 0) and (Pos('given=', Output) = 1) then
+    Given := Copy(Output, 7, Length(Output));
+
+  { 1. How is this computer used? }
+  UsePage := CreateCustomPage(wpLicense, 'How is this computer used?',
+    'This sets how remote users are announced and when you are asked.');
+  Surface := UsePage.Surface;
+  Panel := Group(Surface, ScaleY(4), ScaleY(190));
+  UseAttended := Radio(Panel, ScaleY(0), 'Someone sits at it', False);
+  Describe(Panel, ScaleY(18), 'Remote users are announced on screen, and you may be asked to approve them.', 30);
+  UseUnattended := Radio(Panel, ScaleY(56), 'Nobody sits at it (a server, a kiosk, signage)', False);
+  Describe(Panel, ScaleY(74), 'No questions are asked. Connections still show on the tray icon and are logged.', 30);
+  UseBoth := Radio(Panel, ScaleY(112), 'Both', True);
+  Describe(Panel, ScaleY(130), 'It asks while someone is signed in.', 30);
+
+  { 2. Who connects, and how it runs }
+  HowPage := CreateCustomPage(UsePage.ID, 'Who connects, and how should it run?',
+    'This opens the right door in the firewall.');
+  Surface := HowPage.Surface;
+  Plain(Surface, 0, ScaleY(0), 'Who will connect to this computer?');
+  Panel := Group(Surface, ScaleY(18), ScaleY(86));
+  WhoMe := Radio(Panel, 0, 'Just me', False);
+  WhoTeam := Radio(Panel, ScaleY(20), 'A team, through Apache Guacamole', False);
+  WhoNet := Radio(Panel, ScaleY(64), 'Anyone on my network', True);
+  WhoTeam.OnClick := @WhoChanged;
+  WhoMe.OnClick := @WhoChanged;
+  WhoNet.OnClick := @WhoChanged;
+  Plain(Surface, 20, ScaleY(62), 'Gateway address:');
+  GatewayEdit := Field(Surface, 120, ScaleY(59), 160, False);
+  GatewayEdit.Enabled := False;
+  Plain(Surface, 0, ScaleY(116), 'Port:');
+  PortEdit := Field(Surface, 40, ScaleY(113), 50, False);
+  PortEdit.Text := '5900';
+  Plain(Surface, 110, ScaleY(116), 'Windows Firewall allows connections from:');
+  FirewallBox := TNewComboBox.Create(Surface);
+  FirewallBox.Parent := Surface;
+  FirewallBox.Left := 0;
+  FirewallBox.Top := ScaleY(134);
+  FirewallBox.Width := ScaleX(230);
+  FirewallBox.Style := csDropDownList;
+  FirewallBox.Items.Add('This network only (recommended)');
+  FirewallBox.Items.Add('Any network');
+  FirewallBox.Items.Add('Only these addresses:');
+  FirewallBox.ItemIndex := 0;
+  FirewallBox.OnChange := @FirewallChanged;
+  FirewallList := Field(Surface, 240, ScaleY(134), 170, False);
+  FirewallList.Enabled := False;
+  Plain(Surface, 0, ScaleY(168), 'When should HeraldVNC run?');
+  Panel2 := Group(Surface, ScaleY(186), ScaleY(44));
+  RunService := Radio(Panel2, 0, 'Always, as a service (works before anyone signs in)', True);
+  RunUser := Radio(Panel2, ScaleY(22), 'Only when I am signed in', False);
+  AutostartBox := TNewCheckBox.Create(Surface);
+  AutostartBox.Parent := Surface;
+  AutostartBox.Left := 0;
+  AutostartBox.Top := ScaleY(236);
+  AutostartBox.Width := Surface.ClientWidth;
+  AutostartBox.Caption := 'Start automatically with Windows (when only I am signed in)';
+  AutostartBox.Checked := True;
+
+  { 3. How secure? }
+  SecPage := CreateCustomPage(HowPage.ID, 'How secure should it be?',
+    'Pick the one that fits; every setting can be changed later.');
+  Surface := SecPage.Surface;
+  Panel := Group(Surface, ScaleY(4), ScaleY(210));
+  ProfLocked := Radio(Panel, 0, 'Locked down', False);
+  Describe(Panel, ScaleY(18), 'You approve every connection. Windows accounts only, no shared password. Strongest encryption.', 32);
+  ProfStandard := Radio(Panel, ScaleY(66), 'Standard (recommended)', True);
+  Describe(Panel, ScaleY(84), 'Allowed after 10 seconds unless you refuse. A long password or a Windows account, encrypted.', 32);
+  ProfLegacy := Radio(Panel, ScaleY(132), 'Legacy', False);
+  Describe(Panel, ScaleY(150), 'The traditional VNC experience: an 8-character password and no encryption. You are told, but not asked.', 44);
+  Adv := TNewButton.Create(Surface);
+  Adv.Parent := Surface;
+  Adv.Caption := 'Advanced...';
+  Adv.Left := 0;
+  Adv.Top := Surface.ClientHeight - ScaleY(26);
+  Adv.Width := ScaleX(90);
+  Adv.Height := ScaleY(23);
+  Adv.OnClick := @AdvancedClick;
+
+  { 4. The password, or who may connect }
+  PwPage := CreateCustomPage(SecPage.ID, 'Choose a password', '');
+  Surface := PwPage.Surface;
+  PwStandardPanel := Group(Surface, 0, Surface.ClientHeight);
+  Plain(PwStandardPanel, 0, ScaleY(4), 'Password (at least 8 characters; long is better):');
+  PwEdit := Field(PwStandardPanel, 0, ScaleY(22), 260, True);
+  Plain(PwStandardPanel, 0, ScaleY(54), 'Type it again:');
+  PwEdit2 := Field(PwStandardPanel, 0, ScaleY(72), 260, True);
+  Generate := TNewButton.Create(PwStandardPanel);
+  Generate.Parent := PwStandardPanel;
+  Generate.Caption := 'Generate a strong one';
+  Generate.Left := 0;
+  Generate.Top := ScaleY(108);
+  Generate.Width := ScaleX(150);
+  Generate.Height := ScaleY(23);
+  Generate.OnClick := @GenerateClick;
+  PwNote := Plain(PwStandardPanel, 0, ScaleY(140), '');
+  PwNote.AutoSize := False;
+  PwNote.WordWrap := True;
+  PwNote.Width := Surface.ClientWidth;
+  PwNote.Height := ScaleY(34);
+  PwNote.ParentColor := True;
+
+  PwLockedPanel := Group(Surface, 0, Surface.ClientHeight);
+  GroupHerald := Radio(PwLockedPanel, ScaleY(4), 'Administrators and the HeraldVNC Users group', True);
+  GroupAdmins := Radio(PwLockedPanel, ScaleY(26), 'Administrators only', False);
+  GroupNamed := Radio(PwLockedPanel, ScaleY(48), 'Administrators and the members of this group:', False);
+  GroupEdit := Field(PwLockedPanel, 20, ScaleY(70), 220, False);
+  GroupEdit.Enabled := False;
+  GroupHerald.OnClick := @GroupChanged;
+  GroupAdmins.OnClick := @GroupChanged;
+  GroupNamed.OnClick := @GroupChanged;
+
+  PwLegacyPanel := Group(Surface, 0, Surface.ClientHeight);
+  Plain(PwLegacyPanel, 0, ScaleY(4), 'Classic password (8 characters at most):');
+  ClassicEdit := Field(PwLegacyPanel, 0, ScaleY(22), 200, True);
+  Plain(PwLegacyPanel, 0, ScaleY(54), 'Type it again:');
+  ClassicEdit2 := Field(PwLegacyPanel, 0, ScaleY(72), 200, True);
+  EmptyBox := TNewCheckBox.Create(PwLegacyPanel);
+  EmptyBox.Parent := PwLegacyPanel;
+  EmptyBox.Left := 0;
+  EmptyBox.Top := ScaleY(106);
+  EmptyBox.Width := Surface.ClientWidth;
+  EmptyBox.Caption := 'No password at all (not recommended: anyone who can reach the port gets in)';
+  EmptyBox.OnClick := @EmptyChanged;
+  Describe(PwLegacyPanel, ScaleY(130), 'The classic password is only obfuscated, not secret, and the session is not encrypted.', 34);
+end;
+
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := False;
+  if WizardSilent() then begin
+    { No wizard pages in a silent install: the engine takes what it was given }
+    if (PageID = UsePage.ID) or (PageID = HowPage.ID) or
+       (PageID = SecPage.ID) or (PageID = PwPage.ID) then
+      Result := True;
+    Exit;
+  end;
+  if PageID = UsePage.ID then Result := IsGiven('Use')
+  else if PageID = HowPage.ID then Result := IsGiven('Who')
+  else if PageID = SecPage.ID then Result := IsGiven('Profile')
+  else if PageID = PwPage.ID then Result := AnyPasswordGiven();
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+var
+  Raw: AnsiString;
+  Text, Addresses, First, Port: String;
+  P: Integer;
+  Connect: TNewStaticText;
+begin
+  if CurPageID = PwPage.ID then
+    SelectPasswordPanel();
+  if CurPageID = wpFinished then
+    Log('finish page; result file ' + LastResult + ' exists ' + IntToStr(Ord(FileExists(LastResult))));
+  if (CurPageID = wpFinished) and (LastResult <> '') then
+    if LoadStringFromFile(LastResult, Raw) then begin
+      Text := String(Raw);
+      P := Pos('addresses=', Text);
+      if P > 0 then begin
+        Addresses := Copy(Text, P + 10, Length(Text));
+        P := Pos(#13, Addresses);
+        if P > 0 then Addresses := Copy(Addresses, 1, P - 1);
+        P := Pos(';', Addresses);
+        if P > 0 then First := Copy(Addresses, 1, P - 1) else First := Addresses;
+        P := Pos('port=', Text);
+        Port := Copy(Text, P + 5, 10);
+        P := Pos(#13, Port);
+        if P > 0 then Port := Copy(Port, 1, P - 1);
+        Port := Trim(Port);
+        { Its own label: the finished label has a fixed height }
+        Connect := TNewStaticText.Create(WizardForm);
+        Connect.Parent := WizardForm.FinishedPage;
+        Connect.Left := WizardForm.FinishedLabel.Left;
+        Connect.Top := WizardForm.FinishedLabel.Top + WizardForm.FinishedLabel.Height + ScaleY(12);
+        Connect.Width := WizardForm.FinishedLabel.Width;
+        Connect.AutoSize := False;
+        Connect.WordWrap := True;
+        Connect.Height := ScaleY(60);
+        Connect.Font.Style := [fsBold];
+        Connect.Caption := 'Connect to ' + First + ', port ' + Port + '.';
+      end;
+    end;
+end;
+
+function Between(const S: String; Lo, Hi: Integer): Boolean;
+var
+  N: Integer;
+begin
+  N := StrToIntDef(S, -1);
+  Result := (N >= Lo) and (N <= Hi);
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+begin
+  Result := True;
+  if CurPageID = HowPage.ID then begin
+    if not Between(Trim(PortEdit.Text), 1, 65535) then begin
+      MsgBox('The port must be a number from 1 to 65535.', mbError, MB_OK);
+      Result := False;
+    end else if WhoTeam.Checked and (Trim(GatewayEdit.Text) = '') then begin
+      MsgBox('Enter the gateway''s address, so that only it can connect.', mbError, MB_OK);
+      Result := False;
+    end else if (FirewallBox.ItemIndex = 2) and (Trim(FirewallList.Text) = '') then begin
+      MsgBox('Enter the addresses the firewall should allow, separated by commas.', mbError, MB_OK);
+      Result := False;
+    end;
+  end;
+  if CurPageID = PwPage.ID then begin
+    if ChosenProfile() = 'Standard' then begin
+      if Length(PwEdit.Text) < 8 then begin
+        MsgBox('The password must be at least 8 characters.', mbError, MB_OK);
+        Result := False;
+      end else if PwEdit.Text <> PwEdit2.Text then begin
+        MsgBox('The two passwords differ.', mbError, MB_OK);
+        Result := False;
+      end;
+    end else if ChosenProfile() = 'Legacy' then begin
+      if EmptyBox.Checked then begin
+        if MsgBox('With no password and no encryption, anyone who can reach this ' +
+                  'computer''s port gets in. Use it anyway?', mbConfirmation, MB_YESNO) <> IDYES then
+          Result := False;
+      end else if (Length(ClassicEdit.Text) < 1) or (Length(ClassicEdit.Text) > 8) then begin
+        MsgBox('The classic password is 1 to 8 characters.', mbError, MB_OK);
+        Result := False;
+      end else if ClassicEdit.Text <> ClassicEdit2.Text then begin
+        MsgBox('The two passwords differ.', mbError, MB_OK);
+        Result := False;
+      end;
+    end else if GroupNamed.Checked and (Trim(GroupEdit.Text) = '') then begin
+      MsgBox('Enter the name of the group.', mbError, MB_OK);
+      Result := False;
+    end;
+  end;
+end;
+
+{ The answers, in the engine's own ini format }
+function WizardAnswers(): String;
+var
+  Text: String;
+begin
+  Text := '[Install]' + #13#10;
+  if not IsGiven('Use') then Text := Text + 'Use=' + ChosenUse() + #13#10;
+  if not IsGiven('Profile') then Text := Text + 'Profile=' + ChosenProfile() + #13#10;
+  if not IsGiven('Who') then begin
+    Text := Text + 'Who=' + ChosenWho() + #13#10;
+    if WhoTeam.Checked then Text := Text + 'Gateway=' + Trim(GatewayEdit.Text) + #13#10;
+    if not IsGiven('Port') then Text := Text + 'Port=' + Trim(PortEdit.Text) + #13#10;
+    if not IsGiven('Firewall') then begin
+      if FirewallBox.ItemIndex = 1 then Text := Text + 'Firewall=any' + #13#10
+      else if FirewallBox.ItemIndex = 2 then Text := Text + 'Firewall=' + Trim(FirewallList.Text) + #13#10;
+    end;
+    if not IsGiven('Mode') then begin
+      if RunUser.Checked then Text := Text + 'Mode=User' + #13#10
+      else Text := Text + 'Mode=Service' + #13#10;
+    end;
+    if not IsGiven('Autostart') then begin
+      if AutostartBox.Checked then Text := Text + 'Autostart=1' + #13#10
+      else Text := Text + 'Autostart=0' + #13#10;
+    end;
+  end;
+  if not AnyPasswordGiven() then begin
+    if ChosenProfile() = 'Standard' then
+      Text := Text + 'Password=' + PwEdit.Text + #13#10
+    else if ChosenProfile() = 'Legacy' then begin
+      if EmptyBox.Checked then Text := Text + 'AllowEmptyPassword=1' + #13#10
+      else Text := Text + 'LegacyPassword=' + ClassicEdit.Text + #13#10;
+    end else begin
+      if GroupAdmins.Checked then Text := Text + 'AllowedGroup=administrators' + #13#10
+      else if GroupNamed.Checked then Text := Text + 'AllowedGroup=' + Trim(GroupEdit.Text) + #13#10;
+    end;
+  end;
+  if Trim(AdvancedLines) <> '' then
+    Text := Text + #13#10 + '[Settings]' + #13#10 + Trim(AdvancedLines) + #13#10;
+  Result := Text;
+end;
+
+{ In plain words, before anything is installed }
+function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo,
+  MemoTypeInfo, MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;
+var
+  Text, Line: String;
+begin
+  Text := '';
+  if not IsGiven('Profile') then begin
+    if ChosenProfile() = 'Locked' then
+      Line := 'You approve every connection.' + NewLine + Space + 'People log in with a Windows account.'
+    else if ChosenProfile() = 'Legacy' then
+      Line := 'Remote users are told, not asked.' + NewLine + Space + 'The session is not encrypted.' + NewLine + Space + 'The classic password is only obfuscated.'
+    else
+      Line := 'Connections are allowed after 10 seconds unless you refuse.' + NewLine + Space + 'People log in with the password or a Windows account, encrypted.';
+    Text := Text + Space + Line + NewLine;
+  end;
+  Text := Text + Space + 'A banner and a blinking tray icon show while anyone is connected.' + NewLine;
+  if not IsGiven('Who') then begin
+    if WhoTeam.Checked then
+      Text := Text + Space + 'Only the gateway ' + Trim(GatewayEdit.Text) + ' can reach port ' + Trim(PortEdit.Text) + '.' + NewLine
+    else if FirewallBox.ItemIndex = 1 then
+      Text := Text + Space + 'Any network can reach port ' + Trim(PortEdit.Text) + '.' + NewLine
+    else if FirewallBox.ItemIndex = 2 then
+      Text := Text + Space + 'Only ' + Trim(FirewallList.Text) + ' can reach port ' + Trim(PortEdit.Text) + '.' + NewLine
+    else
+      Text := Text + Space + 'Only this network can reach port ' + Trim(PortEdit.Text) + '.' + NewLine;
+    if RunUser.Checked then
+      Text := Text + Space + 'It runs only when you are signed in.' + NewLine
+    else
+      Text := Text + Space + 'It runs as a service and starts with Windows.' + NewLine;
+  end;
+  if Trim(AdvancedLines) <> '' then
+    Text := Text + Space + 'Your advanced settings are added.' + NewLine;
+  Result := Text + NewLine + MemoDirInfo;
+end;
+
+{ Before a file is copied: does what was asked for make sense? }
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Output: String;
+  Code: Integer;
+begin
+  Result := '';
+  WasInstalled := RegKeyExists(HKLM, UninstallKey());
+  ExtractTemporaryFiles('*');
+  { The wizard's answers, in a file of their own: a password stays off the
+    command line }
+  WizardArg := '';
+  if not WizardSilent() then begin
+    WizardIni := ExpandConstant('{tmp}\wizard.ini');
+    SaveStringToFile(WizardIni, AnsiString(WizardAnswers()), False);
+    WizardArg := ' /Wizard=' + Q(WizardIni);
+  end;
+  Code := Run(ExpandConstant('{tmp}\heraldvnc-setup.exe'),
+              '-check ' + EngineArgs() + ' /InstallDir=' + Q(WizardDirValue) +
+              ' /EngineLog=' + Q(LogFile()), Output);
+  if Code <> 0 then begin
+    if Output = '' then
+      Output := 'the settings could not be checked';
+    Result := Output + #13#10 + '(HeraldVNC setup code ' + IntToStr(Code) + ')';
+  end;
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   Output, Mode, ResFile: String;
-  Code: Integer;
+  Code, UserCode: Integer;
   Setup, Server: String;
 begin
   if CurStep = ssInstall then
@@ -238,20 +805,30 @@ begin
     Setup := ExpandConstant('{app}\heraldvnc-setup.exe');
     Server := ExpandConstant('{app}\heraldvnc-server.exe');
     ResFile := ExpandConstant('{tmp}\engine-result.txt');
+    LastResult := ResFile;
 
     { The settings, the password, the firewall }
     Code := Run(Setup, '-apply ' + EngineArgs() + ' /Part=machine /ServerExe=' +
                 Q(Server) + ' /ResultFile=' + Q(ResFile) +
                 ' /EngineLog=' + Q(LogFile()), Output);
-    if Code <> 0 then
+    if Code <> 0 then begin
+      if WizardIni <> '' then
+        DeleteFile(WizardIni);
       Fail(Output + ' (HeraldVNC setup code ' + IntToStr(Code) + ')');
+    end;
 
     { User mode keeps its settings under the user who ran Setup }
     ExecAsOriginalUser(ExpandConstant('{cmd}'),
       '/C ""' + Setup + '" -apply ' + EngineArgs() + ' /Part=user /ServerExe=' +
-      Q(Server) + ' > nul 2>&1"', '', SW_HIDE, ewWaitUntilTerminated, Code);
+      Q(Server) + ' > nul 2>&1"', '', SW_HIDE, ewWaitUntilTerminated, UserCode);
 
     Mode := ReadMode(ResFile);
+    { The answers had to stay for the user half; they hold a password }
+    if WizardIni <> '' then
+      DeleteFile(WizardIni);
+    if (Mode = 'user') and (UserCode <> 0) then
+      Fail('the settings for user mode could not be written (HeraldVNC setup code ' +
+           IntToStr(UserCode) + ')');
     if Mode = 'service' then begin
       { A service from an earlier install goes first }
       Quietly(Server, '-unregister');
