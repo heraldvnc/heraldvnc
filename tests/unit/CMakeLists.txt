@@ -63,6 +63,18 @@ if(NETTLE_FOUND)
 endif()
 
 # HeraldVNC's shared pieces, on every platform
+add_executable(setup setup.cxx)
+target_link_libraries(setup PRIVATE herald GTest::gtest_main)
+gtest_discover_tests(setup)
+
+if(UNIX)
+  add_executable(setupkeys setupkeys.cxx)
+  target_compile_definitions(setupkeys PRIVATE
+                             HERALD_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+  target_link_libraries(setupkeys PRIVATE herald GTest::gtest_main)
+  gtest_discover_tests(setupkeys)
+endif()
+
 add_executable(agentprotocol agentprotocol.cxx)
 target_link_libraries(agentprotocol PRIVATE herald GTest::gtest_main)
 gtest_discover_tests(agentprotocol)

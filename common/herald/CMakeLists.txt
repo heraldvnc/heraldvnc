@@ -8,6 +8,7 @@ endif()
 add_library(herald STATIC
   AccessController.cxx
   AgentProtocol.cxx
-  Notification.cxx)
+  Notification.cxx
+  Setup.cxx)
 
 target_include_directories(herald PUBLIC ${CMAKE_SOURCE_DIR}/common)
