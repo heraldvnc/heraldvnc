@@ -50,14 +50,15 @@ static void wipe(std::string& s)
 }
 
 PasswordCheck::PasswordCheck(PasswordValidator* valid,
-                             const char* username, const char* password)
+                             const char* username, const char* password,
+                             bool checkUser)
   : state(std::make_shared<State>())
 {
   state->valid.reset(valid);
   state->ok = false;
   state->finished = false;
 
-  if (!valid || !PasswordValidator::validUser(username)) {
+  if (!valid || (checkUser && !PasswordValidator::validUser(username))) {
     state->finished = true;
     return;
   }

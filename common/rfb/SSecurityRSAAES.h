@@ -38,6 +38,9 @@ namespace core {
   class StringParameter;
 }
 
+#include <atomic>
+#include <memory>
+
 namespace rfb { class PasswordCheck; }
 
 namespace rdr {
@@ -91,6 +94,10 @@ namespace rfb {
     void wipePassword();
     void handleCheckTimeout(core::Timer* t);
     void verifyPass();
+    // The VNC password step: the HeraldVNC password on a thread of its
+    // own, or the classic one
+    bool startPasswordStep();
+    void finishHeraldPassword();
 
     int state;
     int keySize;
@@ -120,6 +127,7 @@ namespace rfb {
     std::unique_ptr<PasswordCheck> check;
     core::MethodTimer<SSecurityRSAAES> checkTimer;
     bool verified;
+    std::shared_ptr<std::atomic<int>> heraldMatch;
   };
 
 }

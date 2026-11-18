@@ -97,6 +97,10 @@ bool winvnc::serviceSettingsHavePassword()
     return result != ERROR_FILE_NOT_FOUND;
   result = RegQueryValueExA(key, "Password", nullptr, nullptr, nullptr,
                             nullptr);
+  // The HeraldVNC password's hash, too
+  if (result != ERROR_SUCCESS)
+    result = RegQueryValueExA(key, "PasswordHash", nullptr, nullptr, nullptr,
+                              nullptr);
   RegCloseKey(key);
   return result == ERROR_SUCCESS;
 }

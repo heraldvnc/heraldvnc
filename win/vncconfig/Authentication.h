@@ -46,6 +46,7 @@
 #include <rfb/SSecurityVncAuth.h>
 #ifdef HAVE_NETTLE
 #include <rfb/SSecurityRSAAES.h>
+#include <rfb/PasswordHash.h>
 #endif
 
 namespace rfb {
@@ -106,15 +107,21 @@ namespace rfb {
             "PlainUsers setting). Windows checks the password, and the "
             "name is shown as verified."));
         setItemToolTip(IDC_LOGIN_VNCPASS,
-          _("Viewers log in with the VNC password set here. Everyone who "
-            "connects this way shares it, so any name they type is shown "
-            "marked \"(unverified)\"."));
+          _("Viewers log in with the HeraldVNC password set here: long "
+            "(up to 255 characters) and stored only as a salted hash. "
+            "Everyone who connects this way shares it, so any name they "
+            "type is shown marked \"(unverified)\"."));
         setItemToolTip(IDC_AUTH_VNC_PASSWD,
-          _("The shared password for VNC password logins: at most 8 "
-            "characters, a limit of the VNC password format. Windows "
-            "accounts don't have it."));
+          _("The shared HeraldVNC password: up to 255 characters, kept "
+            "as a salted hash. Only viewers that speak RSA-AES can use "
+            "it; older ones need the classic password."));
+        setItemToolTip(IDC_AUTH_CLASSIC_PASSWD,
+          _("The classic VNC password: at most 8 characters, a limit of "
+            "the old format, and only obfuscated, not secret. For older "
+            "viewers (VncAuth) and Guacamole over TLSVnc."));
         setItemToolTip(IDC_GUAC_ACCOUNT,
-          _("For Apache Guacamole: guacd logs in with a Windows account. "
+          _("For Apache Guacamole: guacd logs in with a Windows account, or with "
+            "the HeraldVNC password under the user name heraldvnc. "
             "The connection to guacd is encrypted, but anonymous (no "
             "certificate), so keep guacd on this computer or on a network "
             "you trust. Guacamole's own login decides who may use the "
@@ -143,7 +150,10 @@ namespace rfb {
 
       bool onCommand(int id, int /*cmd*/) override {
         if (id == IDC_AUTH_VNC_PASSWD) {
-          PasswordDialog passwdDlg(regKey, registryInsecure);
+          PasswordDialog passwdDlg(regKey, registryInsecure, true);
+          passwdDlg.showDialog(handle);
+        } else if (id == IDC_AUTH_CLASSIC_PASSWD) {
+          PasswordDialog passwdDlg(regKey, registryInsecure, false);
           passwdDlg.showDialog(handle);
         } else if (id == IDC_LOAD_CERT) {
           chooseFile("X509Cert", _("X.509 certificate"),
@@ -206,16 +216,31 @@ namespace rfb {
                    MB_ICONWARNING | MB_YESNO) != IDYES)
           return false;
 
-        bool usesVncPassword = vncPassword ||
-                               isItemChecked(IDC_GUAC_VNCPASS) ||
-                               isItemChecked(IDC_LEGACY_VNCAUTH);
-        if (usesVncPassword)
+        // Two passwords (D76): the HeraldVNC one for the RSA-AES login,
+        // the classic 8-character one for VncAuth and TLSVnc
+        bool usesClassic = isItemChecked(IDC_GUAC_VNCPASS) ||
+                           isItemChecked(IDC_LEGACY_VNCAUTH);
+#ifdef HAVE_NETTLE
+        if (vncPassword)
+          verifyHeraldPassword(regKey);
+        else if (haveHeraldPassword() &&
+                 MsgBox(nullptr,
+                        _("No way to log in uses the HeraldVNC password "
+                          "any more, but one is still stored.\nDo you "
+                          "want to remove it?"),
+                        MB_ICONWARNING | MB_YESNO) == IDYES) {
+          regKey.setString("PasswordHash", "");
+        }
+#else
+        usesClassic = usesClassic || vncPassword;
+#endif
+        if (usesClassic)
           verifyVncPassword(regKey);
         else if (haveVncPassword() &&
                  MsgBox(nullptr,
-                        _("No way to log in uses the VNC password any "
-                          "more, but one is still stored.\nDo you want to "
-                          "remove it?"),
+                        _("No way to log in uses the classic VNC password "
+                          "any more, but one is still stored.\nDo you want "
+                          "to remove it?"),
                         MB_ICONWARNING | MB_YESNO) == IDYES) {
           regKey.setBinary("Password", nullptr, 0);
         }
@@ -253,14 +278,32 @@ namespace rfb {
       static void verifyVncPassword(const RegKey& regKey) {
         if (!haveVncPassword()) {
           MsgBox(nullptr,
-                 _("A way to log in with the VNC password is selected, "
-                   "but no password is set.\nThe password dialog will "
-                   "now be shown."),
+                 _("A way to log in with the classic VNC password is "
+                   "selected, but no password is set.\nThe password "
+                   "dialog will now be shown."),
                  MB_ICONINFORMATION | MB_OK);
-          PasswordDialog passwd(regKey, registryInsecure);
+          PasswordDialog passwd(regKey, registryInsecure, false);
           passwd.showDialog();
         }
       }
+
+#ifdef HAVE_NETTLE
+      static bool haveHeraldPassword() {
+        return isPasswordHash(passwordHash);
+      }
+
+      static void verifyHeraldPassword(const RegKey& regKey) {
+        if (!haveHeraldPassword()) {
+          MsgBox(nullptr,
+                 _("The HeraldVNC password login is selected, but no "
+                   "password is set.\nThe password dialog will now be "
+                   "shown."),
+                 MB_ICONINFORMATION | MB_OK);
+          PasswordDialog passwd(regKey, registryInsecure, true);
+          passwd.showDialog();
+        }
+      }
+#endif
 
     protected:
       bool has(const char* type) const {
@@ -281,11 +324,11 @@ namespace rfb {
 
       // Only what can take effect is available
       void update() {
-        bool vncPassword = isItemChecked(IDC_LOGIN_VNCPASS) ||
-                           isItemChecked(IDC_GUAC_VNCPASS) ||
-                           isItemChecked(IDC_LEGACY_VNCAUTH);
+        bool classic = isItemChecked(IDC_GUAC_VNCPASS) ||
+                       isItemChecked(IDC_LEGACY_VNCAUTH);
         bool x509 = isItemChecked(IDC_USE_X509);
-        enableItem(IDC_AUTH_VNC_PASSWD, vncPassword);
+        enableItem(IDC_AUTH_VNC_PASSWD, isItemChecked(IDC_LOGIN_VNCPASS));
+        enableItem(IDC_AUTH_CLASSIC_PASSWD, classic);
         enableItem(IDC_LOAD_CERT, x509);
         enableItem(IDC_LOAD_CERTKEY, x509);
       }

@@ -27,12 +27,17 @@
 
 #include <rfb_win32/MsgBox.h>
 #include <rfb/obfuscate.h>
+#ifdef HAVE_NETTLE
+#include <rfb/PasswordHash.h>
+#endif
 
 using namespace rfb;
 using namespace win32;
 
-PasswordDialog::PasswordDialog(const RegKey& rk, bool registryInsecure_)
-  : Dialog(GetModuleHandle(nullptr)), regKey(rk), registryInsecure(registryInsecure_) {
+PasswordDialog::PasswordDialog(const RegKey& rk, bool registryInsecure_,
+                               bool longPassword_)
+  : Dialog(GetModuleHandle(nullptr)), regKey(rk),
+    registryInsecure(registryInsecure_), longPassword(longPassword_) {
 }
 
 bool PasswordDialog::showDialog(HWND owner) {
@@ -40,10 +45,28 @@ bool PasswordDialog::showDialog(HWND owner) {
 }
 
 void PasswordDialog::initDialog() {
+  if (longPassword) {
+    SetWindowText(handle, _("HeraldVNC password"));
+    SendDlgItemMessage(handle, IDC_PASSWORD1, EM_LIMITTEXT, 255, 0);
+    SendDlgItemMessage(handle, IDC_PASSWORD2, EM_LIMITTEXT, 255, 0);
+    setItemString(IDC_PASSWORD_NOTE,
+                  _("Up to 255 characters; use a long one. It is stored "
+                    "only as a salted hash. Viewers that speak RSA-AES "
+                    "(TigerVNC 1.14 or later, the HeraldVNC viewer) log "
+                    "in with it, and Apache Guacamole over TLSPlain with "
+                    "the user name heraldvnc."));
+    return;
+  }
   // The VNC password format holds 8 characters: more would be dropped
   // without a word
+  SetWindowText(handle, _("Classic VNC password"));
   SendDlgItemMessage(handle, IDC_PASSWORD1, EM_LIMITTEXT, 8, 0);
   SendDlgItemMessage(handle, IDC_PASSWORD2, EM_LIMITTEXT, 8, 0);
+  setItemString(IDC_PASSWORD_NOTE,
+                _("At most 8 characters, a limit of the classic VNC "
+                  "password format. It is only obfuscated, not secret: "
+                  "anyone who can read the settings can read it. For "
+                  "older viewers, VncAuth and TLSVnc."));
   setItemToolTip(IDC_PASSWORD1,
                  _("At most 8 characters: the VNC password format holds no "
                    "more. Windows account logins don't have this limit."));
@@ -61,11 +84,31 @@ bool PasswordDialog::onOk() {
            MB_ICONEXCLAMATION | MB_OK);
     return false;
   }
+#ifdef HAVE_NETTLE
+  if (longPassword && password1.size() < 8) {
+    MsgBox(nullptr, _("A HeraldVNC password should be long: use at "
+                      "least 8 characters."),
+           MB_ICONEXCLAMATION | MB_OK);
+    return false;
+  }
+#endif
   if (registryInsecure &&
       (MsgBox(nullptr, "Please note that your password cannot be stored securely on this system.  "
                  "Are you sure you wish to continue?",
               MB_YESNO | MB_ICONWARNING) == IDNO))
     return false;
+#ifdef HAVE_NETTLE
+  if (longPassword) {
+    try {
+      std::string hash = makePasswordHash(password1.c_str());
+      regKey.setString("PasswordHash", hash.c_str());
+    } catch (std::exception& e) {
+      MsgBox(nullptr, e.what(), MB_ICONEXCLAMATION | MB_OK);
+      return false;
+    }
+    return true;
+  }
+#endif
   std::vector<uint8_t> obfPwd = obfuscate(password1.c_str());
   regKey.setBinary("Password", obfPwd.data(), obfPwd.size());
   return true;
