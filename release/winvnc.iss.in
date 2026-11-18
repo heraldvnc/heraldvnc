@@ -33,12 +33,20 @@ DefaultGroupName=HeraldVNC Server
 DisableProgramGroupPage=yes
 PrivilegesRequired=admin
 MinVersion=10.0.19045
-WizardStyle=modern
+; Follows the Windows light or dark setting; the navy and gold of the images
+; work in both
+WizardStyle=modern dynamic
+DisableWelcomePage=no
+WizardSizePercent=125,125
 SetupIconFile={#SrcDir}\win\winvnc\winvnc.ico
 UninstallDisplayIcon={app}\heraldvnc-server.exe
 LicenseFile={#SrcDir}\LICENCE.TXT
 WizardImageFile={#SrcDir}\release\heraldvnc-wizard.bmp,{#SrcDir}\release\heraldvnc-wizard-2x.bmp
 WizardSmallImageFile={#SrcDir}\release\heraldvnc-wizard-small.bmp,{#SrcDir}\release\heraldvnc-wizard-small-2x.bmp
+WizardImageFileDynamicDark={#SrcDir}\release\heraldvnc-wizard.bmp,{#SrcDir}\release\heraldvnc-wizard-2x.bmp
+WizardImageBackColorDynamicDark=$3D2114
+WizardSmallImageBackColorDynamicDark=$3D2114
+WizardSmallImageFileDynamicDark={#SrcDir}\release\heraldvnc-wizard-small.bmp,{#SrcDir}\release\heraldvnc-wizard-small-2x.bmp
 ; The service is stopped here, not by Windows' Restart Manager
 CloseApplications=no
 RestartIfNeededByRun=no
@@ -57,6 +65,10 @@ Name: "{autoprograms}\HeraldVNC Server\HeraldVNC settings"; Filename: "{app}\her
 Name: "{autoprograms}\HeraldVNC Server\License"; Filename: "write.exe"; Parameters: "LICENCE.TXT"; WorkingDir: "{app}"; Flags: useapppaths
 Name: "{autoprograms}\HeraldVNC Server\Read me"; Filename: "write.exe"; Parameters: "README.rst"; WorkingDir: "{app}"; Flags: useapppaths
 Name: "{autoprograms}\HeraldVNC Server\Uninstall HeraldVNC Server"; Filename: "{uninstallexe}"
+
+[Run]
+; Offered on the last page, never ticked for you, never in a silent install
+Filename: "{app}\heraldvnc-config.exe"; Parameters: "-noconsole -service"; Description: "Open the HeraldVNC settings"; Flags: postinstall nowait skipifsilent unchecked
 
 [Code]
 
@@ -209,6 +221,17 @@ begin
 end;
 
 
+{ The brand, from the wizard images (navy 14213D, gold E0A93B, cream
+  F6F0E1, as RGB hex) and three signal colours; Delphi colours are BGR }
+const
+  brNavy = $003D2114;
+  brGold = $003BA9E0;
+  brCream = $00E1F0F6;
+  brSlate = $00CBC4C0;
+  brGood = $0049841E;
+  brWarn = $002B39C0;
+  brFair = $00108AD6;
+
 { ---- The questions (D74): how the PC is used, who connects, how secure ----
   Five pages that choose the settings. What the ini or the command line
   already give is not asked again, and a silent install asks nothing. The
@@ -272,6 +295,7 @@ begin
   Result.AutoSize := False;
   Result.WordWrap := True;
   Result.ParentColor := True;
+  Result.Font.Color := clGrayText;
   Result.Caption := Text;
 end;
 
@@ -453,6 +477,229 @@ begin
   end;
 end;
 
+{ ---- Looks: cards, tags, headings ---- }
+
+var
+  UpgradeCard1, UpgradeCard2: TPanel;
+  UseCard1, UseCard2, UseCard3: TPanel;
+  SecCard1, SecCard2, SecCard3: TPanel;
+  StrengthLabel: TNewStaticText;
+  ShowBox: TNewCheckBox;
+  FactTick, FactText: array [0..7] of TNewStaticText;
+  ReadyPanel: TPanel;
+  Facts: TArrayOfString;
+  FactCount: Integer;
+  ConnectText: String;
+  GoldLine: TPanel;
+  StrengthTrack, StrengthFill: TNewStaticText;
+
+{ A card behind a choice: a frame with a coloured edge. The radio button
+  on it is a real one (the keyboard, Tab and screen readers use it); the
+  frame only gets an outline when its choice is the one selected. }
+function MakeCard(Surface: TWinControl; Top, Height: Integer; Edge: TColor): TPanel;
+var
+  Stripe: TPanel;
+begin
+  Result := TPanel.Create(Surface);
+  Result.Parent := Surface;
+  Result.Left := 0;
+  Result.Top := Top;
+  Result.Width := Surface.ClientWidth - ScaleX(4);
+  Result.Height := Height;
+  Result.BevelOuter := bvNone;
+  Result.BorderStyle := bsNone;
+  Result.ParentColor := True;
+  Result.ParentBackground := True;
+  Stripe := TPanel.Create(Result);
+  Stripe.Parent := Result;
+  Stripe.Left := 0;
+  Stripe.Top := 0;
+  Stripe.Width := ScaleX(5);
+  Stripe.Height := Height;
+  Stripe.BevelOuter := bvNone;
+  Stripe.ParentBackground := False;
+  Stripe.Color := Edge;
+  Stripe.StyleElements := [];
+end;
+
+procedure Mark(Card: TPanel; Selected: Boolean);
+begin
+  if Selected then
+    Card.BorderStyle := bsSingle
+  else
+    Card.BorderStyle := bsNone;
+end;
+
+{ The radio of a card: on the page itself (one group), over the card }
+function CardRadio(Surface: TWinControl; Top: Integer; const Text: String;
+                   Checked: Boolean): TNewRadioButton;
+begin
+  Result := TNewRadioButton.Create(Surface);
+  Result.Parent := Surface;
+  Result.Left := ScaleX(18);
+  Result.Top := Top;
+  Result.Width := Surface.ClientWidth - ScaleX(34);
+  Result.Height := ScaleY(18);
+  Result.Font.Style := [fsBold];
+  Result.Caption := Text;
+  Result.Checked := Checked;
+end;
+
+function CardText(Surface: TWinControl; Top: Integer; const Text: String;
+                  Height: Integer): TNewStaticText;
+begin
+  Result := TNewStaticText.Create(Surface);
+  Result.Parent := Surface;
+  Result.Left := ScaleX(38);
+  Result.Top := Top;
+  Result.Width := Surface.ClientWidth - ScaleX(60);
+  Result.Height := ScaleY(Height);
+  Result.AutoSize := False;
+  Result.WordWrap := True;
+  Result.ParentColor := True;
+  Result.Font.Color := clGrayText;
+  Result.Caption := Text;
+end;
+
+{ A small gold tag at the right of a card }
+procedure Tag(Surface: TWinControl; Top: Integer; const Text: String);
+var
+  T: TNewStaticText;
+begin
+  T := TNewStaticText.Create(Surface);
+  T.Parent := Surface;
+  T.StyleElements := [];
+  T.Font.Style := [fsBold];
+  T.Font.Color := brNavy;
+  T.Color := brGold;
+  T.Caption := ' ' + Text + ' ';
+  T.Top := Top;
+  T.Left := Surface.ClientWidth - T.Width - ScaleX(16);
+end;
+
+{ A heading with a thin line after it }
+procedure Heading(Surface: TWinControl; Top: Integer; const Text: String);
+var
+  T: TNewStaticText;
+  Line: TBevel;
+begin
+  T := TNewStaticText.Create(Surface);
+  T.Parent := Surface;
+  T.Left := 0;
+  T.Top := Top;
+  T.Font.Style := [fsBold];
+  T.ParentColor := True;
+  T.Caption := Text;
+  Line := TBevel.Create(Surface);
+  Line.Parent := Surface;
+  Line.Left := T.Width + ScaleX(8);
+  Line.Top := Top + ScaleY(8);
+  Line.Width := Surface.ClientWidth - Line.Left - ScaleX(4);
+  Line.Height := ScaleY(2);
+  Line.Shape := bsTopLine;
+end;
+
+procedure Footnote(Surface: TWinControl; const Text: String);
+var
+  T: TNewStaticText;
+begin
+  T := TNewStaticText.Create(Surface);
+  T.Parent := Surface;
+  T.Left := 0;
+  T.Top := Surface.ClientHeight - ScaleY(16);
+  T.ParentColor := True;
+  T.Font.Color := clGrayText;
+  T.Caption := Text;
+end;
+
+procedure UpgradeClick(Sender: TObject);
+begin
+  Mark(UpgradeCard1, KeepSettings.Checked);
+  Mark(UpgradeCard2, ChooseAgain.Checked);
+end;
+
+procedure UseClick(Sender: TObject);
+begin
+  Mark(UseCard1, UseAttended.Checked);
+  Mark(UseCard2, UseUnattended.Checked);
+  Mark(UseCard3, UseBoth.Checked);
+end;
+
+procedure SecClick(Sender: TObject);
+begin
+  Mark(SecCard1, ProfLocked.Checked);
+  Mark(SecCard2, ProfStandard.Checked);
+  Mark(SecCard3, ProfLegacy.Checked);
+end;
+
+{ A rough guide, from length and variety only: it can't know what is
+  commonly guessed }
+function StrengthOf(const P: String): Integer;
+var
+  I, Kinds: Integer;
+  Lower, Upper, Digit, Other: Boolean;
+  C: Char;
+begin
+  Lower := False; Upper := False; Digit := False; Other := False;
+  for I := 1 to Length(P) do begin
+    C := P[I];
+    if (C >= 'a') and (C <= 'z') then Lower := True
+    else if (C >= 'A') and (C <= 'Z') then Upper := True
+    else if (C >= '0') and (C <= '9') then Digit := True
+    else Other := True;
+  end;
+  Kinds := 0;
+  if Lower then Kinds := Kinds + 1;
+  if Upper then Kinds := Kinds + 1;
+  if Digit then Kinds := Kinds + 1;
+  if Other then Kinds := Kinds + 1;
+  Result := Length(P) * 4;
+  if Result > 64 then Result := 64;
+  Result := Result + Kinds * 9;
+  if Length(P) < 8 then
+    if Result > 30 then Result := 30;
+  if Result > 100 then Result := 100;
+end;
+
+procedure PasswordTyped(Sender: TObject);
+var
+  Score: Integer;
+begin
+  Score := StrengthOf(PwEdit.Text);
+  StrengthFill.Width := (StrengthTrack.Width * Score) div 100;
+  if Length(PwEdit.Text) = 0 then begin
+    StrengthLabel.Caption := '';
+  end else if Score < 40 then begin
+    StrengthLabel.Caption := 'Too short or too simple';
+    StrengthLabel.Font.Color := brWarn;
+    StrengthFill.StyleElements := [];
+  StrengthFill.Color := brWarn;
+  end else if Score < 65 then begin
+    StrengthLabel.Caption := 'Fair: longer is better';
+    StrengthLabel.Font.Color := brFair;
+    StrengthFill.Color := brFair;
+  end else if Score < 85 then begin
+    StrengthLabel.Caption := 'Good';
+    StrengthLabel.Font.Color := brGood;
+    StrengthFill.Color := brGood;
+  end else begin
+    StrengthLabel.Caption := 'Strong';
+    StrengthLabel.Font.Color := brGood;
+    StrengthFill.Color := brGood;
+  end;
+end;
+
+procedure ShowToggled(Sender: TObject);
+begin
+  if ShowBox.Checked then begin
+    PwEdit.PasswordChar := #0;
+    PwEdit2.PasswordChar := #0;
+  end else begin
+    PwEdit.PasswordChar := '*';
+    PwEdit2.PasswordChar := '*';
+  end;
+end;
+
 procedure InitializeWizard();
 var
   Surface: TWinControl;
@@ -461,8 +708,40 @@ var
   Adv: TNewButton;
   Output: String;
   Code: Integer;
-  Tail: String;
 begin
+  { The header in the brand: navy, with a gold line under it }
+  { The brand's own colours must not follow the dark theme }
+  WizardForm.MainPanel.StyleElements := [];
+  WizardForm.PageNameLabel.StyleElements := [];
+  WizardForm.PageDescriptionLabel.StyleElements := [];
+  WizardForm.MainPanel.Color := brNavy;
+  WizardForm.PageNameLabel.Font.Color := brCream;
+  WizardForm.PageNameLabel.Font.Size := 11;
+  WizardForm.PageNameLabel.Font.Style := [fsBold];
+  WizardForm.PageDescriptionLabel.Font.Color := brSlate;
+  { The title and its line under it, with room for each }
+  WizardForm.PageNameLabel.AutoSize := True;
+  WizardForm.PageNameLabel.Top := ScaleY(8);
+  WizardForm.PageDescriptionLabel.Left := WizardForm.PageNameLabel.Left;
+  WizardForm.PageDescriptionLabel.Top := WizardForm.PageNameLabel.Top +
+    WizardForm.PageNameLabel.Height + ScaleY(3);
+  GoldLine := TPanel.Create(WizardForm);
+  GoldLine.Parent := WizardForm;
+  GoldLine.Left := 0;
+  GoldLine.Top := WizardForm.MainPanel.Top + WizardForm.MainPanel.Height;
+  GoldLine.Width := WizardForm.ClientWidth;
+  GoldLine.Height := ScaleY(3);
+  GoldLine.BevelOuter := bvNone;
+  GoldLine.ParentBackground := False;
+  GoldLine.Color := brGold;
+  GoldLine.StyleElements := [];
+
+  WizardForm.WelcomeLabel2.Caption :=
+    'HeraldVNC lets other people see and control this computer, and it always ' +
+    'shows you when they do.' + #13#10#13#10 +
+    'A few questions will set it up for the way you use this PC. It is ready to ' +
+    'use when Setup finishes.';
+
   { Which answers are already given (the ini and the command line) }
   ExtractTemporaryFiles('*');
   Given := '';
@@ -475,64 +754,77 @@ begin
   UpgradePage := CreateCustomPage(wpLicense, 'HeraldVNC is already installed',
     'Setup will update it. What should happen to its settings?');
   Surface := UpgradePage.Surface;
-  Panel := Group(Surface, ScaleY(4), ScaleY(120));
-  KeepSettings := Radio(Panel, 0, 'Keep my settings (recommended)', True);
-  Describe(Panel, ScaleY(18), 'The access mode, passwords and firewall rule stay as they are; only the program is updated.', 32);
-  ChooseAgain := Radio(Panel, ScaleY(60), 'Choose the settings again', False);
-  Describe(Panel, ScaleY(78), 'The questions are asked as for a new install, and the answers replace the current settings.', 32);
+  UpgradeCard1 := MakeCard(Surface, ScaleY(6), ScaleY(82), brGood);
+  UpgradeCard2 := MakeCard(Surface, ScaleY(100), ScaleY(82), brSlate);
+  KeepSettings := CardRadio(Surface, ScaleY(14), 'Keep my settings', True);
+  CardText(Surface, ScaleY(36), 'The access mode, passwords and firewall rule stay as they are; only the program is updated.', 38);
+  Tag(Surface, ScaleY(14), 'RECOMMENDED');
+  ChooseAgain := CardRadio(Surface, ScaleY(108), 'Choose the settings again', False);
+  CardText(Surface, ScaleY(130), 'The questions are asked as for a new install, and the answers replace the current settings.', 38);
+  KeepSettings.OnClick := @UpgradeClick;
+  ChooseAgain.OnClick := @UpgradeClick;
+  UpgradeClick(nil);
 
   { 1. How is this computer used? }
   UsePage := CreateCustomPage(UpgradePage.ID, 'How is this computer used?',
     'This sets how remote users are announced and when you are asked.');
   Surface := UsePage.Surface;
-  Panel := Group(Surface, ScaleY(4), ScaleY(190));
-  UseAttended := Radio(Panel, ScaleY(0), 'Someone sits at it', False);
-  Describe(Panel, ScaleY(18), 'Remote users are announced on screen, and you may be asked to approve them.', 30);
-  UseUnattended := Radio(Panel, ScaleY(56), 'Nobody sits at it (a server, a kiosk, signage)', False);
-  Describe(Panel, ScaleY(74), 'No questions are asked. Connections still show on the tray icon and are logged.', 30);
-  UseBoth := Radio(Panel, ScaleY(112), 'Both', True);
-  Describe(Panel, ScaleY(130), 'It asks while someone is signed in.', 30);
+  UseCard1 := MakeCard(Surface, ScaleY(4), ScaleY(70), brSlate);
+  UseCard2 := MakeCard(Surface, ScaleY(80), ScaleY(70), brSlate);
+  UseCard3 := MakeCard(Surface, ScaleY(156), ScaleY(70), brSlate);
+  UseAttended := CardRadio(Surface, ScaleY(12), 'Someone sits at it', False);
+  CardText(Surface, ScaleY(34), 'Remote users are announced on screen, and you may be asked to approve them.', 32);
+  UseUnattended := CardRadio(Surface, ScaleY(88), 'Nobody sits at it (a server, a kiosk, signage)', False);
+  CardText(Surface, ScaleY(110), 'No questions are asked. Connections still show on the tray icon and are logged.', 32);
+  UseBoth := CardRadio(Surface, ScaleY(164), 'Both', True);
+  CardText(Surface, ScaleY(186), 'It asks while someone is signed in.', 32);
+  UseAttended.OnClick := @UseClick;
+  UseUnattended.OnClick := @UseClick;
+  UseBoth.OnClick := @UseClick;
+  UseClick(nil);
+  Footnote(Surface, 'You can change this later in the HeraldVNC settings.');
 
   { 2. Who connects, and how it runs }
   HowPage := CreateCustomPage(UsePage.ID, 'Who connects, and how should it run?',
     'This opens the right door in the firewall.');
   Surface := HowPage.Surface;
-  Plain(Surface, 0, ScaleY(0), 'Who will connect to this computer?');
-  Panel := Group(Surface, ScaleY(18), ScaleY(86));
+  Heading(Surface, 0, 'Who connects');
+  Panel := Group(Surface, ScaleY(22), ScaleY(104));
   WhoMe := Radio(Panel, 0, 'Just me', False);
   WhoTeam := Radio(Panel, ScaleY(20), 'A team, through Apache Guacamole', False);
-  WhoNet := Radio(Panel, ScaleY(64), 'Anyone on my network', True);
+  WhoNet := Radio(Panel, ScaleY(66), 'Anyone on my network', True);
   WhoTeam.OnClick := @WhoChanged;
   WhoMe.OnClick := @WhoChanged;
   WhoNet.OnClick := @WhoChanged;
-  Plain(Surface, 20, ScaleY(62), 'Gateway address:');
-  GatewayEdit := Field(Surface, 120, ScaleY(59), 160, False);
+  Plain(Surface, 22, ScaleY(66), 'Gateway address:');
+  GatewayEdit := Field(Surface, 122, ScaleY(62), 170, False);
   GatewayEdit.Enabled := False;
-  Plain(Surface, 0, ScaleY(116), 'Port:');
-  PortEdit := Field(Surface, 40, ScaleY(113), 50, False);
+  Heading(Surface, ScaleY(130), 'Network access');
+  Plain(Surface, 0, ScaleY(156), 'Port:');
+  PortEdit := Field(Surface, 40, ScaleY(152), 60, False);
   PortEdit.Text := '5900';
-  Plain(Surface, 110, ScaleY(116), 'Windows Firewall allows connections from:');
+  Plain(Surface, 0, ScaleY(184), 'Windows Firewall allows connections from:');
   FirewallBox := TNewComboBox.Create(Surface);
   FirewallBox.Parent := Surface;
   FirewallBox.Left := 0;
-  FirewallBox.Top := ScaleY(134);
-  FirewallBox.Width := ScaleX(230);
+  FirewallBox.Top := ScaleY(202);
+  FirewallBox.Width := ScaleX(240);
   FirewallBox.Style := csDropDownList;
   FirewallBox.Items.Add('This network only (recommended)');
   FirewallBox.Items.Add('Any network');
   FirewallBox.Items.Add('Only these addresses:');
   FirewallBox.ItemIndex := 0;
   FirewallBox.OnChange := @FirewallChanged;
-  FirewallList := Field(Surface, 240, ScaleY(134), 170, False);
+  FirewallList := Field(Surface, 250, ScaleY(202), 170, False);
   FirewallList.Enabled := False;
-  Plain(Surface, 0, ScaleY(168), 'When should HeraldVNC run?');
-  Panel2 := Group(Surface, ScaleY(186), ScaleY(44));
+  Heading(Surface, ScaleY(236), 'How it runs');
+  Panel2 := Group(Surface, ScaleY(258), ScaleY(44));
   RunService := Radio(Panel2, 0, 'Always, as a service (works before anyone signs in)', True);
   RunUser := Radio(Panel2, ScaleY(22), 'Only when I am signed in', False);
   AutostartBox := TNewCheckBox.Create(Surface);
   AutostartBox.Parent := Surface;
   AutostartBox.Left := 0;
-  AutostartBox.Top := ScaleY(236);
+  AutostartBox.Top := ScaleY(306);
   AutostartBox.Width := Surface.ClientWidth;
   AutostartBox.Caption := 'Start automatically with Windows (when only I am signed in)';
   AutostartBox.Checked := True;
@@ -541,13 +833,20 @@ begin
   SecPage := CreateCustomPage(HowPage.ID, 'How secure should it be?',
     'Pick the one that fits; every setting can be changed later.');
   Surface := SecPage.Surface;
-  Panel := Group(Surface, ScaleY(4), ScaleY(210));
-  ProfLocked := Radio(Panel, 0, 'Locked down', False);
-  Describe(Panel, ScaleY(18), 'You approve every connection. Windows accounts only, no shared password. Strongest encryption.', 32);
-  ProfStandard := Radio(Panel, ScaleY(66), 'Standard (recommended)', True);
-  Describe(Panel, ScaleY(84), 'Allowed after 10 seconds unless you refuse. A long password or a Windows account, encrypted.', 32);
-  ProfLegacy := Radio(Panel, ScaleY(132), 'Legacy', False);
-  Describe(Panel, ScaleY(150), 'The traditional VNC experience: an 8-character password and no encryption. You are told, but not asked.', 44);
+  SecCard1 := MakeCard(Surface, ScaleY(4), ScaleY(74), brGood);
+  SecCard2 := MakeCard(Surface, ScaleY(84), ScaleY(74), brGold);
+  SecCard3 := MakeCard(Surface, ScaleY(164), ScaleY(86), brWarn);
+  ProfLocked := CardRadio(Surface, ScaleY(12), 'Locked down', False);
+  CardText(Surface, ScaleY(34), 'You approve every connection. Windows accounts only, no shared password. Strongest encryption.', 36);
+  ProfStandard := CardRadio(Surface, ScaleY(92), 'Standard', True);
+  Tag(Surface, ScaleY(92), 'RECOMMENDED');
+  CardText(Surface, ScaleY(114), 'Allowed after 10 seconds unless you refuse. A long password or a Windows account, encrypted.', 36);
+  ProfLegacy := CardRadio(Surface, ScaleY(172), 'Legacy', False);
+  CardText(Surface, ScaleY(194), 'The traditional VNC experience: an 8-character password and no encryption. You are told, but not asked.', 48);
+  ProfLocked.OnClick := @SecClick;
+  ProfStandard.OnClick := @SecClick;
+  ProfLegacy.OnClick := @SecClick;
+  SecClick(nil);
   Adv := TNewButton.Create(Surface);
   Adv.Parent := Surface;
   Adv.Caption := 'Advanced...';
@@ -562,30 +861,63 @@ begin
   Surface := PwPage.Surface;
   PwStandardPanel := Group(Surface, 0, Surface.ClientHeight);
   Plain(PwStandardPanel, 0, ScaleY(4), 'Password (at least 8 characters; long is better):');
-  PwEdit := Field(PwStandardPanel, 0, ScaleY(22), 260, True);
+  PwEdit := Field(PwStandardPanel, 0, ScaleY(22), 280, True);
+  PwEdit.OnChange := @PasswordTyped;
   Plain(PwStandardPanel, 0, ScaleY(54), 'Type it again:');
-  PwEdit2 := Field(PwStandardPanel, 0, ScaleY(72), 260, True);
+  PwEdit2 := Field(PwStandardPanel, 0, ScaleY(72), 280, True);
+  ShowBox := TNewCheckBox.Create(PwStandardPanel);
+  ShowBox.Parent := PwStandardPanel;
+  ShowBox.Left := ScaleX(296);
+  ShowBox.Top := ScaleY(24);
+  ShowBox.Width := ScaleX(120);
+  ShowBox.Caption := 'Show it';
+  ShowBox.OnClick := @ShowToggled;
+  { A bar that shows the colour of the verdict (the system's own bar is
+    always green); plain labels with a colour, which keep it in dark mode }
+  StrengthTrack := TNewStaticText.Create(PwStandardPanel);
+  StrengthTrack.Parent := PwStandardPanel;
+  StrengthTrack.AutoSize := False;
+  StrengthTrack.StyleElements := [];
+  StrengthTrack.Left := 0;
+  StrengthTrack.Top := ScaleY(104);
+  StrengthTrack.Width := ScaleX(280);
+  StrengthTrack.Height := ScaleY(8);
+  StrengthTrack.Color := $00808080;
+  StrengthFill := TNewStaticText.Create(PwStandardPanel);
+  StrengthFill.Parent := PwStandardPanel;
+  StrengthFill.AutoSize := False;
+  StrengthFill.StyleElements := [];
+  StrengthFill.Left := 0;
+  StrengthFill.Top := ScaleY(104);
+  StrengthFill.Width := 0;
+  StrengthFill.Height := ScaleY(8);
+  StrengthFill.Color := brWarn;
+  StrengthLabel := Plain(PwStandardPanel, 0, ScaleY(116), '');
+  StrengthLabel.StyleElements := [];
+  StrengthLabel.Font.Style := [fsBold];
   Generate := TNewButton.Create(PwStandardPanel);
   Generate.Parent := PwStandardPanel;
   Generate.Caption := 'Generate a strong one';
   Generate.Left := 0;
-  Generate.Top := ScaleY(108);
-  Generate.Width := ScaleX(150);
+  Generate.Top := ScaleY(142);
+  Generate.Width := ScaleX(160);
   Generate.Height := ScaleY(23);
   Generate.OnClick := @GenerateClick;
-  PwNote := Plain(PwStandardPanel, 0, ScaleY(140), '');
+  PwNote := Plain(PwStandardPanel, 0, ScaleY(172), '');
   PwNote.AutoSize := False;
   PwNote.WordWrap := True;
   PwNote.Width := Surface.ClientWidth;
   PwNote.Height := ScaleY(34);
   PwNote.ParentColor := True;
+  PwNote.Font.Color := clGrayText;
 
   PwLockedPanel := Group(Surface, 0, Surface.ClientHeight);
   GroupHerald := Radio(PwLockedPanel, ScaleY(4), 'Administrators and the HeraldVNC Users group', True);
-  GroupAdmins := Radio(PwLockedPanel, ScaleY(26), 'Administrators only', False);
-  GroupNamed := Radio(PwLockedPanel, ScaleY(48), 'Administrators and the members of this group:', False);
-  GroupEdit := Field(PwLockedPanel, 20, ScaleY(70), 220, False);
+  GroupAdmins := Radio(PwLockedPanel, ScaleY(28), 'Administrators only', False);
+  GroupNamed := Radio(PwLockedPanel, ScaleY(52), 'Administrators and the members of this group:', False);
+  GroupEdit := Field(PwLockedPanel, 22, ScaleY(76), 220, False);
   GroupEdit.Enabled := False;
+  Footnote(PwLockedPanel, 'Windows checks each password, so there is no shared password to leak.');
   GroupHerald.OnClick := @GroupChanged;
   GroupAdmins.OnClick := @GroupChanged;
   GroupNamed.OnClick := @GroupChanged;
@@ -595,14 +927,15 @@ begin
   ClassicEdit := Field(PwLegacyPanel, 0, ScaleY(22), 200, True);
   Plain(PwLegacyPanel, 0, ScaleY(54), 'Type it again:');
   ClassicEdit2 := Field(PwLegacyPanel, 0, ScaleY(72), 200, True);
+  Describe(PwLegacyPanel, ScaleY(106), 'The classic password is only obfuscated, not secret, and the session is not encrypted.', 34);
+  PwLegacyPanel.Left := 0;
   EmptyBox := TNewCheckBox.Create(PwLegacyPanel);
   EmptyBox.Parent := PwLegacyPanel;
   EmptyBox.Left := 0;
-  EmptyBox.Top := ScaleY(106);
+  EmptyBox.Top := ScaleY(150);
   EmptyBox.Width := Surface.ClientWidth;
   EmptyBox.Caption := 'No password at all (not recommended: anyone who can reach the port gets in)';
   EmptyBox.OnClick := @EmptyChanged;
-  Describe(PwLegacyPanel, ScaleY(130), 'The classic password is only obfuscated, not secret, and the session is not encrypted.', 34);
 end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;
@@ -630,17 +963,152 @@ begin
   else if PageID = PwPage.ID then Result := AnyPasswordGiven();
 end;
 
+{ In plain words, before anything is installed }
+procedure AddFact(const Text: String);
+begin
+  SetArrayLength(Facts, FactCount + 1);
+  Facts[FactCount] := Text;
+  FactCount := FactCount + 1;
+end;
+
+procedure BuildFacts();
+begin
+  SetArrayLength(Facts, 0);
+  FactCount := 0;
+  if KeepChosen() then begin
+    AddFact('The program is updated.');
+    AddFact('Its settings, passwords and firewall rule stay as they are.');
+  end else begin
+    if not IsGiven('Profile') then begin
+      if ChosenProfile() = 'Locked' then begin
+        AddFact('You approve every connection.');
+        AddFact('People log in with a Windows account.');
+      end else if ChosenProfile() = 'Legacy' then begin
+        AddFact('Remote users are told, not asked.');
+        AddFact('The session is not encrypted.');
+        AddFact('The classic password is only obfuscated.');
+      end else begin
+        AddFact('Connections are allowed after 10 seconds unless you refuse.');
+        AddFact('People log in with the password or a Windows account, encrypted.');
+      end;
+    end;
+    AddFact('A banner and a blinking tray icon show while anyone is connected.');
+    if not IsGiven('Who') then begin
+      if WhoTeam.Checked then
+        AddFact('Only the gateway ' + Trim(GatewayEdit.Text) + ' can reach port ' + Trim(PortEdit.Text) + '.')
+      else if FirewallBox.ItemIndex = 1 then
+        AddFact('Any network can reach port ' + Trim(PortEdit.Text) + '.')
+      else if FirewallBox.ItemIndex = 2 then
+        AddFact('Only ' + Trim(FirewallList.Text) + ' can reach port ' + Trim(PortEdit.Text) + '.')
+      else
+        AddFact('Only this network can reach port ' + Trim(PortEdit.Text) + '.');
+      if RunUser.Checked then
+        AddFact('It runs only when you are signed in.')
+      else
+        AddFact('It runs as a service and starts with Windows.');
+    end;
+    if Trim(AdvancedLines) <> '' then
+      AddFact('Your advanced settings are added.');
+  end;
+end;
+
+function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo,
+  MemoTypeInfo, MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;
+var
+  I: Integer;
+  Text: String;
+begin
+  BuildFacts();
+  Text := '';
+  for I := 0 to FactCount - 1 do
+    Text := Text + Space + Facts[I] + NewLine;
+  Result := Text + NewLine + MemoDirInfo;
+end;
+
+{ The summary on the Ready page as a short checklist on white, in place of
+  the grey memo }
+procedure ShowReadyFacts();
+var
+  I, Row: Integer;
+  Page: TWinControl;
+begin
+  BuildFacts();
+  Page := WizardForm.ReadyPage;
+  if ReadyPanel = nil then begin
+    ReadyPanel := TPanel.Create(WizardForm);
+    ReadyPanel.Parent := Page;
+    ReadyPanel.BevelOuter := bvNone;
+    ReadyPanel.BorderStyle := bsSingle;
+    ReadyPanel.ParentColor := True;
+    ReadyPanel.ParentBackground := True;
+    for I := 0 to 7 do begin
+      FactTick[I] := TNewStaticText.Create(ReadyPanel);
+      FactTick[I].Parent := ReadyPanel;
+      FactTick[I].Font.Style := [fsBold];
+      FactTick[I].StyleElements := [];
+      FactTick[I].Font.Color := brGold;
+      FactTick[I].ParentColor := True;
+      FactTick[I].Caption := #$2713;
+      FactText[I] := TNewStaticText.Create(ReadyPanel);
+      FactText[I].Parent := ReadyPanel;
+      FactText[I].ParentColor := True;
+    end;
+  end;
+  WizardForm.ReadyMemo.Visible := False;
+  ReadyPanel.Left := WizardForm.ReadyMemo.Left;
+  ReadyPanel.Top := WizardForm.ReadyMemo.Top;
+  ReadyPanel.Width := WizardForm.ReadyMemo.Width;
+  ReadyPanel.Height := WizardForm.ReadyMemo.Height;
+  Row := ScaleY(14);
+  for I := 0 to 6 do begin
+    if I < FactCount then begin
+      FactTick[I].Left := ScaleX(14);
+      FactTick[I].Top := Row;
+      FactTick[I].Visible := True;
+      FactText[I].Left := ScaleX(38);
+      FactText[I].Top := Row;
+      FactText[I].Caption := Facts[I];
+      FactText[I].Visible := True;
+      Row := Row + ScaleY(26);
+    end else begin
+      FactTick[I].Visible := False;
+      FactText[I].Visible := False;
+    end;
+  end;
+  { No taller than its list and the line under it }
+  if Row + ScaleY(54) < ReadyPanel.Height then
+    ReadyPanel.Height := Row + ScaleY(54);
+  { Where it goes, in muted type under the list }
+  FactTick[7].Visible := False;
+  FactText[7].Left := ScaleX(14);
+  FactText[7].Top := ReadyPanel.Height - ScaleY(34);
+  FactText[7].Font.Color := clGrayText;
+  FactText[7].Caption := 'Installed in ' + WizardDirValue;
+  FactText[7].Visible := True;
+end;
+
+procedure CopyAddress(Sender: TObject);
+begin
+  { No clipboard function in Pascal Script: PowerShell does it }
+  Quietly(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+          '-NoProfile -Command Set-Clipboard -Value ''' + ConnectText + '''');
+end;
+
 procedure CurPageChanged(CurPageID: Integer);
 var
   Raw: AnsiString;
   Text, Addresses, First, Port: String;
   P: Integer;
-  Connect: TNewStaticText;
+  Card: TPanel;
+  Say: TNewStaticText;
+  CopyBtn: TNewButton;
 begin
+  { The gold line belongs under the header of the inner pages }
+  GoldLine.Visible := (CurPageID <> wpWelcome) and (CurPageID <> wpFinished);
   if CurPageID = PwPage.ID then
     SelectPasswordPanel();
-  if CurPageID = wpFinished then
-    Log('finish page; result file ' + LastResult + ' exists ' + IntToStr(Ord(FileExists(LastResult))));
+  if CurPageID = wpReady then
+    ShowReadyFacts();
   if (CurPageID = wpFinished) and (LastResult <> '') then
     if LoadStringFromFile(LastResult, Raw) then begin
       Text := String(Raw);
@@ -656,17 +1124,47 @@ begin
         P := Pos(#13, Port);
         if P > 0 then Port := Copy(Port, 1, P - 1);
         Port := Trim(Port);
-        { Its own label: the finished label has a fixed height }
-        Connect := TNewStaticText.Create(WizardForm);
-        Connect.Parent := WizardForm.FinishedPage;
-        Connect.Left := WizardForm.FinishedLabel.Left;
-        Connect.Top := WizardForm.FinishedLabel.Top + WizardForm.FinishedLabel.Height + ScaleY(12);
-        Connect.Width := WizardForm.FinishedLabel.Width;
-        Connect.AutoSize := False;
-        Connect.WordWrap := True;
-        Connect.Height := ScaleY(60);
-        Connect.Font.Style := [fsBold];
-        Connect.Caption := 'Connect to ' + First + ', port ' + Port + '.';
+        ConnectText := First + ':' + Port;
+        { A navy card with the address to connect to, and a button to copy it }
+        Card := TPanel.Create(WizardForm);
+        Card.Parent := WizardForm.FinishedPage;
+        Card.Left := WizardForm.FinishedLabel.Left;
+        Card.Top := WizardForm.FinishedLabel.Top + WizardForm.FinishedLabel.Height + ScaleY(14);
+        Card.Width := WizardForm.FinishedLabel.Width;
+        Card.Height := ScaleY(78);
+        Card.BevelOuter := bvNone;
+        Card.ParentBackground := False;
+        Card.StyleElements := [];
+        Card.Color := brNavy;
+        Say := TNewStaticText.Create(Card);
+        Say.Parent := Card;
+        Say.Left := ScaleX(14);
+        Say.Top := ScaleY(10);
+        Say.StyleElements := [];
+        Say.Font.Color := brSlate;
+        Say.Color := brNavy;
+        Say.Caption := 'Connect to';
+        Say := TNewStaticText.Create(Card);
+        Say.Parent := Card;
+        Say.Left := ScaleX(14);
+        Say.Top := ScaleY(28);
+        Say.Font.Size := 13;
+        Say.Font.Style := [fsBold];
+        Say.StyleElements := [];
+        Say.Font.Color := brGold;
+        Say.Color := brNavy;
+        Say.Caption := ConnectText;
+        CopyBtn := TNewButton.Create(Card);
+        CopyBtn.Parent := Card;
+        CopyBtn.Caption := 'Copy address';
+        CopyBtn.Left := Card.Width - ScaleX(120);
+        CopyBtn.Top := ScaleY(26);
+        CopyBtn.Width := ScaleX(104);
+        CopyBtn.Height := ScaleY(26);
+        CopyBtn.OnClick := @CopyAddress;
+        { The option to open the settings goes under it }
+        WizardForm.RunList.Top := Card.Top + Card.Height + ScaleY(12);
+        WizardForm.RunList.Height := ScaleY(34);
       end;
     end;
 end;
@@ -770,47 +1268,6 @@ begin
   Result := Text;
 end;
 
-{ In plain words, before anything is installed }
-function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo,
-  MemoTypeInfo, MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;
-var
-  Text, Line: String;
-begin
-  Text := '';
-  if KeepChosen() then begin
-    Result := Space + 'The program is updated; its settings, passwords and' + NewLine +
-              Space + 'firewall rule stay as they are.' + NewLine + NewLine + MemoDirInfo;
-    Exit;
-  end;
-  if not IsGiven('Profile') then begin
-    if ChosenProfile() = 'Locked' then
-      Line := 'You approve every connection.' + NewLine + Space + 'People log in with a Windows account.'
-    else if ChosenProfile() = 'Legacy' then
-      Line := 'Remote users are told, not asked.' + NewLine + Space + 'The session is not encrypted.' + NewLine + Space + 'The classic password is only obfuscated.'
-    else
-      Line := 'Connections are allowed after 10 seconds unless you refuse.' + NewLine + Space + 'People log in with the password or a Windows account, encrypted.';
-    Text := Text + Space + Line + NewLine;
-  end;
-  Text := Text + Space + 'A banner and a blinking tray icon show while anyone is connected.' + NewLine;
-  if not IsGiven('Who') then begin
-    if WhoTeam.Checked then
-      Text := Text + Space + 'Only the gateway ' + Trim(GatewayEdit.Text) + ' can reach port ' + Trim(PortEdit.Text) + '.' + NewLine
-    else if FirewallBox.ItemIndex = 1 then
-      Text := Text + Space + 'Any network can reach port ' + Trim(PortEdit.Text) + '.' + NewLine
-    else if FirewallBox.ItemIndex = 2 then
-      Text := Text + Space + 'Only ' + Trim(FirewallList.Text) + ' can reach port ' + Trim(PortEdit.Text) + '.' + NewLine
-    else
-      Text := Text + Space + 'Only this network can reach port ' + Trim(PortEdit.Text) + '.' + NewLine;
-    if RunUser.Checked then
-      Text := Text + Space + 'It runs only when you are signed in.' + NewLine
-    else
-      Text := Text + Space + 'It runs as a service and starts with Windows.' + NewLine;
-  end;
-  if Trim(AdvancedLines) <> '' then
-    Text := Text + Space + 'Your advanced settings are added.' + NewLine;
-  Result := Text + NewLine + MemoDirInfo;
-end;
-
 { Before a file is copied: does what was asked for make sense? }
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
@@ -838,15 +1295,26 @@ begin
   end;
 end;
 
+{ What Setup is doing, in words, while the progress bar waits }
+procedure Status(const Text: String);
+begin
+  WizardForm.StatusLabel.Caption := Text;
+  WizardForm.FilenameLabel.Caption := '';
+  WizardForm.StatusLabel.Repaint();
+  WizardForm.Repaint();
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   Output, Mode, ResFile: String;
   Code, UserCode: Integer;
   Setup, Server: String;
 begin
-  if CurStep = ssInstall then
+  if CurStep = ssInstall then begin
     { The programs are in use until they stop }
+    Status('Stopping the earlier version...');
     StopEverything();
+  end;
 
   if CurStep = ssPostInstall then begin
     Setup := ExpandConstant('{app}\heraldvnc-setup.exe');
@@ -855,6 +1323,7 @@ begin
     LastResult := ResFile;
 
     { The settings, the password, the firewall }
+    Status('Applying your settings and the firewall rule...');
     Code := Run(Setup, '-apply ' + EngineArgs() + ' /Part=machine /ServerExe=' +
                 Q(Server) + ' /ResultFile=' + Q(ResFile) +
                 ' /EngineLog=' + Q(LogFile()), Output);
@@ -878,14 +1347,17 @@ begin
            IntToStr(UserCode) + ')');
     if Mode = 'service' then begin
       { A service from an earlier install goes first }
+      Status('Registering the service...');
       Quietly(Server, '-unregister');
       Code := Run(Server, '-register', Output);
       if Code <> 0 then
         Fail('the service could not be registered ' + Output);
+      Status('Starting the service...');
       Code := Run(ExpandConstant('{sys}\net.exe'), 'start ' + ServiceName, Output);
       if Code <> 0 then
         Fail('the service could not be started: ' + Output);
       { Running, and listening: the Application event log says why not }
+      Status('Checking that it answers...');
       Code := Run(Setup, '-probe', Output);
       if Code <> 0 then
         Fail(Output + ' (HeraldVNC setup code ' + IntToStr(Code) + ')');
