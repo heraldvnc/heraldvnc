@@ -388,10 +388,6 @@ bool VNCServerWin32::addClientShown() const {
   return STrayIconThread::showAddClient;
 }
 
-bool VNCServerWin32::indicatorDisabled() const {
-  return indicatorDisabledByPolicy();
-}
-
 bool VNCServerWin32::getClientsInfo(ListConnInfo* LCInfo) {
   return queueCommand(GetClientsInfo, LCInfo, 0);
 }
@@ -1063,10 +1059,8 @@ void VNCServerWin32::agentExited()
 bool VNCServerWin32::agentExpected()
 {
   // Without the service there is no agent; on the lock and logon screens
-  // the server asks itself; the organization may have turned the
-  // notifications off (D20)
-  if (!isServiceProcess() || agentServer.user().empty() ||
-      indicatorDisabledByPolicy())
+  // the server asks itself
+  if (!isServiceProcess() || agentServer.user().empty())
     return false;
   return (localState == access::Local::Active) ||
          (localState == access::Local::SecureDesktop);
@@ -1133,8 +1127,6 @@ void VNCServerWin32::sendHello(int client)
     policy |= agent::PolicyDisableClose;
   if (isServiceProcess())
     policy |= agent::PolicyService;
-  if (indicatorDisabledByPolicy())
-    policy |= agent::PolicyIndicatorOff;
   if (!showTrayIcon)
     policy |= agent::PolicyNoTrayIcon;
   if (STrayIconThread::showAddClient)
@@ -1162,7 +1154,6 @@ Notifier::Settings VNCServerWin32::notifierSettings()
   if (!Notifier::parseBannerSize((const char*)bannerSize, &s.bannerSize))
     vlog.error(_("Unknown BannerSize \"%s\", using Medium"),
                (const char*)bannerSize);
-  s.indicatorOff = indicatorDisabledByPolicy();
   return s;
 }
 

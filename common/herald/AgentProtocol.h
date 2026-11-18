@@ -82,8 +82,8 @@ namespace herald {
       PolicyDisableOptions = 1,
       PolicyDisableClose = 2,
       PolicyService = 4,
-      // The organization turned the toast, banner and blinking off (D20)
-      PolicyIndicatorOff = 8,
+      // 8 was PolicyIndicatorOff (D20); nobody can turn the indicators off
+      // any more (D73), so the bit is unused: don't reuse it
       // No tray icon (ShowTrayIcon off); the toast, banner and prompts
       // stay
       PolicyNoTrayIcon = 16,

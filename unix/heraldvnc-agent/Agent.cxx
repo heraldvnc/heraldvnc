@@ -49,7 +49,7 @@ static const size_t MaxQueued = 256 * 1024;
 Agent::Agent(int fd_)
   : fd(fd_), readNotifier(nullptr), writeNotifier(nullptr), beat(nullptr),
     lockPoll(nullptr), prompt(nullptr), banners(nullptr),
-    tray(nullptr), toastSeconds(5), announcePending(false), indicatorOff(false), locked(false),
+    tray(nullptr), toastSeconds(5), announcePending(false), locked(false),
     lockKnown(false)
 {
   fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
@@ -106,8 +106,6 @@ Agent::~Agent()
 void Agent::announce()
 {
   announcePending = false;
-  if (indicatorOff)
-    return;
   prompt->announce(sessions, toastSeconds);
 }
 
@@ -176,7 +174,7 @@ void Agent::bannerClicked(const QPoint& pos)
 // someone new
 void Agent::showSessions()
 {
-  banners->setSessions(indicatorOff ? std::vector<Session>() : sessions);
+  banners->setSessions(sessions);
   if (tray)
     tray->setSessions(sessions);
   prompt->setSessions(sessions);
@@ -333,11 +331,10 @@ void Agent::handle(agent::MessageReader& msg)
         QApplication::exit(1);
         return;
       }
-      indicatorOff = (flags & agent::PolicyIndicatorOff) != 0;
-      prompt->setAnnounceSeconds(indicatorOff ? 0 : toastSeconds);
+      prompt->setAnnounceSeconds(toastSeconds);
       banners->setSize(size);
       banners->setReserveSpace((flags & agent::PolicyBannerReserveSpace) != 0);
-      banners->setEnabled(banner && !indicatorOff);
+      banners->setEnabled(banner);
       // The tray icon only if the server wants one; the rest shows either way
       if (!(flags & agent::PolicyNoTrayIcon) && !tray) {
         tray = new Tray();
@@ -376,8 +373,7 @@ void Agent::handle(agent::MessageReader& msg)
         QApplication::exit(1);
         return;
       }
-      bool announce = hasNewSession(sessions, now_) && toastSeconds > 0 &&
-                      !indicatorOff;
+      bool announce = hasNewSession(sessions, now_) && toastSeconds > 0;
       sessions = now_;
       showSessions();
       // Someone waiting for an answer is announced by the prompt itself: the

@@ -188,15 +188,6 @@ DWORD VNCServerService::serviceMain(int /*argc*/, char* /*argv*/ [])
           "can't be made readable by administrators only"));
     }
 
-    // Whatever the Log setting says, an administrator must be able to see
-    // that remote users won't be announced on this machine (D20)
-    if (indicatorDisabledByPolicy())
-      rfb::win32::reportEvent(Name, EVENTLOG_WARNING_TYPE, "Policy",
-        _("The connection indicator is turned off by policy "
-          "(DisableIndicator under HKLM\\SOFTWARE\\Policies\\HeraldVNC\\Server): "
-          "no notification or banner is shown when someone connects; "
-          "connections are still logged"));
-
     if (!installIsSafe())
       return ERROR_ACCESS_DENIED;
 

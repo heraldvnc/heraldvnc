@@ -140,7 +140,6 @@ void Agent::handle(MessageReader& msg)
       if (version != ProtocolVersion)
         vlog.info(_("The server speaks agent protocol %u, we speak %u"),
                   version, ProtocolVersion);
-      settings.indicatorOff = flags & PolicyIndicatorOff;
       settings.bannerReserve = flags & PolicyBannerReserveSpace;
       {
         const std::lock_guard<std::mutex> a(lock);
@@ -148,8 +147,7 @@ void Agent::handle(MessageReader& msg)
       }
       notifier->setSettings(settings);
       toastSeconds = settings.toastSeconds;
-      indicatorOff = settings.indicatorOff;
-      prompt->setAnnounceSeconds(indicatorOff ? 0 : toastSeconds);
+      prompt->setAnnounceSeconds(toastSeconds);
 
       // The tray icon only if the server wants one; everything else we
       // show stays either way
@@ -195,7 +193,7 @@ void Agent::handle(MessageReader& msg)
       shownSessions = sessions;
       notifier->update(sessions);
       prompt->setSessions(sessions);
-      if (announce && (toastSeconds > 0) && !indicatorOff)
+      if (announce && (toastSeconds > 0))
         prompt->announce(sessions, toastSeconds);
       return;
     }
@@ -301,12 +299,6 @@ bool Agent::optionsDisabled() const
 {
   const std::lock_guard<std::mutex> a(lock);
   return policy & PolicyDisableOptions;
-}
-
-bool Agent::indicatorDisabled() const
-{
-  const std::lock_guard<std::mutex> a(lock);
-  return policy & PolicyIndicatorOff;
 }
 
 void Agent::disconnectSession(uint64_t id)

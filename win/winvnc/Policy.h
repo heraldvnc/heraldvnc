@@ -41,11 +41,6 @@ namespace winvnc {
   bool policyString(const char* name, std::string* value);
   bool policyDword(const char* name, unsigned long* value);
 
-  // DisableIndicator (DWORD, non-zero): no toast, no banner, no blinking
-  // tray icon while someone is connected. The tray and the logs still
-  // record every connection (HV-NOT-4).
-  bool indicatorDisabledByPolicy();
-
 };
 
 #endif

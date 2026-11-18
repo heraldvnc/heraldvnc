@@ -287,7 +287,7 @@ public:
     case WM_TIMER:
       if (wParam == TIMER_BLINK) {
         // While anyone is connected, alternate with the dim frame
-        if (inUse && !thread.server.indicatorDisabled()) {
+        if (inUse) {
           blinkOn = !blinkOn;
           setIcon(currentIcon());
         }
@@ -309,7 +309,7 @@ public:
       setIcon(currentIcon());
       // On the taskbar, not hidden in the overflow, while anyone is
       // connected (D53)
-      visibility.update(inUse && !thread.server.indicatorDisabled());
+      visibility.update(inUse);
 
       return 0;
 
