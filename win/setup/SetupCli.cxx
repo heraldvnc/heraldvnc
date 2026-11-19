@@ -621,6 +621,25 @@ bool runSetupCommand(int argc, char** argv, int* exitCode)
     *exitCode = apply_(rest, true);
     return true;
   }
+  if (strcasecmp(argv[1], "-defaults") == 0) {
+    // The settings a setup with this profile and use ends up with, one
+    // Name=value per line: the wizard's Advanced page starts from them
+    Profile p = Profile::Standard;
+    std::string use = "Both";
+    for (const std::string& a : rest) {
+      std::string l = lowerOf(a);
+      if (l.compare(0, 9, "/profile=") == 0)
+        parseProfile(a.substr(9), &p);
+      else if (l.compare(0, 5, "/use=") == 0)
+        use = a.substr(5);
+    }
+    std::string text;
+    for (const auto& kv : effectiveSettings(p, use))
+      text += kv.first + "=" + kv.second + "\r\n";
+    say(text);
+    *exitCode = Ok;
+    return true;
+  }
   if (strcasecmp(argv[1], "-given") == 0) {
     // Which install options the ini and the arguments already give: the
     // installer's wizard doesn't ask about those

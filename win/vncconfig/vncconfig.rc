@@ -104,7 +104,7 @@ BEGIN
     EDITTEXT        IDC_APPROVAL_MINUTES,142,44,30,13,ES_NUMBER
     LTEXT           "Wait after a refusal (seconds):",IDC_STATIC,179,46,133,10
     EDITTEXT        IDC_COOLDOWN_SECONDS,314,44,30,13,ES_NUMBER
-    CONTROL         "Only accept connections with a user name",IDC_REQUIRE_NAMED,
+    CONTROL         "Only accept logins with a verified user name",IDC_REQUIRE_NAMED,
                     "Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,64,337,10
     CONTROL         "Let remote users use UAC prompts and the lock screen",
                     IDC_REMOTE_SECURE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,78,337,10

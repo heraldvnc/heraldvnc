@@ -87,7 +87,7 @@ static IntParameter cooldownSecondsParam("CooldownSeconds",
   _("Seconds after a refusal before the same remote user may try again"),
   10, 3, 600);
 static BoolParameter requireUserNameParam("RequireNamedUsers",
-  _("Only accept logins that carry a user name"), false);
+  _("Only accept logins with a verified user name (a Windows account, or a name a trusted gateway vouches for)"), false);
 static BoolParameter allowRaiseModeParam("AllowRaiseMode",
   _("Let the local user make the access mode stricter for their session"),
   true);
@@ -96,9 +96,6 @@ static BoolParameter remoteSecureDesktopParam("RemoteSecureDesktop",
     "logon screens"), true);
 
 static LogWriter accessLog("Access");
-static BoolParameter showTrayIcon("ShowTrayIcon",
-  _("Show the configuration applet in the system tray"), true);
-
 static BoolParameter bannerReserveSpace("BannerReserveSpace",
   _("Make the banner keep its space at the top like a taskbar, so windows "
     "are moved down for it; off, it floats above everything and moves "
@@ -292,7 +289,7 @@ int VNCServerWin32::run() {
 
   // - Create the tray icon (if possible). The service's tray is in
   //   the agent, which runs as the signed-in user.
-  if (showTrayIcon && !isServiceProcess())
+  if (!isServiceProcess())
 	  trayIcon = new STrayIconThread(*this, IDI_ICON, IDI_CONNECTED,
                                  IDI_ICON_DISABLE, IDI_CONNECTED_DISABLE,
                                  IDI_CONNECTED_BLINK, IDR_TRAY);
@@ -1127,8 +1124,6 @@ void VNCServerWin32::sendHello(int client)
     policy |= agent::PolicyDisableClose;
   if (isServiceProcess())
     policy |= agent::PolicyService;
-  if (!showTrayIcon)
-    policy |= agent::PolicyNoTrayIcon;
   if (STrayIconThread::showAddClient)
     policy |= agent::PolicyShowAddClient;
   if (bannerReserveSpace)

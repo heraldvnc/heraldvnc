@@ -335,8 +335,8 @@ void Agent::handle(agent::MessageReader& msg)
       banners->setSize(size);
       banners->setReserveSpace((flags & agent::PolicyBannerReserveSpace) != 0);
       banners->setEnabled(banner);
-      // The tray icon only if the server wants one; the rest shows either way
-      if (!(flags & agent::PolicyNoTrayIcon) && !tray) {
+      // The tray icon is always there (D73)
+      if (!tray) {
         tray = new Tray();
         connect(tray, SIGNAL(disconnectAll()), this, SLOT(disconnectAll()));
         connect(tray, SIGNAL(setClient(quint64, int)),
@@ -345,9 +345,6 @@ void Agent::handle(agent::MessageReader& msg)
                 this, SLOT(giveControl(quint64)));
         connect(tray, SIGNAL(raiseMode(int)), this, SLOT(raiseMode(int)));
         tray->setSessions(sessions);
-      } else if ((flags & agent::PolicyNoTrayIcon) && tray) {
-        delete tray;
-        tray = nullptr;
       }
       return;
     }

@@ -128,13 +128,14 @@ static const KeyInfo settingsKeys[] = {
   NUM("CooldownSeconds", 3, 600),
   FLAG("AllowRaiseMode", true),
   FLAG("RemoteSecureDesktop", true),
-  FLAG("ShowTrayIcon", true),
   FLAG("ShowBanner", true),
   CHOICE("BannerSize", "Small,Medium,Large"),
   FLAG("BannerReserveSpace", true),
   NUM("NotificationSeconds", 3, 10),
   FLAG("AcceptKeyEvents", true),
   FLAG("AcceptPointerEvents", true),
+  FLAG("AcceptCutText", true),
+  FLAG("SendCutText", true),
   FLAG("DisableLocalInputs", true),
   FLAG("RemoveWallpaper", true),
   FLAG("AlwaysShared", true),
@@ -559,6 +560,38 @@ bool parseArguments(const std::vector<std::string>& args, Layer* out,
 
 // ---- profiles -----------------------------------------------------------
 
+static const struct { const char* name; const char* value; } defaults[] = {
+  {"AllowSeconds", "10"}, {"PromptSeconds", "30"}, {"ApprovalMinutes", "60"},
+  {"CooldownSeconds", "10"}, {"RequireNamedUsers", "0"},
+  {"AllowRaiseMode", "1"}, {"RemoteSecureDesktop", "1"},
+  {"ShowBanner", "1"}, {"BannerSize", "Medium"},
+  {"BannerReserveSpace", "0"}, {"NotificationSeconds", "5"},
+  {"AcceptKeyEvents", "1"}, {"AcceptPointerEvents", "1"},
+  {"AcceptCutText", "1"}, {"SendCutText", "1"},
+  {"DisableLocalInputs", "0"}, {"RemoveWallpaper", "0"},
+  {"AlwaysShared", "0"}, {"NeverShared", "0"},
+  {"IdleTimeout", "0"}, {"MaxConnectionTime", "0"},
+  // the access mode before a profile says otherwise
+  {"AccessMode", "AllowUnlessRefused"},
+};
+
+const char* defaultOf(const std::string& name)
+{
+  std::string l = lower(name);
+  for (const auto& d : defaults)
+    if (lower(d.name) == l)
+      return d.value;
+  return nullptr;
+}
+
+Values defaultSettings()
+{
+  Values v;
+  for (const auto& d : defaults)
+    v[d.name] = d.value;
+  return v;
+}
+
 const char* profileName(Profile p)
 {
   switch (p) {
@@ -613,6 +646,16 @@ Layer profileLayer(Profile p)
     break;
   }
   return l;
+}
+
+Values effectiveSettings(Profile p, const std::string& use)
+{
+  Values v = defaultSettings();
+  for (const auto& kv : profileLayer(p).settings)
+    v[kv.first] = kv.second;
+  if (lower(use) == "unattended")
+    v["AccessMode"] = "Unattended";
+  return v;
 }
 
 // ---- password shape -----------------------------------------------------

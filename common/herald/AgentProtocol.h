@@ -84,9 +84,8 @@ namespace herald {
       PolicyService = 4,
       // 8 was PolicyIndicatorOff (D20); nobody can turn the indicators off
       // any more (D73), so the bit is unused: don't reuse it
-      // No tray icon (ShowTrayIcon off); the toast, banner and prompts
-      // stay
-      PolicyNoTrayIcon = 16,
+      // 16 was PolicyNoTrayIcon (ShowTrayIcon off); the tray icon can't be
+      // turned off any more (D73): the bit is unused, don't reuse it
       // "Add new client" in the tray menu (ShowAddNewClient)
       PolicyShowAddClient = 32,
       // The banner is a dock window that reserves its space at the top

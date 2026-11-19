@@ -82,8 +82,24 @@ namespace setup {
     bool exportable;        // goes into an exported ini
   };
 
+  enum class Profile { Locked, Standard, Legacy };
+
   // The key in a section, found whatever its case; null if there is none
   const KeyInfo* findKey(Section section, const std::string& name);
+  // What the server does when the setting isn't given (from the server's own
+  // definitions; a test checks it), or null if the setting has no plain
+  // default (lists, hosts, text)
+  const char* defaultOf(const std::string& name);
+
+  // Every default we know, name -> canonical value
+  Values defaultSettings();
+
+  // What a setup with this profile and use ends up with when nothing else is
+  // said: the defaults, the profile over them, and Unattended use over the access
+  // mode. The wizard's Advanced page shows these, and only what the user
+  // changes from them is added.
+  Values effectiveSettings(Profile p, const std::string& use);
+
   // Every key of a section (to check them against the server, in tests)
   std::vector<const KeyInfo*> keys(Section section);
 
@@ -106,7 +122,6 @@ namespace setup {
                       std::string* config, std::vector<Problem>* problems);
   bool isInnoSwitch(const std::string& name);
 
-  enum class Profile { Locked, Standard, Legacy };
   const char* profileName(Profile p);
   bool parseProfile(const std::string& name, Profile* p);
 

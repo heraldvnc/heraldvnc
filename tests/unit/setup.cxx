@@ -724,6 +724,55 @@ TEST(SetupResolve, theWizardsAnswersFillOnlyWhatIsLeftOpen)
   EXPECT_EQ(top.settings["AllowSeconds"], "20");
 }
 
+// ---- the defaults the Advanced page starts from -------------------------------
+
+TEST(SetupDefaults, everyDefaultIsAValidValueOfItsSetting)
+{
+  for (const auto& kv : defaultSettings()) {
+    const KeyInfo* k = findKey(Section::Settings, kv.first);
+    ASSERT_NE(k, nullptr) << kv.first;
+    std::string c, why;
+    ASSERT_TRUE(canonicalValue(*k, kv.second, &c, &why)) << kv.first << ": " << why;
+    EXPECT_EQ(c, kv.second) << kv.first;
+  }
+}
+
+TEST(SetupDefaults, theProfilesChangeTheAccessModeAndTheLoginsNotTheRest)
+{
+  Values std_ = effectiveSettings(Profile::Standard, "Both");
+  EXPECT_EQ(std_["AccessMode"], "AllowUnlessRefused");
+  EXPECT_EQ(std_["AllowSeconds"], "10");
+  EXPECT_EQ(std_["ShowBanner"], "1");
+  Values locked = effectiveSettings(Profile::Locked, "Both");
+  EXPECT_EQ(locked["AccessMode"], "RequireReject");
+  EXPECT_EQ(locked["RequireNamedUsers"], "1");
+  EXPECT_EQ(locked["NotificationSeconds"], "5");
+  EXPECT_EQ(effectiveSettings(Profile::Legacy, "Both")["AccessMode"], "NotifyOnly");
+}
+
+TEST(SetupDefaults, nobodyAtThePCMeansUnattended)
+{
+  EXPECT_EQ(effectiveSettings(Profile::Standard, "Unattended")["AccessMode"], "Unattended");
+  EXPECT_EQ(effectiveSettings(Profile::Standard, "unattended")["AccessMode"], "Unattended");
+  EXPECT_EQ(effectiveSettings(Profile::Standard, "Attended")["AccessMode"], "AllowUnlessRefused");
+}
+
+TEST(SetupDefaults, theClipboardAndInputSettingsAreOnByDefault)
+{
+  Values d = defaultSettings();
+  for (const char* k : {"AcceptKeyEvents", "AcceptPointerEvents", "AcceptCutText", "SendCutText"})
+    EXPECT_EQ(d[k], "1") << k;
+  EXPECT_EQ(d["DisableLocalInputs"], "0");
+  EXPECT_EQ(d["RemoveWallpaper"], "0");
+}
+
+TEST(SetupDefaults, defaultOfFindsOneWhateverTheCase)
+{
+  ASSERT_NE(defaultOf("showbanner"), nullptr);
+  EXPECT_STREQ(defaultOf("ShowBanner"), "1");
+  EXPECT_EQ(defaultOf("Hosts"), nullptr);
+}
+
 // ---- export ----------------------------------------------------------------------
 
 TEST(SetupExport, holdsNoSecretNorAnythingAboutThisMachine)
@@ -802,4 +851,16 @@ TEST(SetupResolve, aPasswordOnTheCommandLineIsWarnedAbout)
   ASSERT_TRUE(resolveOk(in, &plan, &p));
   for (const std::string& w : plan.warnings)
     EXPECT_EQ(w.find("command line"), std::string::npos);
+}
+
+TEST(SetupKeys, theTrayIconHasNoSwitch)
+{
+  // Nobody can turn the indicators off (D73): the setting is gone, so an ini or an
+  // argument that names it is refused, not ignored
+  EXPECT_EQ(findKey(Section::Settings, "ShowTrayIcon"), nullptr);
+  Layer l;
+  std::vector<Problem> p;
+  EXPECT_FALSE(parseIni("[Settings]\nShowTrayIcon=0\n", &l, &p));
+  EXPECT_TRUE(hasCode(p, UnknownKey));
+  EXPECT_EQ(defaultOf("ShowTrayIcon"), nullptr);
 }
