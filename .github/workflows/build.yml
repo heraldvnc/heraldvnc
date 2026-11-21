@@ -49,6 +49,7 @@ jobs:
         with:
           name: Linux (Ubuntu)
           path: build/tigervnc-*.tar.gz
+          retention-days: 1
       - name: Test
         continue-on-error: true
         working-directory: build
@@ -58,6 +59,7 @@ jobs:
         with:
           name: test-results-linux
           path: build/tests/unit/test-results.xml
+          retention-days: 1
 
   report-linux:
     name: Unit tests (Linux)
@@ -118,6 +120,7 @@ jobs:
         with:
           name: Linux (Ubuntu, everything disabled)
           path: build/tigervnc-*.tar.gz
+          retention-days: 1
       - name: Test
         continue-on-error: true
         working-directory: build
@@ -127,6 +130,7 @@ jobs:
         with:
           name: test-results-all-disabled
           path: build/tests/unit/test-results.xml
+          retention-days: 1
 
   report-all-disabled:
     name: Unit tests (Linux, everything disabled)
@@ -195,6 +199,7 @@ jobs:
         with:
           name: Windows
           path: build/release/tigervnc*.exe
+          retention-days: 1
       - name: Test
         continue-on-error: true
         working-directory: build
@@ -204,6 +209,7 @@ jobs:
         with:
           name: test-results-windows
           path: build/tests/unit/test-results.xml
+          retention-days: 1
 
   report-windows:
     name: Unit tests (Windows)
@@ -252,6 +258,7 @@ jobs:
         with:
           name: macOS
           path: build/release/TigerVNC-*.dmg
+          retention-days: 1
       - name: Test
         continue-on-error: true
         working-directory: build
@@ -261,6 +268,7 @@ jobs:
         with:
           name: test-results-macos
           path: build/tests/unit/test-results.xml
+          retention-days: 1
 
   report-macos:
     name: Unit tests (macOS)
@@ -300,6 +308,7 @@ jobs:
         with:
           name: Java (${{ matrix.java }})
           path: java/build/VncViewer.jar
+          retention-days: 1
 
   build-packages:
     timeout-minutes: 20
@@ -326,3 +335,4 @@ jobs:
         with:
           name: Packages (${{ matrix.target }})
           path: .github/containers/${{ matrix.target }}/result
+          retention-days: 1

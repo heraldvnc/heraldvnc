@@ -37,6 +37,7 @@ jobs:
         with:
           name: heraldvnc-server-windows-x64
           path: build/stage
+          retention-days: 3
       - uses: actions/upload-artifact@v7
         with:
           name: unit-tests-windows-x64
@@ -71,6 +72,7 @@ jobs:
         with:
           name: heraldvnc-installer-windows-x64
           path: out/*.exe
+          retention-days: 7
 
   installer-engine-windows:
     name: Installer engine (Windows)
