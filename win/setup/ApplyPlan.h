@@ -97,11 +97,13 @@ namespace hvsetup {
                            const std::string& text) = 0;
     virtual bool removeFile(const std::string& path) = 0;
     // Windows Firewall: an inbound rule for the TCP port, from remote (\"Any\",
-    // \"LocalSubnet\" or a list of addresses), replacing any of that name
+    // \"LocalSubnet\" or a list of addresses), replacing any of that name; profiles is "any" or
+    // a list of "domain", "private", "public"
     virtual bool setFirewallRule(const std::string& name,
                                  const std::string& port,
                                  const std::string& remote,
-                                 const std::string& program) = 0;
+                                 const std::string& program,
+                                 const std::string& profiles) = 0;
     virtual bool removeFirewallRule(const std::string& name) = 0;
   };
 

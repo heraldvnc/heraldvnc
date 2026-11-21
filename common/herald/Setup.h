@@ -164,7 +164,10 @@ namespace setup {
     std::string secret;
     std::string hash, readOnlyHash;
     // The addresses the firewall rule allows: "subnet", "any" or a list
+    // (a list may start with "subnet," for the local network and more)
     std::string firewall;
+    // The rule also covers public networks (Domain and Private otherwise)
+    bool firewallPublic = false;
     std::vector<std::string> warnings;
   };
 

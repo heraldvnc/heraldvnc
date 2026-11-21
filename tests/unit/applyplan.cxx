@@ -101,9 +101,11 @@ public:
   std::vector<std::string> fw;
   bool failFirewall = false;
   bool setFirewallRule(const std::string& name, const std::string& port,
-                       const std::string& remote, const std::string& program) override {
+                       const std::string& remote, const std::string& program,
+                       const std::string& profiles) override {
     if (failFirewall) return false;
-    fw.push_back("set " + name + " " + port + " " + remote + " " + program);
+    fw.push_back("set " + name + " " + port + " " + remote + " " + program +
+                 " " + profiles);
     return true;
   }
   bool removeFirewallRule(const std::string& name) override {
@@ -502,14 +504,22 @@ TEST(ApplyPlan, theSecretNeverReachesTheLog)
 
 TEST(ApplyPlan, theFirewallRuleFollowsThePortAndTheScope)
 {
-  struct { std::vector<std::string> args; const char* want; } cases[] = {
-    { {"/AccountsOnly"}, "set HeraldVNC Server 5900 LocalSubnet " },
-    { {"/AccountsOnly", "/Port=5901", "/Firewall=any"}, "set HeraldVNC Server 5901 Any " },
+  const char* dp = " domain,private";
+  struct { std::vector<std::string> args; const char* want; const char* profiles; } cases[] = {
+    { {"/AccountsOnly"}, "set HeraldVNC Server 5900 LocalSubnet ", dp },
+    { {"/AccountsOnly", "/PublicNetworks=1"}, "set HeraldVNC Server 5900 LocalSubnet ", " any" },
+    { {"/AccountsOnly", "/Port=5901", "/Firewall=any"}, "set HeraldVNC Server 5901 Any ", dp },
     { {"/AccountsOnly", "/Firewall=10.0.0.5,192.168.1.0/24"},
-      "set HeraldVNC Server 5900 10.0.0.5,192.168.1.0/24 " },
+      "set HeraldVNC Server 5900 10.0.0.5,192.168.1.0/24 ", dp },
+    // a gateway alone: only its address
     { {"/AccountsOnly", "/Who=guacamole", "/Gateway=10.0.0.5"},
-      "set HeraldVNC Server 5900 10.0.0.5 " },
-    { {"/AccountsOnly", "/Firewall=none"}, "remove HeraldVNC Server" },
+      "set HeraldVNC Server 5900 10.0.0.5 ", dp },
+    // the local network and a gateway: both, whether Who says so or not
+    { {"/AccountsOnly", "/Who=both", "/Gateway=203.0.113.5,10.9.0.0/24"},
+      "set HeraldVNC Server 5900 LocalSubnet,203.0.113.5,10.9.0.0/24 ", dp },
+    { {"/AccountsOnly", "/Gateway=203.0.113.5"},
+      "set HeraldVNC Server 5900 LocalSubnet,203.0.113.5 ", dp },
+    { {"/AccountsOnly", "/Firewall=none"}, "remove HeraldVNC Server", "" },
   };
   for (auto& c : cases) {
     MemoryStore st;
@@ -521,7 +531,7 @@ TEST(ApplyPlan, theFirewallRuleFollowsThePortAndTheScope)
     ASSERT_EQ(env.fw.size(), 1u) << c.args.back();
     std::string want = c.want;
     if (want.compare(0, 3, "set") == 0)
-      want += "C:\\\\hv\\\\server.exe";
+      want += std::string("C:\\\\hv\\\\server.exe") + c.profiles;
     EXPECT_EQ(env.fw[0], want);
   }
 }

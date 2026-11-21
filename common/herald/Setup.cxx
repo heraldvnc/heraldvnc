@@ -94,10 +94,11 @@ static const char* const SecTypes =
 static const KeyInfo installKeys[] = {
   CHOICE("Profile", "Locked,Standard,Legacy"),
   CHOICE("Use", "Attended,Unattended,Both"),
-  CHOICE("Who", "Me,Guacamole,Network"),
+  CHOICE("Who", "Network,Guacamole,Both"),
   LIST("Gateway", nullptr),
   NUM("Port", 1, 65535),
   TEXT("Firewall", true),
+  FLAG("PublicNetworks", false),
   CHOICE("Mode", "Service,User"),
   FLAG("Autostart", true),
   TEXT("AllowedGroup", true),
@@ -498,7 +499,12 @@ bool isInnoSwitch(const std::string& name)
   if (l.compare(0, 2, "sl") == 0 && l.size() > 2 &&
       l.find_first_not_of("0123456789", 2) == std::string::npos)
     return true;
-  if (l == "spawnwnd" || l == "notifywnd" || l == "initprocwnd")
+  // Setup starts itself again when it asks for administrator rights (a
+  // double click) and passes the windows to talk to, whatever it calls
+  // them: /SPAWNWND, /NOTIFYWND, /INITPROCWND, /FIRSTWND, ...
+  if (l.size() > 3 && l.compare(l.size() - 3, 3, "wnd") == 0)
+    return true;
+  if (l == "secondphase")
     return true;
   return l == "nocloseapplications" || l == "help" || l == "?";
 }
@@ -737,9 +743,13 @@ bool resolve(const Inputs& in, Plan* plan, std::vector<Problem>* problems)
 
   // The answers act on a fresh install, or when asked for
   std::string use = install.count("Use") ? install["Use"] : "Both";
-  std::string who = install.count("Who") ? install["Who"] : "";
+  // Who is left out: a gateway means both it and the local network, no
+  // gateway means the local network (D81)
+  std::string who = install.count("Who") ? lower(install["Who"]) : "";
+  if (who.empty())
+    who = install.count("Gateway") ? "both" : "network";
   bool answers = p.profileApplied || install.count("Use") ||
-                 install.count("Who");
+                 install.count("Who") || install.count("Gateway");
 
   if (answers && use == "Unattended")
     p.settings["AccessMode"] = "Unattended";
@@ -758,30 +768,38 @@ bool resolve(const Inputs& in, Plan* plan, std::vector<Problem>* problems)
     }
   }
 
-  // The firewall: the answers, then the option itself
+  // The firewall: the answers, then the option itself. The local network
+  // always can; a gateway's addresses are added to the rule, or are all it
+  // lets in (Who=Guacamole)
   p.firewall = "subnet";
-  if (answers && who == "Guacamole") {
+  p.firewallPublic = isOn(install, "PublicNetworks");
+  if (answers && (who == "guacamole" || who == "both")) {
     std::string gw = install.count("Gateway") ? install["Gateway"] : "";
     if (!addressList(gw)) {
       problem(problems, Conflict,
-              "Who=Guacamole needs Gateway= with the gateway's address "
-              "(or addresses)");
+              "Who=" + install["Who"] + " needs Gateway= with the gateway's "
+              "address (or addresses)");
     } else {
-      std::vector<std::string> hosts;
-      for (const std::string& a : split(gw, ","))
-        hosts.push_back("+" + a);
-      hosts.push_back("-");
-      p.settings["Hosts"] = join(hosts, ",");
+      // Only a gateway alone is also held to its addresses by the server;
+      // with the local network too the firewall alone restricts, so a PC
+      // that changes network keeps working
+      if (who == "guacamole") {
+        std::vector<std::string> hosts;
+        for (const std::string& a : split(gw, ","))
+          hosts.push_back("+" + a);
+        hosts.push_back("-");
+        p.settings["Hosts"] = join(hosts, ",");
+      }
       p.settings["TrustedGateways"] = gw;
       std::string t = p.settings["SecurityTypes"];
       if (!t.empty()) {
         t += p.profile == Profile::Legacy ? ",TLSVnc" : ",TLSPlain";
         p.settings["SecurityTypes"] = t;
       }
-      p.firewall = gw;
+      p.firewall = who == "both" ? "subnet," + gw : gw;
     }
-  } else if (install.count("Gateway") && who != "Guacamole") {
-    p.warnings.push_back("Gateway is ignored unless Who=Guacamole");
+  } else if (install.count("Gateway")) {
+    p.warnings.push_back("Gateway is ignored with Who=Network");
   }
   if (install.count("Firewall")) {
     std::string f = install["Firewall"];
@@ -795,7 +813,7 @@ bool resolve(const Inputs& in, Plan* plan, std::vector<Problem>* problems)
               "Firewall must be subnet, any, none or a list of addresses");
   }
   if (p.profile == Profile::Locked && p.profileApplied &&
-      !install.count("Firewall") && who != "Guacamole")
+      !install.count("Firewall") && who != "guacamole")
     p.warnings.push_back(
       "Locked down is meant for listed addresses: set Firewall= "
       "(the rule now allows the local subnet)");

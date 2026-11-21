@@ -335,13 +335,15 @@ bool WinEnvironment::removeFirewallRule(const std::string& name)
 bool WinEnvironment::setFirewallRule(const std::string& name,
                                      const std::string& port,
                                      const std::string& remote,
-                                     const std::string& program)
+                                     const std::string& program,
+                                     const std::string& profiles)
 {
   // Only what can be in a port and an address list
   if (port.find_first_not_of("0123456789") != std::string::npos ||
       remote.find_first_not_of("0123456789abcdefABCDEF:./,[]LocalSubnetAny")
         != std::string::npos ||
-      program.find('"') != std::string::npos)
+      program.find('"') != std::string::npos ||
+      profiles.find_first_not_of("anydomprivtel,") != std::string::npos)
     return false;
   std::string r;
   for (char c : remote)
@@ -350,7 +352,7 @@ bool WinEnvironment::setFirewallRule(const std::string& name,
   removeFirewallRule(name);
   std::string args = "advfirewall firewall add rule name=\"" + name +
                      "\" dir=in action=allow protocol=TCP localport=" + port +
-                     " remoteip=" + r + " profile=any enable=yes";
+                     " remoteip=" + r + " profile=" + profiles + " enable=yes";
   if (!program.empty())
     args += " program=\"" + program + "\"";
   return runNetsh(args, true);

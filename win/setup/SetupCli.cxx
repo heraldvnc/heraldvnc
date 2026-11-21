@@ -32,6 +32,7 @@
 #include <strings.h>
 
 #include <set>
+#include <vector>
 
 #include <rfb/PasswordHash.h>
 
@@ -604,6 +605,51 @@ static int hash_()
   return Ok;
 }
 
+// The IPv4 networks this PC is on now, as 192.168.1.0/24, one per line: the
+// "local network" the firewall rule allows, for the wizard to show
+static std::string localNetworks()
+{
+  ULONG size = 16 * 1024;
+  std::vector<char> buf(size);
+  ULONG flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST |
+                GAA_FLAG_SKIP_DNS_SERVER;
+  ULONG rc = GetAdaptersAddresses(AF_INET, flags, nullptr,
+                                  (IP_ADAPTER_ADDRESSES*)buf.data(), &size);
+  if (rc == ERROR_BUFFER_OVERFLOW) {
+    buf.resize(size);
+    rc = GetAdaptersAddresses(AF_INET, flags, nullptr,
+                              (IP_ADAPTER_ADDRESSES*)buf.data(), &size);
+  }
+  if (rc != NO_ERROR)
+    return "";
+  std::set<std::string> seen;
+  std::string text;
+  for (IP_ADAPTER_ADDRESSES* a = (IP_ADAPTER_ADDRESSES*)buf.data(); a;
+       a = a->Next) {
+    if (a->OperStatus != IfOperStatusUp || a->IfType == IF_TYPE_SOFTWARE_LOOPBACK)
+      continue;
+    for (IP_ADAPTER_UNICAST_ADDRESS* u = a->FirstUnicastAddress; u;
+         u = u->Next) {
+      if (u->Address.lpSockaddr->sa_family != AF_INET)
+        continue;
+      unsigned long ip = ntohl(((sockaddr_in*)u->Address.lpSockaddr)->sin_addr.s_addr);
+      unsigned bits = u->OnLinkPrefixLength;
+      if (bits == 0 || bits > 32 || (ip >> 24) == 127 ||
+          (ip >> 16) == 0xA9FE)       // loopback, link-local
+        continue;
+      unsigned long mask = bits == 32 ? 0xFFFFFFFFul
+                                      : (0xFFFFFFFFul << (32 - bits)) & 0xFFFFFFFFul;
+      unsigned long net = ip & mask;
+      char one[40];
+      snprintf(one, sizeof(one), "%lu.%lu.%lu.%lu/%u", (net >> 24) & 255,
+               (net >> 16) & 255, (net >> 8) & 255, net & 255, bits);
+      if (seen.insert(one).second)
+        text += std::string(one) + "\r\n";
+    }
+  }
+  return text;
+}
+
 bool runSetupCommand(int argc, char** argv, int* exitCode)
 {
   if (argc < 2)
@@ -637,6 +683,11 @@ bool runSetupCommand(int argc, char** argv, int* exitCode)
     for (const auto& kv : effectiveSettings(p, use))
       text += kv.first + "=" + kv.second + "\r\n";
     say(text);
+    *exitCode = Ok;
+    return true;
+  }
+  if (strcasecmp(argv[1], "-networks") == 0) {
+    say(localNetworks());
     *exitCode = Ok;
     return true;
   }
