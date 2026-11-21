@@ -47,6 +47,7 @@ jobs:
         with:
           name: test-results-windows-msvc
           path: build/tests/unit/test-results.xml
+          retention-days: 1
 
   report-windows-msvc:
     name: Unit tests (Windows, MSVC)
