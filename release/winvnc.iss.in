@@ -55,6 +55,7 @@ RestartIfNeededByRun=no
 ; Everything the build staged: the programs, their DLLs, the translations
 Source: "{#StageDir}\*"; DestDir: "{app}"; Flags: ignoreversion restartreplace recursesubdirs createallsubdirs
 Source: "{#SrcDir}\README.rst"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SrcDir}\release\heraldvnc-wizard-small-2x.bmp"; DestDir: "{app}"; DestName: "heraldvnc-logo.bmp"; Flags: ignoreversion
 Source: "{#SrcDir}\LICENCE.TXT"; DestDir: "{app}"; Flags: ignoreversion
 ; The engine, to look before any file is copied (with the DLLs it needs)
 Source: "{#StageDir}\heraldvnc-setup.exe"; DestDir: "{tmp}"; Flags: dontcopy
@@ -65,6 +66,11 @@ Name: "{autoprograms}\HeraldVNC Server\HeraldVNC settings"; Filename: "{app}\her
 Name: "{autoprograms}\HeraldVNC Server\License"; Filename: "write.exe"; Parameters: "LICENCE.TXT"; WorkingDir: "{app}"; Flags: useapppaths
 Name: "{autoprograms}\HeraldVNC Server\Read me"; Filename: "write.exe"; Parameters: "README.rst"; WorkingDir: "{app}"; Flags: useapppaths
 Name: "{autoprograms}\HeraldVNC Server\Uninstall HeraldVNC Server"; Filename: "{uninstallexe}"
+
+[Messages]
+ConfirmUninstall=Remove %1 and everything Setup installed?%n%nThe service is stopped and the firewall rule is taken away. Your settings and passwords are kept unless you choose to remove them next.
+UninstalledAll=%1 was removed from this computer.
+UninstalledMost=%1 was removed from this computer.%n%nSome items could not be removed; they can be deleted by hand.
 
 [Run]
 ; Offered on the last page, never ticked for you, never in a silent install
@@ -423,57 +429,584 @@ begin
   PwNote.Caption := 'Write it down now: this is the only time it is shown.';
 end;
 
+{ ---- The Advanced settings: a form of checkboxes, fields and lists ----
+  Every setting is shown with the value this setup would give it anyway (the
+  profile's and the defaults'), and only what the user changes is added as a
+  Name=value line to what the engine is given. Nothing has to be looked up or
+  typed in by hand. }
+
+var
+  AdvForm: TSetupForm;
+  AdvNote: TNewStaticText;
+  AdvNotePanel: TPanel;
+  AdvAccepted: Boolean;
+  AdvPage: array [0..3] of TPanel;
+  AdvTab: array [0..3] of TNewButton;
+  AdvBaseKey, AdvBaseVal: TArrayOfString;
+  AdvCheck: array [0..15] of TNewCheckBox;
+  AdvCheckKey: array [0..15] of String;
+  AdvChecks: Integer;
+  AdvEdit: array [0..15] of TNewEdit;
+  AdvEditKey: array [0..15] of String;
+  AdvEditMin, AdvEditMax: array [0..15] of Integer;
+  AdvEditLabel: array [0..15] of String;
+  AdvEdits: Integer;
+  AdvCombo: array [0..7] of TNewComboBox;
+  AdvComboKey, AdvComboVals: array [0..7] of String;
+  AdvCombos: Integer;
+
+{ The Nth part of a string whose parts are separated by | }
+function Piece(const S: String; N: Integer): String;
+var
+  I, Start, Count: Integer;
+begin
+  Result := '';
+  Count := 0;
+  Start := 1;
+  for I := 1 to Length(S) + 1 do begin
+    if (I > Length(S)) or (S[I] = '|') then begin
+      if Count = N then begin
+        Result := Copy(S, Start, I - Start);
+        Exit;
+      end;
+      Count := Count + 1;
+      Start := I + 1;
+    end;
+  end;
+end;
+
+{ Whether the lines would be taken as [Settings] by the engine, checked
+  now and changing nothing; empty if they would, else what is wrong }
+function AdvancedProblem(const Lines: String): String;
+var
+  IniName, Output: String;
+  Code: Integer;
+begin
+  Result := '';
+  if Trim(Lines) = '' then
+    Exit;
+  IniName := ExpandConstant('{tmp}\advanced-check.ini');
+  SaveStringToFile(IniName, AnsiString('[Settings]' + #13#10 + Lines + #13#10), False);
+  Code := Run(ExpandConstant('{tmp}\heraldvnc-setup.exe'),
+              '-check /AccountsOnly /CONFIG=' + Q(IniName), Output);
+  DeleteFile(IniName);
+  if Code <> 0 then begin
+    Result := Output;
+    StringChangeEx(Result, 'heraldvnc-config: ', '', True);
+    if Result = '' then
+      Result := 'The settings could not be checked.';
+  end;
+end;
+
+{ What this setup gives each setting when nothing is said, from the engine }
+procedure LoadBase();
+var
+  Output, Line: String;
+  Code, P, N: Integer;
+begin
+  SetArrayLength(AdvBaseKey, 0);
+  SetArrayLength(AdvBaseVal, 0);
+  Code := Run(ExpandConstant('{tmp}\heraldvnc-setup.exe'),
+              '-defaults /Profile=' + ChosenProfile() + ' /Use=' + ChosenUse(), Output);
+  if Code <> 0 then
+    Exit;
+  StringChangeEx(Output, #13, '', True);
+  while Output <> '' do begin
+    P := Pos(#10, Output);
+    if P = 0 then begin
+      Line := Output;
+      Output := '';
+    end else begin
+      Line := Copy(Output, 1, P - 1);
+      Output := Copy(Output, P + 1, Length(Output));
+    end;
+    P := Pos('=', Line);
+    if P > 1 then begin
+      N := GetArrayLength(AdvBaseKey);
+      SetArrayLength(AdvBaseKey, N + 1);
+      SetArrayLength(AdvBaseVal, N + 1);
+      AdvBaseKey[N] := Trim(Copy(Line, 1, P - 1));
+      AdvBaseVal[N] := Trim(Copy(Line, P + 1, Length(Line)));
+    end;
+  end;
+end;
+
+function BaseOf(const Key: String): String;
+var
+  I: Integer;
+begin
+  Result := '';
+  for I := 0 to GetArrayLength(AdvBaseKey) - 1 do
+    if CompareText(AdvBaseKey[I], Key) = 0 then begin
+      Result := AdvBaseVal[I];
+      Exit;
+    end;
+end;
+
+{ The value chosen earlier on this page (in AdvancedLines), else the base }
+function ChosenOf(const Key: String): String;
+var
+  Text, Line: String;
+  P: Integer;
+begin
+  Result := BaseOf(Key);
+  Text := AdvancedLines;
+  StringChangeEx(Text, #13, '', True);
+  while Text <> '' do begin
+    P := Pos(#10, Text);
+    if P = 0 then begin
+      Line := Text;
+      Text := '';
+    end else begin
+      Line := Copy(Text, 1, P - 1);
+      Text := Copy(Text, P + 1, Length(Text));
+    end;
+    P := Pos('=', Line);
+    if (P > 1) and (CompareText(Trim(Copy(Line, 1, P - 1)), Key) = 0) then
+      Result := Trim(Copy(Line, P + 1, Length(Line)));
+  end;
+end;
+
+procedure RowText(Page: TPanel; Top: Integer; const Caption, Desc: String);
+var
+  L: TNewStaticText;
+begin
+  if Caption <> '' then begin
+    L := TNewStaticText.Create(Page);
+    L.Parent := Page;
+    L.Left := 0;
+    L.Top := Top;
+    L.ParentColor := True;
+    L.Caption := Caption;
+  end;
+  if Desc <> '' then begin
+    L := TNewStaticText.Create(Page);
+    L.Parent := Page;
+    L.Left := ScaleX(22);
+    L.Top := Top + ScaleY(17);
+    L.Width := Page.ClientWidth - ScaleX(30);
+    L.AutoSize := False;
+    L.WordWrap := True;
+    L.Height := ScaleY(16);
+    L.ParentColor := True;
+    L.Font.Color := clGrayText;
+    L.Caption := Desc;
+  end;
+end;
+
+procedure AddCheck(Page: TPanel; var Top: Integer; const Key, Caption, Desc: String);
+var
+  C: TNewCheckBox;
+begin
+  C := TNewCheckBox.Create(Page);
+  C.Parent := Page;
+  C.Left := 0;
+  C.Top := Top;
+  C.Width := Page.ClientWidth;
+  C.Caption := Caption;
+  C.Checked := ChosenOf(Key) = '1';
+  RowText(Page, Top, '', Desc);
+  AdvCheck[AdvChecks] := C;
+  AdvCheckKey[AdvChecks] := Key;
+  AdvChecks := AdvChecks + 1;
+  Top := Top + ScaleY(40);
+end;
+
+procedure AddNumber(Page: TPanel; var Top: Integer; const Key, Caption, UnitText, Desc: String;
+                    Min, Max: Integer);
+var
+  E: TNewEdit;
+  U: TNewStaticText;
+begin
+  RowText(Page, Top, Caption, Desc);
+  E := TNewEdit.Create(Page);
+  E.Parent := Page;
+  E.Left := Page.ClientWidth - ScaleX(150);
+  E.Top := Top - ScaleY(3);
+  E.Width := ScaleX(60);
+  E.Text := ChosenOf(Key);
+  U := TNewStaticText.Create(Page);
+  U.Parent := Page;
+  U.Left := E.Left + E.Width + ScaleX(6);
+  U.Top := Top;
+  U.ParentColor := True;
+  U.Caption := UnitText;
+  AdvEdit[AdvEdits] := E;
+  AdvEditKey[AdvEdits] := Key;
+  AdvEditLabel[AdvEdits] := Caption;
+  if (Length(Caption) > 0) and (Caption[Length(Caption)] = ':') then
+    AdvEditLabel[AdvEdits] := Copy(Caption, 1, Length(Caption) - 1);
+  AdvEditMin[AdvEdits] := Min;
+  AdvEditMax[AdvEdits] := Max;
+  AdvEdits := AdvEdits + 1;
+  Top := Top + ScaleY(40);
+end;
+
+{ A list: Items and Vals are parts separated by | }
+procedure AddList(Page: TPanel; var Top: Integer; const Key, Caption, Items, Vals, Desc: String;
+                  Selected: Integer);
+var
+  B: TNewComboBox;
+  I: Integer;
+begin
+  RowText(Page, Top, Caption, Desc);
+  B := TNewComboBox.Create(Page);
+  B.Parent := Page;
+  B.Style := csDropDownList;
+  B.Width := ScaleX(250);
+  B.Left := Page.ClientWidth - B.Width;
+  B.Top := Top - ScaleY(3);
+  I := 0;
+  while Piece(Items, I) <> '' do begin
+    B.Items.Add(Piece(Items, I));
+    I := I + 1;
+  end;
+  B.ItemIndex := Selected;
+  AdvCombo[AdvCombos] := B;
+  AdvComboKey[AdvCombos] := Key;
+  AdvComboVals[AdvCombos] := Vals;
+  AdvCombos := AdvCombos + 1;
+  Top := Top + ScaleY(40);
+end;
+
+function IndexOfValue(const Vals, Value: String): Integer;
+var
+  I: Integer;
+begin
+  Result := 0;
+  I := 0;
+  while Piece(Vals, I) <> '' do begin
+    if CompareText(Piece(Vals, I), Value) = 0 then begin
+      Result := I;
+      Exit;
+    end;
+    I := I + 1;
+  end;
+end;
+
+{ The Name=value lines for what differs from the base; Problem says what
+  is wrong with a field }
+function AdvancedCollect(var Problem: String): String;
+var
+  I, N: Integer;
+  V, Text: String;
+begin
+  Problem := '';
+  Text := '';
+  for I := 0 to AdvChecks - 1 do begin
+    if AdvCheck[I].Checked then V := '1' else V := '0';
+    if V <> BaseOf(AdvCheckKey[I]) then
+      Text := Text + AdvCheckKey[I] + '=' + V + #13#10;
+  end;
+  for I := 0 to AdvEdits - 1 do begin
+    V := Trim(AdvEdit[I].Text);
+    N := StrToIntDef(V, -1);
+    if (N < AdvEditMin[I]) or (N > AdvEditMax[I]) then begin
+      if Problem = '' then
+        Problem := '"' + AdvEditLabel[I] + '" must be a whole number from ' + IntToStr(AdvEditMin[I]) +
+                   ' to ' + IntToStr(AdvEditMax[I]) + '.';
+    end else begin
+      V := IntToStr(N);
+      if V <> BaseOf(AdvEditKey[I]) then
+        Text := Text + AdvEditKey[I] + '=' + V + #13#10;
+    end;
+  end;
+  for I := 0 to AdvCombos - 1 do begin
+    V := Piece(AdvComboVals[I], AdvCombo[I].ItemIndex);
+    if AdvComboKey[I] = 'Sharing' then begin
+      if V = 'always' then Text := Text + 'AlwaysShared=1' + #13#10
+      else if V = 'never' then Text := Text + 'NeverShared=1' + #13#10;
+    end else if AdvComboKey[I] = 'Log' then begin
+      if V <> '' then Text := Text + 'Log=' + V + #13#10;
+    end else if V <> BaseOf(AdvComboKey[I]) then
+      Text := Text + AdvComboKey[I] + '=' + V + #13#10;
+  end;
+  Result := Text;
+end;
+
+function AdvancedCheck(): Boolean;
+var
+  Problem, Lines: String;
+begin
+  Lines := AdvancedCollect(Problem);
+  if Problem = '' then
+    Problem := AdvancedProblem(Lines);
+  Result := Problem = '';
+  if Result then begin
+    AdvNote.Font.Color := brGood;
+    if Trim(Lines) = '' then
+      AdvNote.Caption := #$2713 + ' Nothing changed from the choices already made.'
+    else
+      AdvNote.Caption := #$2713 + ' These changes are valid.';
+  end else begin
+    AdvNote.Font.Color := brWarn;
+    AdvNote.Caption := #$2717 + ' ' + Problem;
+  end;
+end;
+
+procedure AdvancedOkClick(Sender: TObject);
+begin
+  if AdvancedCheck() then begin
+    AdvAccepted := True;
+    AdvForm.Close();
+  end;
+end;
+
+procedure AdvancedResetClick(Sender: TObject);
+var
+  I: Integer;
+begin
+  for I := 0 to AdvChecks - 1 do
+    AdvCheck[I].Checked := BaseOf(AdvCheckKey[I]) = '1';
+  for I := 0 to AdvEdits - 1 do
+    AdvEdit[I].Text := BaseOf(AdvEditKey[I]);
+  for I := 0 to AdvCombos - 1 do begin
+    if (AdvComboKey[I] = 'Sharing') or (AdvComboKey[I] = 'Log') then
+      AdvCombo[I].ItemIndex := 0
+    else
+      AdvCombo[I].ItemIndex := IndexOfValue(AdvComboVals[I], BaseOf(AdvComboKey[I]));
+  end;
+  AdvNote.Caption := '';
+end;
+
+procedure ShowAdvancedTab(N: Integer);
+var
+  I: Integer;
+begin
+  for I := 0 to 3 do begin
+    AdvPage[I].Visible := I = N;
+    if I = N then
+      AdvTab[I].Font.Style := [fsBold]
+    else
+      AdvTab[I].Font.Style := [];
+  end;
+end;
+
+procedure AdvancedTab0(Sender: TObject);
+begin
+  ShowAdvancedTab(0);
+end;
+
+procedure AdvancedTab1(Sender: TObject);
+begin
+  ShowAdvancedTab(1);
+end;
+
+procedure AdvancedTab2(Sender: TObject);
+begin
+  ShowAdvancedTab(2);
+end;
+
+procedure AdvancedTab3(Sender: TObject);
+begin
+  ShowAdvancedTab(3);
+end;
+
 procedure AdvancedClick(Sender: TObject);
 var
-  Form: TSetupForm;
-  Memo: TNewMemo;
-  Hint: TNewStaticText;
-  Ok, Cancel: TNewButton;
+  Head, Line: TPanel;
+  Title, Sub: TNewStaticText;
+  Ok, Cancel, Reset: TNewButton;
+  I, Top, Sel: Integer;
+  Ignored: String;
+  Names: String;
+  Tab: TNewButton;
 begin
-  Form := CreateCustomForm(ScaleX(440), ScaleY(300), False, True);
+  LoadBase();
+  AdvChecks := 0;
+  AdvEdits := 0;
+  AdvCombos := 0;
+  AdvForm := CreateCustomForm(470, 380, False, False);
   try
-    Form.Caption := 'Advanced settings';
-    Hint := TNewStaticText.Create(Form);
-    Hint.Parent := Form;
-    Hint.Left := ScaleX(12);
-    Hint.Top := ScaleY(10);
-    Hint.Width := Form.ClientWidth - ScaleX(24);
-    Hint.AutoSize := False;
-    Hint.WordWrap := True;
-    Hint.Height := ScaleY(48);
-    Hint.Caption := 'Any server setting, one per line as Name=value (for example ' +
-      'NotificationSeconds=7 or ShowBanner=0). They are checked before ' +
-      'anything is installed. The settings tool can change everything later.';
-    Memo := TNewMemo.Create(Form);
-    Memo.Parent := Form;
-    Memo.Left := ScaleX(12);
-    Memo.Top := ScaleY(64);
-    Memo.Width := Form.ClientWidth - ScaleX(24);
-    Memo.Height := ScaleY(180);
-    Memo.ScrollBars := ssVertical;
-    Memo.Text := AdvancedLines;
-    Ok := TNewButton.Create(Form);
-    Ok.Parent := Form;
+    AdvForm.Caption := 'Advanced settings';
+    { The brand's header, as on the wizard's pages }
+    Head := TPanel.Create(AdvForm);
+    Head.Parent := AdvForm;
+    Head.Left := 0;
+    Head.Top := 0;
+    Head.Width := AdvForm.ClientWidth;
+    Head.Height := ScaleY(54);
+    Head.BevelOuter := bvNone;
+    Head.ParentBackground := False;
+    Head.StyleElements := [];
+    Head.Color := brNavy;
+    Title := TNewStaticText.Create(AdvForm);
+    Title.Parent := Head;
+    Title.Left := ScaleX(16);
+    Title.Top := ScaleY(8);
+    Title.StyleElements := [];
+    Title.Font.Style := [fsBold];
+    Title.Font.Size := 11;
+    Title.Font.Color := brCream;
+    Title.Color := brNavy;
+    Title.Caption := 'Advanced settings';
+    Sub := TNewStaticText.Create(AdvForm);
+    Sub.Parent := Head;
+    Sub.Left := ScaleX(16);
+    Sub.Top := ScaleY(30);
+    Sub.StyleElements := [];
+    Sub.Font.Color := brSlate;
+    Sub.Color := brNavy;
+    Sub.Caption := 'Each setting shows what this setup gives it; change only what you need';
+    Line := TPanel.Create(AdvForm);
+    Line.Parent := AdvForm;
+    Line.Left := 0;
+    Line.Top := Head.Height;
+    Line.Width := AdvForm.ClientWidth;
+    Line.Height := ScaleY(3);
+    Line.BevelOuter := bvNone;
+    Line.ParentBackground := False;
+    Line.StyleElements := [];
+    Line.Color := brGold;
+
+    { The four groups: buttons across the top, one panel under them }
+    Names := 'Access|Notifications|Remote control|Logging';
+    for I := 0 to 3 do begin
+      Tab := TNewButton.Create(AdvForm);
+      Tab.Parent := AdvForm;
+      Tab.Caption := Piece(Names, I);
+      Tab.Left := ScaleX(16) + I * ScaleX(112);
+      Tab.Top := ScaleY(66);
+      Tab.Width := ScaleX(106);
+      Tab.Height := ScaleY(26);
+      AdvTab[I] := Tab;
+      AdvPage[I] := TPanel.Create(AdvForm);
+      AdvPage[I].Parent := AdvForm;
+      AdvPage[I].Left := ScaleX(16);
+      AdvPage[I].Top := ScaleY(102);
+      AdvPage[I].Width := AdvForm.ClientWidth - ScaleX(32);
+      AdvPage[I].Height := AdvForm.ClientHeight - ScaleY(102) - ScaleY(78);
+      AdvPage[I].BevelOuter := bvNone;
+      AdvPage[I].ParentColor := True;
+      AdvPage[I].ParentBackground := True;
+    end;
+    AdvTab[0].OnClick := @AdvancedTab0;
+    AdvTab[1].OnClick := @AdvancedTab1;
+    AdvTab[2].OnClick := @AdvancedTab2;
+    AdvTab[3].OnClick := @AdvancedTab3;
+
+    { Access }
+    Top := 0;
+    AddList(AdvPage[0], Top, 'AccessMode', 'When someone connects:',
+      'Unattended PC: no questions, no popup|Notify only|Allow unless the local user refuses|Require approval (view-only until then)|Require approval (no access until then)',
+      'Unattended|NotifyOnly|AllowUnlessRefused|RequireViewOnly|RequireReject',
+      'Who decides whether a remote user gets control.',
+      IndexOfValue('Unattended|NotifyOnly|AllowUnlessRefused|RequireViewOnly|RequireReject', ChosenOf('AccessMode')));
+    AddNumber(AdvPage[0], Top, 'AllowSeconds', 'Control comes after:', 'seconds',
+      'With "allow unless refused": how long before a remote user gets control.', 3, 60);
+    AddNumber(AdvPage[0], Top, 'PromptSeconds', 'Time to answer:', 'seconds',
+      'With "require approval": how long you have to answer.', 10, 120);
+    AddNumber(AdvPage[0], Top, 'ApprovalMinutes', 'An approval lasts:', 'minutes',
+      'Then the remote user has to be approved again.', 1, 1440);
+    AddNumber(AdvPage[0], Top, 'CooldownSeconds', 'Wait after a refusal:', 'seconds',
+      'How long a refused user must wait before trying again.', 3, 600);
+
+    AddCheck(AdvPage[0], Top, 'RequireNamedUsers', 'Only accept logins with a verified user name',
+      'A Windows account counts; a name typed with the shared password does not.');
+    AddCheck(AdvPage[0], Top, 'AllowRaiseMode', 'Let the signed-in user make the access stricter',
+      'From the tray menu, for their own session, until they sign out.');
+    AddCheck(AdvPage[0], Top, 'RemoteSecureDesktop', 'Let remote users use UAC prompts and the lock screen',
+      'Off: they see nothing while a UAC prompt or the lock screen is up.');
+
+    { Notifications }
+    Top := 0;
+    AddCheck(AdvPage[1], Top, 'ShowBanner', 'Show the banner across the top while anyone is connected',
+      'The blinking tray icon is always shown, whatever you choose here.');
+    AddList(AdvPage[1], Top, 'BannerSize', 'Banner size:', 'Small|Medium|Large', 'Small|Medium|Large',
+      'How tall the banner is.', IndexOfValue('Small|Medium|Large', ChosenOf('BannerSize')));
+    AddCheck(AdvPage[1], Top, 'BannerReserveSpace', 'Keep the banner''s space, so windows move down for it',
+      'Off: the banner floats above everything and moves nothing.');
+    AddNumber(AdvPage[1], Top, 'NotificationSeconds', 'The notice stays for:', 'seconds',
+      'How long the notice shows when someone connects.', 3, 10);
+
+    { Remote control }
+    Top := 0;
+    AddCheck(AdvPage[2], Top, 'AcceptKeyEvents', 'Remote users may type',
+      'Off: they can look, but their keyboard does nothing.');
+    AddCheck(AdvPage[2], Top, 'AcceptPointerEvents', 'Remote users may use the mouse',
+      'Off: they can look, but their mouse does nothing.');
+    AddCheck(AdvPage[2], Top, 'AcceptCutText', 'Accept the clipboard from remote users',
+      'Off: copying on their side does not reach this computer.');
+    AddCheck(AdvPage[2], Top, 'SendCutText', 'Send this computer''s clipboard to remote users',
+      'Off: copying here does not reach them.');
+    AddCheck(AdvPage[2], Top, 'DisableLocalInputs', 'Lock this computer''s keyboard and mouse while someone is connected',
+      'Only the remote user can work.');
+    AddCheck(AdvPage[2], Top, 'RemoveWallpaper', 'Remove the wallpaper while someone is connected',
+      'Faster over slow links.');
+    Sel := 0;
+    if ChosenOf('AlwaysShared') = '1' then Sel := 1;
+    if ChosenOf('NeverShared') = '1' then Sel := 2;
+    AddList(AdvPage[2], Top, 'Sharing', 'Several people at once:',
+      'Each viewer decides|Always share|Never share',
+      'viewer|always|never',
+      'Never: a new connection takes over from the old one.', Sel);
+    AddNumber(AdvPage[2], Top, 'IdleTimeout', 'Disconnect after being idle for:', 'seconds',
+      '0 means never.', 0, 2147483647);
+
+    { Logging }
+    Top := 0;
+    Sel := 0;
+    if ChosenOf('Log') = '*:file:30' then Sel := 1;
+    if ChosenOf('Log') = '*:file:100' then Sel := 2;
+    AddList(AdvPage[3], Top, 'Log', 'Log file:', 'Default|Normal|Detailed', '|*:file:30|*:file:100',
+      'Default keeps the usual small log; Normal and Detailed write more, for finding a problem. It is in %ProgramData%\HeraldVNC.', Sel);
+
+    ShowAdvancedTab(0);
+
+    { What is wrong, or fine, under the page }
+    AdvNotePanel := TPanel.Create(AdvForm);
+    AdvNotePanel.Parent := AdvForm;
+    AdvNotePanel.Left := ScaleX(16);
+    AdvNotePanel.Top := AdvForm.ClientHeight - ScaleY(74);
+    AdvNotePanel.Width := AdvForm.ClientWidth - ScaleX(32);
+    AdvNotePanel.Height := ScaleY(32);
+    AdvNotePanel.BevelOuter := bvNone;
+    AdvNotePanel.ParentColor := True;
+    AdvNotePanel.ParentBackground := True;
+    AdvNote := TNewStaticText.Create(AdvForm);
+    AdvNote.Parent := AdvNotePanel;
+    AdvNote.Left := 0;
+    AdvNote.Top := 0;
+    AdvNote.Width := AdvNotePanel.Width;
+    AdvNote.Height := AdvNotePanel.Height;
+    AdvNote.AutoSize := False;
+    AdvNote.WordWrap := True;
+    AdvNote.Font.Style := [fsBold];
+
+    Reset := TNewButton.Create(AdvForm);
+    Reset.Parent := AdvForm;
+    Reset.Caption := 'Reset';
+    Reset.Left := ScaleX(16);
+    Reset.Top := AdvForm.ClientHeight - ScaleY(40);
+    Reset.Width := ScaleX(80);
+    Reset.Height := ScaleY(25);
+    Reset.OnClick := @AdvancedResetClick;
+    Ok := TNewButton.Create(AdvForm);
+    Ok.Parent := AdvForm;
     Ok.Caption := 'OK';
-    Ok.ModalResult := mrOk;
     Ok.Default := True;
-    Ok.Left := Form.ClientWidth - ScaleX(172);
-    Ok.Top := Form.ClientHeight - ScaleY(36);
-    Ok.Width := ScaleX(75);
-    Ok.Height := ScaleY(23);
-    Cancel := TNewButton.Create(Form);
-    Cancel.Parent := Form;
+    Ok.Left := AdvForm.ClientWidth - ScaleX(184);
+    Ok.Top := AdvForm.ClientHeight - ScaleY(40);
+    Ok.Width := ScaleX(80);
+    Ok.Height := ScaleY(25);
+    Ok.OnClick := @AdvancedOkClick;
+    Cancel := TNewButton.Create(AdvForm);
+    Cancel.Parent := AdvForm;
     Cancel.Caption := 'Cancel';
     Cancel.ModalResult := mrCancel;
     Cancel.Cancel := True;
-    Cancel.Left := Form.ClientWidth - ScaleX(90);
-    Cancel.Top := Form.ClientHeight - ScaleY(36);
-    Cancel.Width := ScaleX(75);
-    Cancel.Height := ScaleY(23);
-    if Form.ShowModal() = mrOk then
-      AdvancedLines := Memo.Text;
+    Cancel.Left := AdvForm.ClientWidth - ScaleX(96);
+    Cancel.Top := AdvForm.ClientHeight - ScaleY(40);
+    Cancel.Width := ScaleX(80);
+    Cancel.Height := ScaleY(25);
+    AdvAccepted := False;
+    AdvForm.ShowModal();
+    if AdvAccepted then begin
+      { What differs from the base, as the lines the engine is given }
+      AdvancedLines := AdvancedCollect(Ignored);
+    end;
   finally
-    Form.Free();
+    AdvForm.Free();
   end;
 end;
 
@@ -1366,12 +1899,194 @@ begin
   end;
 end;
 
+{ ---- The uninstaller ----
+  The same brand as the wizard on its progress page, what it is doing in words, and
+  a question about the settings: they are kept by default (so that a new install
+  finds them), or removed with the passwords. A silent uninstall keeps them
+  unless /REMOVESETTINGS is given. }
+
+var
+  RemoveSettings: Boolean;
+
+function SettingsRemovalAsked(): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+    if Uppercase(ParamStr(I)) = '/REMOVESETTINGS' then
+      Result := True;
+end;
+
+procedure InitializeUninstallProgressForm();
+begin
+  UninstallProgressForm.MainPanel.StyleElements := [];
+  UninstallProgressForm.PageNameLabel.StyleElements := [];
+  UninstallProgressForm.PageDescriptionLabel.StyleElements := [];
+  UninstallProgressForm.MainPanel.Color := brNavy;
+  UninstallProgressForm.PageNameLabel.Font.Color := brCream;
+  UninstallProgressForm.PageNameLabel.Font.Size := 11;
+  UninstallProgressForm.PageNameLabel.Font.Style := [fsBold];
+  UninstallProgressForm.PageDescriptionLabel.Font.Color := brSlate;
+  { The logo, as on the wizard's pages }
+  if FileExists(ExpandConstant('{app}\heraldvnc-logo.bmp')) then
+    begin
+      UninstallProgressForm.WizardSmallBitmapImage.Bitmap.LoadFromFile(ExpandConstant('{app}\heraldvnc-logo.bmp'));
+      UninstallProgressForm.WizardSmallBitmapImage.Stretch := True;
+      UninstallProgressForm.WizardSmallBitmapImage.Height := UninstallProgressForm.MainPanel.Height;
+      UninstallProgressForm.WizardSmallBitmapImage.Width := UninstallProgressForm.MainPanel.Height;
+      UninstallProgressForm.WizardSmallBitmapImage.Top := 0;
+      UninstallProgressForm.WizardSmallBitmapImage.Left := UninstallProgressForm.ClientWidth -
+        UninstallProgressForm.WizardSmallBitmapImage.Width - ScaleX(8);
+      UninstallProgressForm.WizardSmallBitmapImage.Anchors := [akTop, akRight];
+    end;
+  UninstallProgressForm.PageNameLabel.AutoSize := True;
+  UninstallProgressForm.PageNameLabel.Top := ScaleY(8);
+  UninstallProgressForm.PageDescriptionLabel.Left := UninstallProgressForm.PageNameLabel.Left;
+  UninstallProgressForm.PageDescriptionLabel.Top := UninstallProgressForm.PageNameLabel.Top +
+    UninstallProgressForm.PageNameLabel.Height + ScaleY(3);
+end;
+
+procedure UninstallStatus(const Text: String);
+begin
+  UninstallProgressForm.StatusLabel.Caption := Text;
+  UninstallProgressForm.StatusLabel.Repaint();
+  UninstallProgressForm.Repaint();
+end;
+
+{ Keep or delete the settings: one question in the brand, in place of a
+  plain message box }
+var
+  KeepRadio, DeleteRadio: TNewRadioButton;
+
+function AskDeleteSettings(): Boolean;
+var
+  Form: TSetupForm;
+  Head, Line: TPanel;
+  Title, Sub, Text1, Text2: TNewStaticText;
+  Go: TNewButton;
+begin
+  Result := False;
+  { The size is given in the form's own units: not scaled again }
+  Form := CreateCustomForm(380, 240, False, False);
+  try
+    Form.Caption := 'HeraldVNC Server Uninstall';
+    Head := TPanel.Create(Form);
+    Head.Parent := Form;
+    Head.Left := 0;
+    Head.Top := 0;
+    Head.Width := Form.ClientWidth;
+    Head.Height := ScaleY(54);
+    Head.BevelOuter := bvNone;
+    Head.ParentBackground := False;
+    Head.StyleElements := [];
+    Head.Color := brNavy;
+    Title := TNewStaticText.Create(Form);
+    Title.Parent := Head;
+    Title.Left := ScaleX(16);
+    Title.Top := ScaleY(8);
+    Title.StyleElements := [];
+    Title.Font.Style := [fsBold];
+    Title.Font.Size := 11;
+    Title.Font.Color := brCream;
+    Title.Color := brNavy;
+    Title.Caption := 'Your settings and passwords';
+    Sub := TNewStaticText.Create(Form);
+    Sub.Parent := Head;
+    Sub.Left := ScaleX(16);
+    Sub.Top := ScaleY(30);
+    Sub.StyleElements := [];
+    Sub.Font.Color := brSlate;
+    Sub.Color := brNavy;
+    Sub.Caption := 'HeraldVNC Server is about to be removed';
+    Line := TPanel.Create(Form);
+    Line.Parent := Form;
+    Line.Left := 0;
+    Line.Top := Head.Height;
+    Line.Width := Form.ClientWidth;
+    Line.Height := ScaleY(3);
+    Line.BevelOuter := bvNone;
+    Line.ParentBackground := False;
+    Line.StyleElements := [];
+    Line.Color := brGold;
+
+    KeepRadio := TNewRadioButton.Create(Form);
+    KeepRadio.Parent := Form;
+    KeepRadio.Left := ScaleX(20);
+    KeepRadio.Top := ScaleY(76);
+    KeepRadio.Width := Form.ClientWidth - ScaleX(40);
+    KeepRadio.Font.Style := [fsBold];
+    KeepRadio.Caption := 'Keep my settings and passwords';
+    KeepRadio.Checked := True;
+    Text1 := TNewStaticText.Create(Form);
+    Text1.Parent := Form;
+    Text1.Left := ScaleX(42);
+    Text1.Top := ScaleY(98);
+    Text1.Width := Form.ClientWidth - ScaleX(64);
+    Text1.Height := ScaleY(34);
+    Text1.AutoSize := False;
+    Text1.WordWrap := True;
+    Text1.Font.Color := clGrayText;
+    Text1.Caption := 'A later install finds them again. (Recommended)';
+    DeleteRadio := TNewRadioButton.Create(Form);
+    DeleteRadio.Parent := Form;
+    DeleteRadio.Left := ScaleX(20);
+    DeleteRadio.Top := ScaleY(140);
+    DeleteRadio.Width := Form.ClientWidth - ScaleX(40);
+    DeleteRadio.Font.Style := [fsBold];
+    DeleteRadio.Caption := 'Delete my settings and passwords';
+    Text2 := TNewStaticText.Create(Form);
+    Text2.Parent := Form;
+    Text2.Left := ScaleX(42);
+    Text2.Top := ScaleY(162);
+    Text2.Width := Form.ClientWidth - ScaleX(64);
+    Text2.Height := ScaleY(48);
+    Text2.AutoSize := False;
+    Text2.WordWrap := True;
+    Text2.Font.Color := clGrayText;
+    Text2.Caption := 'The settings, the stored password, the logs and the key the server made are removed.';
+
+    Go := TNewButton.Create(Form);
+    Go.Parent := Form;
+    Go.Caption := 'Continue';
+    Go.Default := True;
+    Go.ModalResult := mrOk;
+    Go.Left := Form.ClientWidth - ScaleX(100);
+    Go.Top := Form.ClientHeight - ScaleY(40);
+    Go.Width := ScaleX(84);
+    Go.Height := ScaleY(25);
+    Form.ShowModal();
+    Result := DeleteRadio.Checked;
+  finally
+    Form.Free();
+  end;
+end;
+
+function InitializeUninstall(): Boolean;
+begin
+  Result := True;
+  RemoveSettings := SettingsRemovalAsked();
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usUninstall then begin
+    { Asked once, before anything is taken away }
+    if (not UninstallSilent()) and (not RemoveSettings) then
+      RemoveSettings := AskDeleteSettings();
+    UninstallStatus('Stopping the service...');
     StopEverything();
+    UninstallStatus('Removing the service and the firewall rule...');
     Quietly(ExpandConstant('{app}\heraldvnc-server.exe'), '-unregister');
     Quietly(ExpandConstant('{app}\heraldvnc-setup.exe'), '-remove');
     RestoreSAS();
+    UninstallStatus('Removing the files...');
+  end;
+  if (CurUninstallStep = usPostUninstall) and RemoveSettings then begin
+    { The settings, the password, the logs and the key the server made }
+    RegDeleteKeyIncludingSubkeys(HKLM, 'SOFTWARE\HeraldVNC');
+    RegDeleteKeyIncludingSubkeys(HKCU, 'SOFTWARE\HeraldVNC');
+    RegDeleteValue(HKCU, 'SOFTWARE\Microsoft\Windows\CurrentVersion\Run', 'HeraldVNC');
+    DelTree(ExpandConstant('{commonappdata}\HeraldVNC'), True, True, True);
   end;
 end;

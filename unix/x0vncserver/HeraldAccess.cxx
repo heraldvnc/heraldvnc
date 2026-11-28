@@ -74,11 +74,9 @@ static core::IntParameter cooldownSecondsParam("CooldownSeconds",
   "Seconds after a refusal before the same remote user may try again",
   10, 3, 600);
 static core::BoolParameter requireUserNameParam("RequireNamedUsers",
-  "Only accept logins that carry a user name", false);
+  "Only accept logins with a verified user name (an account, or a name a trusted gateway vouches for)", false);
 
 // What the agent shows (the same names as the Windows server)
-static core::BoolParameter showTrayIcon("ShowTrayIcon",
-  "Show the HeraldVNC icon in the system tray", true);
 static core::BoolParameter showBanner("ShowBanner",
   "Show a banner across the top of every monitor while anyone is "
   "connected", true);
@@ -450,8 +448,6 @@ void HeraldAccess::sendHello()
   helloSent = true;
 
   uint32_t policy = 0;
-  if (!showTrayIcon)
-    policy |= agent::PolicyNoTrayIcon;
   if (bannerReserveSpace)
     policy |= agent::PolicyBannerReserveSpace;
   // The banner: Small, Medium or Large

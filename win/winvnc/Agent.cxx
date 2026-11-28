@@ -149,15 +149,11 @@ void Agent::handle(MessageReader& msg)
       toastSeconds = settings.toastSeconds;
       prompt->setAnnounceSeconds(toastSeconds);
 
-      // The tray icon only if the server wants one; everything else we
-      // show stays either way
-      if (!(flags & PolicyNoTrayIcon) && !tray) {
+      // The tray icon is always there (D73)
+      if (!tray) {
         tray = new STrayIconThread(*this, IDI_ICON, IDI_CONNECTED,
                                    IDI_ICON_DISABLE, IDI_CONNECTED_DISABLE,
                                    IDI_CONNECTED_BLINK, IDR_TRAY);
-      } else if ((flags & PolicyNoTrayIcon) && tray) {
-        delete tray;
-        tray = nullptr;
       }
       return;
     }
