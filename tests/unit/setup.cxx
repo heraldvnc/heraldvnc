@@ -261,7 +261,7 @@ TEST(SetupArgs, theInstallersOwnSwitchesAreLeftAlone)
     {"/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/DIR=C:\\HV",
      "/LOG=C:\\log.txt", "/SP-", "/ALLUSERS", "/CURRENTUSER", "/NOICONS",
      "/CLOSEAPPLICATIONS", "/NORESTARTAPPLICATIONS", "/LANG=english",
-     "/SL5=\"$1A2B,1234,121344,C:\\\\x.exe\"", "/SPAWNWND=$123", "/NOTIFYWND=$456",
+     "/SL5=\"$1A2B,1234,121344,C:\\\\x.exe\"", "/SPAWNWND=$123", "/NOTIFYWND=$456", "/FIRSTWND=$789", "/INITPROCWND=$1", "/SECONDPHASE=C:\\x.exe",
      "/Profile=standard"}, &l, &config, &p));
   EXPECT_TRUE(l.settings.empty());
   EXPECT_EQ(l.install.size(), 1u);
@@ -496,6 +496,67 @@ TEST(SetupResolve, guacamoleNeedsItsGatewayAndSetsTheHostsAndFirewall)
     << allMessages(p);
   EXPECT_EQ(plan.settings["Hosts"], "+10.0.0.5,+10.0.0.6/32,-");
   EXPECT_EQ(plan.settings["SecurityTypes"], "VncAuth,TLSVnc");
+}
+
+TEST(SetupResolve, theLocalNetworkAndAGatewayTogether)
+{
+  Plan plan;
+  std::vector<Problem> p;
+  // Who=both: the firewall lets in the local network and the gateway; the
+  // server's own filter stays open, so a PC that moves keeps working (D81)
+  ASSERT_TRUE(resolveOk(fresh(args({"/Who=both", "/Gateway=203.0.113.5,10.9.0.0/24",
+                                    "/Password=a long enough one"})), &plan, &p))
+    << allMessages(p);
+  EXPECT_EQ(plan.firewall, "subnet,203.0.113.5,10.9.0.0/24");
+  EXPECT_EQ(plan.settings.count("Hosts"), 0u);
+  EXPECT_EQ(plan.settings["TrustedGateways"], "203.0.113.5,10.9.0.0/24");
+  EXPECT_EQ(plan.settings["SecurityTypes"], "RA2_256,RA2,TLSPlain");
+  EXPECT_FALSE(plan.firewallPublic);
+
+  // both needs the gateway's address
+  p.clear();
+  EXPECT_FALSE(resolveOk(fresh(args({"/Who=both", "/AccountsOnly"})), &plan, &p));
+  EXPECT_TRUE(hasCode(p, Conflict));
+}
+
+TEST(SetupResolve, whoLeftOutIsInferredFromTheGateway)
+{
+  Plan plan;
+  std::vector<Problem> p;
+  ASSERT_TRUE(resolveOk(fresh(args({"/Gateway=10.0.0.5", "/Password=a long enough one"})),
+                        &plan, &p)) << allMessages(p);
+  EXPECT_EQ(plan.firewall, "subnet,10.0.0.5");
+  EXPECT_EQ(plan.settings["TrustedGateways"], "10.0.0.5");
+
+  // no gateway: the local network, as before
+  p.clear();
+  ASSERT_TRUE(resolveOk(fresh(args({"/AccountsOnly"})), &plan, &p)) << allMessages(p);
+  EXPECT_EQ(plan.firewall, "subnet");
+  EXPECT_EQ(plan.settings.count("TrustedGateways"), 0u);
+
+  // a gateway with Who=Network is ignored, with a warning
+  p.clear();
+  ASSERT_TRUE(resolveOk(fresh(args({"/Who=network", "/Gateway=10.0.0.5", "/AccountsOnly"})),
+                        &plan, &p)) << allMessages(p);
+  EXPECT_EQ(plan.firewall, "subnet");
+  EXPECT_FALSE(plan.warnings.empty());
+}
+
+TEST(SetupResolve, publicNetworksAreOffUnlessAsked)
+{
+  Plan plan;
+  std::vector<Problem> p;
+  ASSERT_TRUE(resolveOk(fresh(args({"/AccountsOnly"})), &plan, &p));
+  EXPECT_FALSE(plan.firewallPublic);
+  p.clear();
+  ASSERT_TRUE(resolveOk(fresh(args({"/AccountsOnly", "/PublicNetworks=1"})), &plan, &p));
+  EXPECT_TRUE(plan.firewallPublic);
+  // Who=Me is gone
+  Layer l;
+  std::string config;
+  p.clear();
+  EXPECT_FALSE(parseArguments({"/Who=me"}, &l, &config, &p));
+  EXPECT_TRUE(hasCode(p, BadValue));
 }
 
 TEST(SetupResolve, aGatewayThatIsNotAnAddressIsRefused)

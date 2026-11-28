@@ -61,7 +61,8 @@ namespace hvsetup {
     bool removeFile(const std::string& path) override;
     bool setFirewallRule(const std::string& name, const std::string& port,
                          const std::string& remote,
-                         const std::string& program) override;
+                         const std::string& program,
+                         const std::string& profiles) override;
     bool removeFirewallRule(const std::string& name) override;
   };
 

@@ -250,7 +250,8 @@ var
   KeepSettings, ChooseAgain: TNewRadioButton;
   IsUpgrade: Boolean;
   UseBoth, UseAttended, UseUnattended: TNewRadioButton;
-  WhoMe, WhoTeam, WhoNet: TNewRadioButton;
+  WhoTeam, WhoNet, WhoBoth: TNewRadioButton;
+  PublicBox: TNewCheckBox;
   GatewayEdit, PortEdit, FirewallList: TNewEdit;
   FirewallBox: TNewComboBox;
   RunService, RunUser: TNewRadioButton;
@@ -305,6 +306,22 @@ begin
   Result.Caption := Text;
 end;
 
+{ A check box or radio button is only as wide as its text, so that a click
+  in the empty space beside it does not count as a click on it }
+function TextW(F: TForm; const S: String; Bold: Boolean): Integer;
+var
+  B: TBitmap;
+begin
+  B := TBitmap.Create;
+  try
+    B.Canvas.Font.Assign(F.Font);
+    if Bold then B.Canvas.Font.Style := [fsBold] else B.Canvas.Font.Style := [];
+    Result := B.Canvas.TextWidth(S) + ScaleX(30);
+  finally
+    B.Free;
+  end;
+end;
+
 function Radio(Parent: TWinControl; Top: Integer; const Text: String;
                Checked: Boolean): TNewRadioButton;
 begin
@@ -312,7 +329,8 @@ begin
   Result.Parent := Parent;
   Result.Left := 0;
   Result.Top := Top;
-  Result.Width := Parent.ClientWidth;
+  Result.Width := TextW(WizardForm, Text, False);
+  if Result.Width > Parent.ClientWidth then Result.Width := Parent.ClientWidth;
   Result.Height := ScaleY(17);
   Result.ParentColor := True;
   Result.Caption := Text;
@@ -367,11 +385,52 @@ begin
   else Result := 'Standard';
 end;
 
+function AddressesOnly(const S: String): Boolean;
+var
+  I: Integer;
+  C: Char;
+begin
+  Result := S <> '';
+  for I := 1 to Length(S) do begin
+    C := S[I];
+    if not (((C >= '0') and (C <= '9')) or ((C >= 'a') and (C <= 'f')) or
+            ((C >= 'A') and (C <= 'F')) or (C = ':') or (C = '.') or
+            (C = '/') or (C = ',') or (C = ' ')) then
+      Result := False;
+  end;
+end;
+
+{ The networks this PC is on now, as "192.168.1.0/24, 10.0.0.0/8" }
+function LocalNetworks(): String;
+var
+  Output, Line: String;
+  P: Integer;
+begin
+  Result := '';
+  if Run(ExpandConstant('{tmp}\heraldvnc-setup.exe'), '-networks', Output) <> 0 then
+    Exit;
+  StringChangeEx(Output, #13, '', True);
+  while Output <> '' do begin
+    P := Pos(#10, Output);
+    if P = 0 then begin
+      Line := Output;
+      Output := '';
+    end else begin
+      Line := Copy(Output, 1, P - 1);
+      Output := Copy(Output, P + 1, Length(Output));
+    end;
+    if Trim(Line) <> '' then begin
+      if Result <> '' then Result := Result + ', ';
+      Result := Result + Trim(Line);
+    end;
+  end;
+end;
+
 function ChosenWho(): String;
 begin
   if WhoTeam.Checked then Result := 'Guacamole'
   else if WhoNet.Checked then Result := 'Network'
-  else Result := 'Me';
+  else Result := 'Both';
 end;
 
 procedure SelectPasswordPanel();
@@ -394,11 +453,13 @@ end;
 procedure FirewallChanged(Sender: TObject);
 begin
   FirewallList.Enabled := FirewallBox.ItemIndex = 2;
+  { Public networks only matter when the rule is for the local network }
+  PublicBox.Enabled := FirewallBox.ItemIndex = 0;
 end;
 
 procedure WhoChanged(Sender: TObject);
 begin
-  GatewayEdit.Enabled := WhoTeam.Checked;
+  GatewayEdit.Enabled := not WhoNet.Checked;
 end;
 
 procedure EmptyChanged(Sender: TObject);
@@ -602,7 +663,7 @@ begin
   C.Parent := Page;
   C.Left := 0;
   C.Top := Top;
-  C.Width := Page.ClientWidth;
+  C.Width := TextW(AdvForm, Caption, False);
   C.Caption := Caption;
   C.Checked := ChosenOf(Key) = '1';
   RowText(Page, Top, '', Desc);
@@ -621,16 +682,22 @@ begin
   RowText(Page, Top, Caption, Desc);
   E := TNewEdit.Create(Page);
   E.Parent := Page;
-  E.Left := Page.ClientWidth - ScaleX(150);
+  E.Left := Page.ClientWidth - ScaleX(230);
   E.Top := Top - ScaleY(3);
-  E.Width := ScaleX(60);
+  E.Width := ScaleX(50);
   E.Text := ChosenOf(Key);
   U := TNewStaticText.Create(Page);
   U.Parent := Page;
   U.Left := E.Left + E.Width + ScaleX(6);
   U.Top := Top;
   U.ParentColor := True;
-  U.Caption := UnitText;
+  { The range it accepts, shown before anyone types }
+  if Key = 'IdleTimeout' then
+    U.Caption := UnitText + ' (0 = never)'
+  else if Max >= 100000 then
+    U.Caption := UnitText + ' (' + IntToStr(Min) + ' or more)'
+  else
+    U.Caption := UnitText + ' (' + IntToStr(Min) + ' to ' + IntToStr(Max) + ')';
   AdvEdit[AdvEdits] := E;
   AdvEditKey[AdvEdits] := Key;
   AdvEditLabel[AdvEdits] := Caption;
@@ -1018,7 +1085,7 @@ var
   SecCard1, SecCard2, SecCard3: TPanel;
   StrengthLabel: TNewStaticText;
   ShowBox: TNewCheckBox;
-  FactTick, FactText: array [0..7] of TNewStaticText;
+  FactTick, FactText: array [0..9] of TNewStaticText;
   ReadyPanel: TPanel;
   Facts: TArrayOfString;
   FactCount: Integer;
@@ -1071,7 +1138,8 @@ begin
   Result.Parent := Surface;
   Result.Left := ScaleX(18);
   Result.Top := Top;
-  Result.Width := Surface.ClientWidth - ScaleX(34);
+  Result.Width := TextW(WizardForm, Text, True);
+  if Result.Width > Surface.ClientWidth - ScaleX(34) then Result.Width := Surface.ClientWidth - ScaleX(34);
   Result.Height := ScaleY(18);
   Result.Font.Style := [fsBold];
   Result.Caption := Text;
@@ -1322,44 +1390,50 @@ begin
     'This opens the right door in the firewall.');
   Surface := HowPage.Surface;
   Heading(Surface, 0, 'Who connects');
-  Panel := Group(Surface, ScaleY(22), ScaleY(104));
-  WhoMe := Radio(Panel, 0, 'Just me', False);
-  WhoTeam := Radio(Panel, ScaleY(20), 'A team, through Apache Guacamole', False);
-  WhoNet := Radio(Panel, ScaleY(66), 'Anyone on my network', True);
+  Panel := Group(Surface, ScaleY(22), ScaleY(100));
+  WhoNet := Radio(Panel, 0, 'Computers on my local network', False);
+  WhoTeam := Radio(Panel, ScaleY(20), 'An Apache Guacamole gateway', False);
+  WhoBoth := Radio(Panel, ScaleY(40), 'Both: my local network and a Guacamole gateway', True);
   WhoTeam.OnClick := @WhoChanged;
-  WhoMe.OnClick := @WhoChanged;
   WhoNet.OnClick := @WhoChanged;
-  Plain(Surface, 22, ScaleY(66), 'Gateway address:');
-  GatewayEdit := Field(Surface, 122, ScaleY(62), 170, False);
-  GatewayEdit.Enabled := False;
-  Heading(Surface, ScaleY(130), 'Network access');
-  Plain(Surface, 0, ScaleY(156), 'Port:');
-  PortEdit := Field(Surface, 40, ScaleY(152), 60, False);
+  WhoBoth.OnClick := @WhoChanged;
+  Plain(Surface, 22, ScaleY(88), 'Gateway address(es):');
+  GatewayEdit := Field(Surface, 140, ScaleY(84), 250, False);
+  PublicBox := TNewCheckBox.Create(Surface);
+  PublicBox.Parent := Surface;
+  PublicBox.Left := 0;
+  PublicBox.Top := ScaleY(128);
+  PublicBox.Caption := 'Also allow on public networks (not recommended)';
+  PublicBox.Width := TextW(WizardForm, PublicBox.Caption, False);
+  PublicBox.Checked := False;
+  Heading(Surface, ScaleY(152), 'Network access');
+  Plain(Surface, 0, ScaleY(178), 'Port:');
+  PortEdit := Field(Surface, 40, ScaleY(174), 60, False);
   PortEdit.Text := '5900';
-  Plain(Surface, 0, ScaleY(184), 'Windows Firewall allows connections from:');
+  Plain(Surface, 0, ScaleY(206), 'Windows Firewall allows connections from:');
   FirewallBox := TNewComboBox.Create(Surface);
   FirewallBox.Parent := Surface;
   FirewallBox.Left := 0;
-  FirewallBox.Top := ScaleY(202);
+  FirewallBox.Top := ScaleY(224);
   FirewallBox.Width := ScaleX(240);
   FirewallBox.Style := csDropDownList;
-  FirewallBox.Items.Add('This network only (recommended)');
+  FirewallBox.Items.Add('As chosen above (recommended)');
   FirewallBox.Items.Add('Any network');
   FirewallBox.Items.Add('Only these addresses:');
   FirewallBox.ItemIndex := 0;
   FirewallBox.OnChange := @FirewallChanged;
-  FirewallList := Field(Surface, 250, ScaleY(202), 170, False);
+  FirewallList := Field(Surface, 250, ScaleY(224), 170, False);
   FirewallList.Enabled := False;
-  Heading(Surface, ScaleY(236), 'How it runs');
-  Panel2 := Group(Surface, ScaleY(258), ScaleY(44));
+  Heading(Surface, ScaleY(258), 'How it runs');
+  Panel2 := Group(Surface, ScaleY(280), ScaleY(44));
   RunService := Radio(Panel2, 0, 'Always, as a service (works before anyone signs in)', True);
   RunUser := Radio(Panel2, ScaleY(22), 'Only when I am signed in', False);
   AutostartBox := TNewCheckBox.Create(Surface);
   AutostartBox.Parent := Surface;
   AutostartBox.Left := 0;
-  AutostartBox.Top := ScaleY(306);
-  AutostartBox.Width := Surface.ClientWidth;
+  AutostartBox.Top := ScaleY(328);
   AutostartBox.Caption := 'Start automatically with Windows (when only I am signed in)';
+  AutostartBox.Width := TextW(WizardForm, AutostartBox.Caption, False);
   AutostartBox.Checked := True;
 
   { 3. How secure? }
@@ -1466,8 +1540,9 @@ begin
   EmptyBox.Parent := PwLegacyPanel;
   EmptyBox.Left := 0;
   EmptyBox.Top := ScaleY(150);
-  EmptyBox.Width := Surface.ClientWidth;
   EmptyBox.Caption := 'No password at all (not recommended: anyone who can reach the port gets in)';
+  EmptyBox.Width := TextW(WizardForm, EmptyBox.Caption, False);
+  if EmptyBox.Width > Surface.ClientWidth then EmptyBox.Width := Surface.ClientWidth;
   EmptyBox.OnClick := @EmptyChanged;
 end;
 
@@ -1505,6 +1580,8 @@ begin
 end;
 
 procedure BuildFacts();
+var
+  Nets: String;
 begin
   SetArrayLength(Facts, 0);
   FactCount := 0;
@@ -1519,7 +1596,10 @@ begin
       end else if ChosenProfile() = 'Legacy' then begin
         AddFact('Remote users are told, not asked.');
         AddFact('The session is not encrypted.');
-        AddFact('The classic password is only obfuscated.');
+        if EmptyBox.Checked then
+          AddFact('!There is no password: anyone who can reach port ' + Trim(PortEdit.Text) + ' can connect.')
+        else
+          AddFact('The classic password is only obfuscated.');
       end else begin
         AddFact('Connections are allowed after 10 seconds unless you refuse.');
         AddFact('People log in with the password or a Windows account, encrypted.');
@@ -1527,14 +1607,23 @@ begin
     end;
     AddFact('A banner and a blinking tray icon show while anyone is connected.');
     if not IsGiven('Who') then begin
-      if WhoTeam.Checked then
-        AddFact('Only the gateway ' + Trim(GatewayEdit.Text) + ' can reach port ' + Trim(PortEdit.Text) + '.')
-      else if FirewallBox.ItemIndex = 1 then
+      if FirewallBox.ItemIndex = 1 then
         AddFact('Any network can reach port ' + Trim(PortEdit.Text) + '.')
       else if FirewallBox.ItemIndex = 2 then
         AddFact('Only ' + Trim(FirewallList.Text) + ' can reach port ' + Trim(PortEdit.Text) + '.')
-      else
-        AddFact('Only this network can reach port ' + Trim(PortEdit.Text) + '.');
+      else if WhoTeam.Checked then
+        AddFact('Only the gateway at ' + Trim(GatewayEdit.Text) + ' can reach port ' + Trim(PortEdit.Text) + '.')
+      else begin
+        Nets := LocalNetworks();
+        if Nets <> '' then Nets := ' (now ' + Nets + ')';
+        AddFact('Computers on this network' + Nets + ' can reach port ' + Trim(PortEdit.Text) + '.');
+        if WhoBoth.Checked then
+          AddFact('So can the gateway at ' + Trim(GatewayEdit.Text) + '.');
+        if PublicBox.Checked then
+          AddFact('Public networks are allowed too.')
+        else
+          AddFact('Not on public networks.');
+      end;
       if RunUser.Checked then
         AddFact('It runs only when you are signed in.')
       else
@@ -1574,7 +1663,7 @@ begin
     ReadyPanel.BorderStyle := bsSingle;
     ReadyPanel.ParentColor := True;
     ReadyPanel.ParentBackground := True;
-    for I := 0 to 7 do begin
+    for I := 0 to 9 do begin
       FactTick[I] := TNewStaticText.Create(ReadyPanel);
       FactTick[I].Parent := ReadyPanel;
       FactTick[I].Font.Style := [fsBold];
@@ -1593,14 +1682,23 @@ begin
   ReadyPanel.Width := WizardForm.ReadyMemo.Width;
   ReadyPanel.Height := WizardForm.ReadyMemo.Height;
   Row := ScaleY(14);
-  for I := 0 to 6 do begin
+  for I := 0 to 8 do begin
     if I < FactCount then begin
+      { A fact starting with ! is a warning: a cross in the warning colour }
+      if (Length(Facts[I]) > 0) and (Facts[I][1] = '!') then begin
+        FactTick[I].Caption := #$2717;
+        FactTick[I].Font.Color := brWarn;
+        FactText[I].Caption := Copy(Facts[I], 2, Length(Facts[I]));
+      end else begin
+        FactTick[I].Caption := #$2713;
+        FactTick[I].Font.Color := brGold;
+        FactText[I].Caption := Facts[I];
+      end;
       FactTick[I].Left := ScaleX(14);
       FactTick[I].Top := Row;
       FactTick[I].Visible := True;
       FactText[I].Left := ScaleX(38);
       FactText[I].Top := Row;
-      FactText[I].Caption := Facts[I];
       FactText[I].Visible := True;
       Row := Row + ScaleY(26);
     end else begin
@@ -1612,12 +1710,12 @@ begin
   if Row + ScaleY(54) < ReadyPanel.Height then
     ReadyPanel.Height := Row + ScaleY(54);
   { Where it goes, in muted type under the list }
-  FactTick[7].Visible := False;
-  FactText[7].Left := ScaleX(14);
-  FactText[7].Top := ReadyPanel.Height - ScaleY(34);
-  FactText[7].Font.Color := clGrayText;
-  FactText[7].Caption := 'Installed in ' + WizardDirValue;
-  FactText[7].Visible := True;
+  FactTick[9].Visible := False;
+  FactText[9].Left := ScaleX(14);
+  FactText[9].Top := ReadyPanel.Height - ScaleY(34);
+  FactText[9].Font.Color := clGrayText;
+  FactText[9].Caption := 'Installed in ' + WizardDirValue;
+  FactText[9].Visible := True;
 end;
 
 procedure CopyAddress(Sender: TObject);
@@ -1717,8 +1815,13 @@ begin
     if not Between(Trim(PortEdit.Text), 1, 65535) then begin
       MsgBox('The port must be a number from 1 to 65535.', mbError, MB_OK);
       Result := False;
-    end else if WhoTeam.Checked and (Trim(GatewayEdit.Text) = '') then begin
-      MsgBox('Enter the gateway''s address, so that only it can connect.', mbError, MB_OK);
+    end else if (not WhoNet.Checked) and (Trim(GatewayEdit.Text) = '') then begin
+      MsgBox('Enter the gateway''s address (or addresses, separated by commas).', mbError, MB_OK);
+      Result := False;
+    end else if (not WhoNet.Checked) and
+                (Trim(GatewayEdit.Text) <> '') and
+                (not AddressesOnly(Trim(GatewayEdit.Text))) then begin
+      MsgBox('The gateway must be given as addresses or ranges, such as 203.0.113.5 or 10.9.0.0/24, separated by commas. Names are not accepted.', mbError, MB_OK);
       Result := False;
     end else if (FirewallBox.ItemIndex = 2) and (Trim(FirewallList.Text) = '') then begin
       MsgBox('Enter the addresses the firewall should allow, separated by commas.', mbError, MB_OK);
@@ -1770,7 +1873,8 @@ begin
   if not IsGiven('Profile') then Text := Text + 'Profile=' + ChosenProfile() + #13#10;
   if not IsGiven('Who') then begin
     Text := Text + 'Who=' + ChosenWho() + #13#10;
-    if WhoTeam.Checked then Text := Text + 'Gateway=' + Trim(GatewayEdit.Text) + #13#10;
+    if not WhoNet.Checked then Text := Text + 'Gateway=' + Trim(GatewayEdit.Text) + #13#10;
+    if PublicBox.Checked and (FirewallBox.ItemIndex = 0) then Text := Text + 'PublicNetworks=1' + #13#10;
     if not IsGiven('Port') then Text := Text + 'Port=' + Trim(PortEdit.Text) + #13#10;
     if not IsGiven('Firewall') then begin
       if FirewallBox.ItemIndex = 1 then Text := Text + 'Firewall=any' + #13#10
@@ -2014,9 +2118,9 @@ begin
     KeepRadio.Parent := Form;
     KeepRadio.Left := ScaleX(20);
     KeepRadio.Top := ScaleY(76);
-    KeepRadio.Width := Form.ClientWidth - ScaleX(40);
     KeepRadio.Font.Style := [fsBold];
     KeepRadio.Caption := 'Keep my settings and passwords';
+    KeepRadio.Width := TextW(Form, KeepRadio.Caption, True);
     KeepRadio.Checked := True;
     Text1 := TNewStaticText.Create(Form);
     Text1.Parent := Form;
@@ -2032,9 +2136,9 @@ begin
     DeleteRadio.Parent := Form;
     DeleteRadio.Left := ScaleX(20);
     DeleteRadio.Top := ScaleY(140);
-    DeleteRadio.Width := Form.ClientWidth - ScaleX(40);
     DeleteRadio.Font.Style := [fsBold];
     DeleteRadio.Caption := 'Delete my settings and passwords';
+    DeleteRadio.Width := TextW(Form, DeleteRadio.Caption, True);
     Text2 := TNewStaticText.Create(Form);
     Text2.Parent := Form;
     Text2.Left := ScaleX(42);

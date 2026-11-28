@@ -370,12 +370,32 @@ Result apply(const Plan& plan, Store& store, Environment& env,
         good = env.removeFirewallRule(FirewallRuleName);
         r.log.push_back("no firewall rule asked for: removed ours");
       } else {
-        std::string remote = plan.firewall == "subnet" ? "LocalSubnet"
-                           : plan.firewall == "any" ? "Any" : plan.firewall;
+        // "subnet" is the local network, in a list or alone
+        std::string remote;
+        {
+          size_t at = 0;
+          const std::string& f = plan.firewall;
+          while (at <= f.size()) {
+            size_t comma = f.find(',', at);
+            if (comma == std::string::npos)
+              comma = f.size();
+            std::string item = f.substr(at, comma - at);
+            if (item == "subnet")
+              item = "LocalSubnet";
+            else if (item == "any")
+              item = "Any";
+            remote += (remote.empty() ? "" : ",") + item;
+            at = comma + 1;
+          }
+        }
+        std::string profiles = plan.firewallPublic ? "any"
+                                                   : "domain,private";
         good = env.setFirewallRule(FirewallRuleName, port, remote,
-                                   opt.serverExe);
+                                   opt.serverExe, profiles);
         r.log.push_back("firewall rule \"" + std::string(FirewallRuleName) +
-                        "\": TCP " + port + " from " + remote);
+                        "\": TCP " + port + " from " + remote + " on " +
+                        (plan.firewallPublic ? "all networks"
+                                             : "domain and private networks"));
       }
       if (!good) {
         for (size_t i = old.size(); i-- > 0;) {
