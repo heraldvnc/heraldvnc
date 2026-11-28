@@ -32,12 +32,12 @@ jobs:
           ln -sfn "$PWD/src" /work/src
           ln -sfn "$PWD/build" /work/build
           sh src/contrib/heraldvnc/mingw/build.sh Release
-      - uses: actions/upload-artifact@v4
+      - uses: forgejo/upload-artifact@v4
         with:
           name: heraldvnc-server-windows-x64
           path: build/stage
           retention-days: 3
-      - uses: actions/upload-artifact@v4
+      - uses: forgejo/upload-artifact@v4
         with:
           name: unit-tests-windows-x64
           path: build/test-bin
@@ -56,7 +56,7 @@ jobs:
           path: src
       - name: Check the image
         run: sh src/contrib/heraldvnc/ci/check-image.sh src
-      - uses: actions/download-artifact@v4
+      - uses: forgejo/download-artifact@v4
         with:
           name: heraldvnc-server-windows-x64
           path: build/stage
@@ -67,7 +67,7 @@ jobs:
           mkdir -p out
           sh src/contrib/heraldvnc/inno/build-installer.sh \
             "$PWD/build/stage" "$PWD/out" "$VERSION" "${GITHUB_SHA::8}"
-      - uses: actions/upload-artifact@v4
+      - uses: forgejo/upload-artifact@v4
         with:
           name: heraldvnc-installer-windows-x64
           path: out/*.exe
