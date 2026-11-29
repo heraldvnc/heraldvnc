@@ -2,8 +2,8 @@
 # with MinGW, build the installer from it (Inno Setup under Wine), build the
 # Linux servers and viewer and run their unit tests, and fuzz the agent
 # pipe's parser for a bit. The jobs run in images built on the runner (see
-# contrib/heraldvnc/ci/README.md). The checks that need a real Windows
-# machine are only in .github/workflows/ for now.
+# contrib/heraldvnc/ci/README.md). The Windows unit tests run under Wine; the
+# checks that need a real Windows machine are only in .github/workflows/ for now.
 name: HeraldVNC
 
 on:
@@ -72,6 +72,26 @@ jobs:
           name: heraldvnc-installer-windows-x64
           path: out/*.exe
           retention-days: 7
+
+  unit-tests-wine:
+    name: Unit tests (Wine)
+    needs: build-windows
+    runs-on: docker
+    container:
+      image: heraldvnc-ci-inno:local
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: src
+      - name: Check the image
+        run: sh src/contrib/heraldvnc/ci/check-image.sh src
+      - uses: forgejo/download-artifact@v4
+        with:
+          name: unit-tests-windows-x64
+          path: test-bin
+      - name: Run every test under Wine
+        run: sh src/contrib/heraldvnc/ci/wine-tests.sh test-bin
 
   build-linux:
     name: Linux build and unit tests
