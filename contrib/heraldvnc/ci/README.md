@@ -6,7 +6,7 @@ instead:
 | Image | Built from | Jobs |
 |---|---|---|
 | `heraldvnc-ci-mingw:local` | `mingw/Dockerfile` | Windows server build |
-| `heraldvnc-ci-inno:local` | `inno/Dockerfile` | Windows installer |
+| `heraldvnc-ci-inno:local` | `inno/Dockerfile` | Windows installer, Windows unit tests under Wine (`wine-tests.sh`) |
 | `heraldvnc-ci-linux:local` | `linux-dev/Dockerfile` | Linux build and unit tests, fuzzing |
 
 `ci/Dockerfile` adds node and git on top of each (and clang for the fuzzer on
@@ -20,5 +20,5 @@ The jobs run this checkout's `build.sh` and `build-installer.sh`, so changes to
 those need no rebuild.
 
 Not run here yet, because they need a real Windows machine: the installer
-engine checks, the unit tests on Windows and the MSVC build. They stay in
+engine checks and the MSVC build. They stay in
 `.github/workflows/`, which Forgejo ignores while `.forgejo/workflows/` exists.
