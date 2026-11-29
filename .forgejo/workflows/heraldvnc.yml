@@ -1,0 +1,128 @@
+# HeraldVNC CI on the private Forgejo server: cross-build the Windows server
+# with MinGW, build the installer from it (Inno Setup under Wine), build the
+# Linux servers and viewer and run their unit tests, and fuzz the agent
+# pipe's parser for a bit. The jobs run in images built on the runner (see
+# contrib/heraldvnc/ci/README.md). The checks that need a real Windows
+# machine are only in .github/workflows/ for now.
+name: HeraldVNC
+
+on:
+  push:
+    branches: [main, 'release/**', 'ci-**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    name: Windows server build
+    runs-on: docker
+    container:
+      image: heraldvnc-ci-mingw:local
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: src
+      - name: Check the image
+        run: sh src/contrib/heraldvnc/ci/check-image.sh src
+      - name: Build
+        run: |
+          mkdir -p build
+          ln -sfn "$PWD/src" /work/src
+          ln -sfn "$PWD/build" /work/build
+          sh src/contrib/heraldvnc/mingw/build.sh Release
+      - uses: forgejo/upload-artifact@v4
+        with:
+          name: heraldvnc-server-windows-x64
+          path: build/stage
+          retention-days: 3
+      - uses: forgejo/upload-artifact@v4
+        with:
+          name: unit-tests-windows-x64
+          path: build/test-bin
+          retention-days: 3
+
+  build-installer:
+    name: Windows installer
+    needs: build-windows
+    runs-on: docker
+    container:
+      image: heraldvnc-ci-inno:local
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: src
+      - name: Check the image
+        run: sh src/contrib/heraldvnc/ci/check-image.sh src
+      - uses: forgejo/download-artifact@v4
+        with:
+          name: heraldvnc-server-windows-x64
+          path: build/stage
+      - name: Build the installer
+        run: |
+          VERSION=$(sed -n 's/^set(HERALDVNC_VERSION \(.*\))$/\1/p' src/CMakeLists.txt)
+          ln -sfn "$PWD/src" /work/src
+          mkdir -p out
+          sh src/contrib/heraldvnc/inno/build-installer.sh \
+            "$PWD/build/stage" "$PWD/out" "$VERSION" "${GITHUB_SHA::8}"
+      - uses: forgejo/upload-artifact@v4
+        with:
+          name: heraldvnc-installer-windows-x64
+          path: out/*.exe
+          retention-days: 7
+
+  build-linux:
+    name: Linux build and unit tests
+    runs-on: docker
+    container:
+      image: heraldvnc-ci-linux:local
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the image
+        run: sh contrib/heraldvnc/ci/check-image.sh .
+      - name: Configure
+        run: |
+          cmake \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DENABLE_NLS=ON \
+            -DENABLE_H264=ON \
+            -DENABLE_AUDIO=ON \
+            -DENABLE_GNUTLS=ON \
+            -DENABLE_NETTLE=ON \
+            -DENABLE_PAM=ON \
+            -DBUILD_VIEWER=ON \
+            -DENABLE_SYSTEMD=ON \
+            -DENABLE_PWQUALITY=ON \
+            -DENABLE_WAYLAND=ON \
+            -S . -B build
+      - name: Build
+        run: make -C build -j"$(nproc)"
+      - name: Unit tests
+        run: ctest --test-dir build/tests/unit --output-on-failure
+
+  fuzz:
+    name: Fuzz the agent pipe parser
+    runs-on: docker
+    container:
+      image: heraldvnc-ci-linux:local
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the image
+        run: sh contrib/heraldvnc/ci/check-image.sh .
+      - name: Build
+        working-directory: tests/fuzz
+        run: |
+          clang++ -g -O1 -fsanitize=fuzzer,address,undefined \
+            -fno-sanitize-recover=undefined \
+            -I../../common \
+            agentprotocol_fuzz.cxx ../../common/herald/AgentProtocol.cxx \
+            -o agentprotocol_fuzz
+      - name: Run for 2 minutes
+        working-directory: tests/fuzz
+        run: |
+          mkdir -p corpus
+          ./agentprotocol_fuzz -max_total_time=120 -print_final_stats=1 corpus/
