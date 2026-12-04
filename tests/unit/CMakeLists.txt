@@ -71,6 +71,14 @@ if(NETTLE_FOUND)
   gtest_discover_tests(passwordhash)
 endif()
 
+if(GNUTLS_FOUND)
+  add_executable(tlspriority tlspriority.cxx)
+  target_include_directories(tlspriority SYSTEM PRIVATE ${GNUTLS_INCLUDE_DIR})
+  target_link_libraries(tlspriority PRIVATE rfb rdr core ${GNUTLS_LIBRARIES}
+                        GTest::gtest_main)
+  gtest_discover_tests(tlspriority)
+endif()
+
 # HeraldVNC's shared pieces, on every platform
 add_executable(setup setup.cxx)
 target_link_libraries(setup PRIVATE herald GTest::gtest_main)

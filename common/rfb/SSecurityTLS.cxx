@@ -34,6 +34,7 @@
 #include <core/i18n.h>
 
 #include <rfb/SSecurityTLS.h>
+#include <rfb/TLSPriority.h>
 #include <rfb/SConnection.h>
 #include <rfb/Exception.h>
 
@@ -152,11 +153,6 @@ bool SSecurityTLS::processMsg()
       throw rdr::tls_error(_("Failed to initialize GnuTLS session"),
                            err);
 
-    err = gnutls_set_default_priority(session);
-    if (err != GNUTLS_E_SUCCESS)
-      throw rdr::tls_error(_("Failed to configure GnuTLS priority"),
-                           err);
-
     try {
       setParams();
     }
@@ -192,60 +188,9 @@ bool SSecurityTLS::processMsg()
 
 void SSecurityTLS::setParams()
 {
-  static const char kx_anon_priority[] = "+ANON-ECDH:+ANON-DH";
-
   int ret;
 
-  // Custom priority string specified?
-  if (strcmp(Security::GnuTLSPriority, "") != 0) {
-    std::string prio;
-    const char *err;
-
-    prio = (const char*)Security::GnuTLSPriority;
-    if (anon) {
-      prio += ":";
-      prio += kx_anon_priority;
-    }
-
-    ret = gnutls_priority_set_direct(session, prio.c_str(), &err);
-    if (ret != GNUTLS_E_SUCCESS) {
-      if (ret == GNUTLS_E_INVALID_REQUEST)
-        vlog.error(_("Syntax error in GnuTLS priority string: %s"),
-                   err);
-      throw rdr::tls_error(_("Failed to configure GnuTLS priority"),
-                           ret);
-    }
-  } else if (anon) {
-    const char *err;
-
-#if GNUTLS_VERSION_NUMBER >= 0x030603
-    ret = gnutls_set_default_priority_append(session, kx_anon_priority, &err, 0);
-    if (ret != GNUTLS_E_SUCCESS) {
-      if (ret == GNUTLS_E_INVALID_REQUEST)
-        vlog.error(_("Syntax error in GnuTLS priority string: %s"),
-                   err);
-      throw rdr::tls_error(_("Failed to configure GnuTLS priority"),
-                           ret);
-    }
-#else
-    std::string prio;
-
-    // We don't know what the system default priority is, so we guess
-    // it's what upstream GnuTLS has
-    prio = "NORMAL";
-    prio += ":";
-    prio += kx_anon_priority;
-
-    ret = gnutls_priority_set_direct(session, prio.c_str(), &err);
-    if (ret != GNUTLS_E_SUCCESS) {
-      if (ret == GNUTLS_E_INVALID_REQUEST)
-        vlog.error(_("Syntax error in GnuTLS priority string: %s"),
-                   err);
-      throw rdr::tls_error(_("Failed to configure GnuTLS priority"),
-                           ret);
-    }
-#endif
-  }
+  setTLSPriority(session, anon);
 
 #if defined (SSECURITYTLS__USE_DEPRECATED_DH)
   ret = gnutls_dh_params_init(&dh_params);
