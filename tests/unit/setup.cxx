@@ -691,6 +691,39 @@ TEST(SetupPasswords, lockedDownTakesNoSharedPassword)
   EXPECT_FALSE(resolveOk(fresh(args({"/Profile=locked", "/Password=a long enough one"})),
                          &plan, &p));
   EXPECT_TRUE(hasCode(p, Conflict));
+  p.clear();
+  EXPECT_FALSE(resolveOk(fresh(args({"/Profile=locked", "/RandomPassword",
+                                     "/PasswordDir=C:\\\\pw"})), &plan, &p));
+  EXPECT_TRUE(hasCode(p, Conflict));
+  p.clear();
+  EXPECT_FALSE(resolveOk(fresh(args({"/Profile=locked",
+                                     std::string("/ReadOnlyPasswordHash=") + GoodHash})),
+                         &plan, &p));
+  EXPECT_TRUE(hasCode(p, Conflict));
+}
+
+// A script that always gives AccountsOnly and only changes the profile
+TEST(SetupPasswords, lockedDownTakesAccountsOnlyAsItIs)
+{
+  Plan plain, given;
+  std::vector<Problem> p;
+  ASSERT_TRUE(resolveOk(fresh(args({"/Profile=locked"})), &plain, &p)) << allMessages(p);
+  ASSERT_TRUE(resolveOk(fresh(args({"/Profile=locked", "/AccountsOnly"})), &given, &p))
+    << allMessages(p);
+  EXPECT_EQ(given.password, PasswordKind::None);
+  // Nothing changes but a note
+  EXPECT_EQ(given.settings, plain.settings);
+  EXPECT_EQ(given.policy, plain.policy);
+  bool noted = false;
+  for (const std::string& w : given.warnings)
+    noted |= w.find("AccountsOnly changes nothing") != std::string::npos;
+  EXPECT_TRUE(noted);
+  // Still one way only: with a password as well it is refused
+  Plan both;
+  p.clear();
+  EXPECT_FALSE(resolveOk(fresh(args({"/Profile=locked", "/AccountsOnly",
+                                     "/Password=a long enough one"})), &both, &p));
+  EXPECT_TRUE(hasCode(p, PasswordProblem));
 }
 
 TEST(SetupPasswords, legacyTakesTheClassicOneOfEightOrFewer)
