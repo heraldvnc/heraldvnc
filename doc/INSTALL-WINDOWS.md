@@ -85,8 +85,10 @@ programs. Your settings and password stay as they are.
 
 Use *Settings → Apps* or *Control Panel → Programs*. The uninstaller asks
 whether to keep the settings (the default) or delete them. Deleting removes the
-settings, the stored password, the logs and the server's key. A silent
-uninstall keeps the settings unless you pass `/REMOVESETTINGS`.
+settings, the stored password, the HeraldVNC Users group, the logs and the
+server's key. Keeping them keeps the group and its members too, so a later
+install lets the same people in. A silent uninstall keeps the settings unless
+you pass `/REMOVESETTINGS`.
 
 ## Installing on many PCs
 
@@ -187,8 +189,20 @@ Choose one way per install:
 | No password | Legacy with `AllowEmptyPassword=1` | Shown in red. Anyone who can reach the port gets in |
 
 For `PasswordDir`, use a folder that only IT can read. The installer warns
-when ordinary users can read it. Move the passwords into your password vault,
-then delete the files.
+when ordinary users can read it.
+
+To put the records of all PCs into one table, run `merge-passwords.ps1` from the
+HeraldVNC Server folder (the script isn't signed yet, hence `-ExecutionPolicy Bypass`):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File "C:\Program Files\HeraldVNC Server\merge-passwords.ps1" -Folder \\fileserver\it$\heraldvnc-passwords -Out C:\Secure\heraldvnc.csv
+```
+
+It sorts the PCs by host name, and names any file that isn't a password record
+(exit code 1). Without `-Out` it writes the records to the pipeline, for your
+vault's own import command. The table holds every password, so keep it as
+restricted as the folder. Move the passwords into your password vault, then
+delete the files.
 
 ### Exit codes
 
