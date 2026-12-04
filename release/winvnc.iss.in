@@ -57,6 +57,8 @@ Source: "{#StageDir}\*"; DestDir: "{app}"; Flags: ignoreversion restartreplace r
 Source: "{#SrcDir}\README.rst"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SrcDir}\release\heraldvnc-wizard-small-2x.bmp"; DestDir: "{app}"; DestName: "heraldvnc-logo.bmp"; Flags: ignoreversion
 Source: "{#SrcDir}\LICENCE.TXT"; DestDir: "{app}"; Flags: ignoreversion
+; For IT: puts the per-PC password records of a fleet into one table
+Source: "{#SrcDir}\contrib\heraldvnc\tools\merge-passwords.ps1"; DestDir: "{app}"; Flags: ignoreversion
 ; The engine, to look before any file is copied (with the DLLs it needs)
 Source: "{#StageDir}\heraldvnc-setup.exe"; DestDir: "{tmp}"; Flags: dontcopy
 Source: "{#StageDir}\*.dll"; DestDir: "{tmp}"; Flags: dontcopy
@@ -131,6 +133,10 @@ begin
   if LoadStringFromFile(OutFile, Raw) then
     Output := Trim(String(Raw));
   DeleteFile(OutFile);
+  { What it said, warnings included, in Setup's own /LOG too: that is the
+    log a silent install is read by. The programs never print a secret. }
+  if Output <> '' then
+    Log(ExtractFileName(Exe) + ': ' + Output);
   Result := Code;
 end;
 
@@ -2148,7 +2154,7 @@ begin
     Text2.AutoSize := False;
     Text2.WordWrap := True;
     Text2.Font.Color := clGrayText;
-    Text2.Caption := 'The settings, the stored password, the logs and the key the server made are removed.';
+    Text2.Caption := 'The settings, the stored password, the HeraldVNC Users group, the logs and the key the server made are removed.';
 
     Go := TNewButton.Create(Form);
     Go.Parent := Form;
@@ -2189,6 +2195,9 @@ begin
   if (CurUninstallStep = usPostUninstall) and RemoveSettings then begin
     { The settings, the password, the logs and the key the server made }
     RegDeleteKeyIncludingSubkeys(HKLM, 'SOFTWARE\HeraldVNC');
+    { The group -register made, which says who may log in: a setting like
+      the others, so it goes with them and stays when they are kept }
+    Quietly(ExpandConstant('{sys}\net.exe'), 'localgroup "HeraldVNC Users" /delete');
     RegDeleteKeyIncludingSubkeys(HKCU, 'SOFTWARE\HeraldVNC');
     RegDeleteValue(HKCU, 'SOFTWARE\Microsoft\Windows\CurrentVersion\Run', 'HeraldVNC');
     DelTree(ExpandConstant('{commonappdata}\HeraldVNC'), True, True, True);
