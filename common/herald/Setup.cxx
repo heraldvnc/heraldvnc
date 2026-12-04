@@ -920,11 +920,17 @@ bool resolve(const Inputs& in, Plan* plan, std::vector<Problem>* problems)
   if (p.profileApplied) {
     switch (p.profile) {
     case Profile::Locked:
-      if (ways || roHash)
+      // AccountsOnly says what Locked down is anyway: a script that
+      // always gives it and only changes the profile must not fail here
+      if (ways - accounts || roHash)
         problem(problems, Conflict,
                 "Locked down uses Windows accounts only, with no shared "
                 "password: leave the password options out (or choose "
                 "Standard)");
+      else if (accounts)
+        p.warnings.push_back(
+          "AccountsOnly changes nothing with Locked down, which uses "
+          "Windows accounts only already");
       p.password = PasswordKind::None;
       break;
     case Profile::Standard:

@@ -181,7 +181,7 @@ Choose one way per install:
 
 | Way | How | Notes |
 |---|---|---|
-| Windows accounts only | `AccountsOnly=1` (Standard), or Locked down | No shared secret, so this is best for fleets. Who may log in: `AllowedGroup` |
+| Windows accounts only | `AccountsOnly=1` (Standard), or Locked down | No shared secret, so this is best for fleets. Who may log in: `AllowedGroup`. Locked down is accounts only anyway; it accepts `AccountsOnly=1` too, so one script can switch between the two profiles |
 | A HeraldVNC password, hashed | `PasswordHash=pbkdf2-sha256$…` | Make the hash once with `heraldvnc-setup -hash` (it asks for the password). The hash is safe in an ini file or on a command line |
 | A random password per PC | `RandomPassword=1` `PasswordDir=<folder>` | 20 characters (8 for Legacy). Each PC writes `<hostname>.csv` with its host name, addresses, port, password and time. Needs `Mode=Service` |
 | A plain password | `Password=…` | **Avoid on the command line**: Setup's `/LOG` and process lists can see it. In an ini file it is hashed on the spot |
