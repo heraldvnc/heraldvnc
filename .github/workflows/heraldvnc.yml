@@ -1,9 +1,8 @@
-# HeraldVNC CI: cross-build the Windows server with MinGW in a container,
-# build the installer from it (Inno Setup under Wine in a container) and
-# check the installer's engine on a real Windows runner, then run the unit
-# tests on a real Windows runner; build the Linux servers
-# and viewer and run their unit tests, so that changes to the shared code
-# can't break them unnoticed; and fuzz the agent pipe's parser for a bit.
+# HeraldVNC CI on GitHub: only what the main CI (Forgejo, .forgejo/workflows)
+# can't do there, because it needs real Windows or Microsoft's compiler (D88):
+# build with MSVC, check the installer's engine on real Windows with the
+# heraldvnc-setup.exe just built, and run the unit tests built with MSVC.
+# One job, so nothing is handed between jobs and nothing is uploaded.
 name: HeraldVNC
 
 on:
@@ -17,85 +16,57 @@ permissions:
   contents: read
 
 jobs:
-  build-windows:
-    name: Windows server build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          path: src
-      - name: Build the MinGW image
-        run: docker build -t heraldvnc-mingw src/contrib/heraldvnc/mingw
-      - name: Build
-        run: |
-          mkdir build
-          docker run --rm -u "$(id -u):$(id -g)" \
-            -v "$PWD/src:/work/src:ro" -v "$PWD/build:/work/build" \
-            heraldvnc-mingw build.sh Release
-      - uses: actions/upload-artifact@v7
-        with:
-          name: heraldvnc-server-windows-x64
-          path: build/stage
-          retention-days: 3
-      - uses: actions/upload-artifact@v7
-        with:
-          name: unit-tests-windows-x64
-          path: build/test-bin
-          retention-days: 3
-
-  build-installer:
-    name: Windows installer
-    needs: build-windows
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          path: src
-      - uses: actions/download-artifact@v8
-        with:
-          name: heraldvnc-server-windows-x64
-          path: build/stage
-      - name: Build the Inno Setup image
-        run: docker build -t heraldvnc-inno src/contrib/heraldvnc/inno
-      - name: Build the installer
-        run: |
-          VERSION=$(sed -n 's/^set(HERALDVNC_VERSION \(.*\))$/\1/p' src/CMakeLists.txt)
-          mkdir out
-          docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp \
-            -v "$PWD/src:/work/src:ro" -v "$PWD/build:/work/build:ro" \
-            -v "$PWD/out:/out" \
-            heraldvnc-inno build-installer.sh /work/build/stage /out \
-            "$VERSION" "${GITHUB_SHA::8}"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: heraldvnc-installer-windows-x64
-          path: out/*.exe
-          retention-days: 7
-
-  installer-engine-windows:
-    name: Installer engine (Windows)
-    needs: build-windows
+  windows-msvc:
+    name: MSVC build, installer engine, unit tests (Windows)
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 75
+    env:
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/vcpkg-cache
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@v6
+      # The libraries built once and kept in the Actions cache (not artifact
+      # storage), keyed by this file
+      - uses: actions/cache@v6
         with:
-          name: heraldvnc-server-windows-x64
-          path: stage
+          path: vcpkg-cache
+          key: vcpkg-msvc-${{ hashFiles('.github/workflows/heraldvnc.yml') }}
+      - name: Install dependencies
+        run: |
+          New-Item -ItemType Directory -Force vcpkg-cache
+          vcpkg install --triplet x64-windows `
+            zlib libjpeg-turbo pixman fltk nettle gtest "gettext[tools]"
+      - name: Configure
+        run: |
+          $vcpkg = $env:VCPKG_INSTALLATION_ROOT
+          $env:PATH = "$vcpkg\installed\x64-windows\bin;$env:PATH"
+          cmake `
+            -A x64 `
+            -DCMAKE_TOOLCHAIN_FILE="$vcpkg/scripts/buildsystems/vcpkg.cmake" `
+            -DVCPKG_TARGET_TRIPLET=x64-windows `
+            -DENABLE_NLS=ON `
+            -DENABLE_H264=ON `
+            -DENABLE_AUDIO=ON `
+            -DENABLE_GNUTLS=OFF `
+            -DENABLE_NETTLE=ON `
+            -DBUILD_VIEWER=ON `
+            -S . -B build
+      - name: Build
+        run: cmake --build build --config Release
       # The checks Setup makes before it copies a file, on real Windows: the
       # exit codes are the ones the installer reports (HV-PKG-12)
-      - name: Engine exit codes
+      - name: Installer engine exit codes
         shell: pwsh
-        working-directory: stage
         run: |
+          $env:PATH = "$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows\bin;$env:PATH"
+          $setup = (Get-ChildItem build -Recurse -Filter heraldvnc-setup.exe | Select-Object -First 1).FullName
+          if (-not $setup) { throw "heraldvnc-setup.exe was not built" }
           function Run([int]$want, [string]$what, [string[]]$arguments) {
-            $p = Start-Process -FilePath .\heraldvnc-setup.exe -ArgumentList (@('-check') + $arguments) -Wait -PassThru -NoNewWindow
+            $p = Start-Process -FilePath $setup -ArgumentList (@('-check') + $arguments) -Wait -PassThru -NoNewWindow
             if ($p.ExitCode -ne $want) { throw "${what}: expected $want, got $($p.ExitCode)" }
             Write-Host "ok $what ($want)"
           }
           Run 0   'accounts only'            @('/AccountsOnly')
+          Run 0   'locked down, accounts only too' @('/Profile=locked','/AccountsOnly')
           Run 0   'standard with a password' @('/Password=a-long-password-1')
           Run 105 'standard without one'     @()
           Run 105 'a short password'         @('/Password=short')
@@ -105,95 +76,17 @@ jobs:
           Run 111 'a folder anyone can change' @('/AccountsOnly','/InstallDir=C:\HeraldVNCTest')
       - name: Hash a password and check it
         shell: pwsh
-        working-directory: stage
         run: |
+          $env:PATH = "$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows\bin;$env:PATH"
+          $setup = (Get-ChildItem build -Recurse -Filter heraldvnc-setup.exe | Select-Object -First 1).FullName
           'a-password-to-hash' | Set-Content -NoNewline in.txt
-          $p = Start-Process -FilePath .\heraldvnc-setup.exe -ArgumentList '-hash' -Wait -PassThru -RedirectStandardInput in.txt -RedirectStandardOutput out.txt
+          $p = Start-Process -FilePath $setup -ArgumentList '-hash' -Wait -PassThru -RedirectStandardInput in.txt -RedirectStandardOutput out.txt
           if ($p.ExitCode -ne 0) { throw "-hash exited $($p.ExitCode)" }
           $h = (Get-Content out.txt -Raw).Trim()
           if ($h -notmatch '^pbkdf2-sha256\$600000\$[0-9a-f]{32}\$[0-9a-f]{64}$') { throw "not a hash: $h" }
           Write-Host "ok $h"
-
-  unit-tests-windows:
-    name: Unit tests (Windows)
-    needs: build-windows
-    runs-on: windows-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          name: unit-tests-windows-x64
-          path: test-bin
-      - name: Run
-        shell: pwsh
-        working-directory: test-bin
+      # The output goes to the log; nothing is uploaded
+      - name: Unit tests (MSVC)
         run: |
-          $failed = @()
-          foreach ($t in Get-ChildItem *.exe) {
-            Write-Host "::group::$($t.Name)"
-            & $t.FullName --gtest_brief=1
-            $code = $LASTEXITCODE
-            Write-Host "::endgroup::"
-            if ($code -ne 0) { $failed += $t.Name }
-          }
-          if ($failed) { throw "Failed: $($failed -join ', ')" }
-
-  build-linux:
-    name: Linux build and unit tests
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v6
-      - name: Install dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            libfltk1.3-dev fluid gettext appstream \
-            libpixman-1-dev libjpeg-turbo8-dev \
-            libgnutls28-dev nettle-dev libgmp-dev \
-            libxtst-dev libxdamage-dev libxfixes-dev libxrandr-dev \
-            libpam-dev libsystemd-dev libpwquality-dev \
-            libavcodec-dev libavutil-dev libswscale-dev \
-            libpulse-dev \
-            uuid-dev libglib2.0-dev libpipewire-0.3-dev \
-            libwayland-dev libxkbcommon-dev \
-            libgtest-dev
-      - name: Configure
-        run: |
-          cmake \
-            -DCMAKE_BUILD_TYPE=Debug \
-            -DENABLE_NLS=ON \
-            -DENABLE_H264=ON \
-            -DENABLE_AUDIO=ON \
-            -DENABLE_GNUTLS=ON \
-            -DENABLE_NETTLE=ON \
-            -DENABLE_PAM=ON \
-            -DBUILD_VIEWER=ON \
-            -DENABLE_SYSTEMD=ON \
-            -DENABLE_PWQUALITY=ON \
-            -DENABLE_WAYLAND=ON \
-            -S . -B build
-      - name: Build
-        run: make -C build -j"$(nproc)"
-      - name: Unit tests
-        run: ctest --test-dir build/tests/unit --output-on-failure
-
-  fuzz:
-    name: Fuzz the agent pipe parser
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v6
-      - name: Build
-        working-directory: tests/fuzz
-        run: |
-          clang++ -g -O1 -fsanitize=fuzzer,address,undefined \
-            -fno-sanitize-recover=undefined \
-            -I../../common \
-            agentprotocol_fuzz.cxx ../../common/herald/AgentProtocol.cxx \
-            -o agentprotocol_fuzz
-      - name: Run for 2 minutes
-        working-directory: tests/fuzz
-        run: |
-          mkdir -p corpus
-          ./agentprotocol_fuzz -max_total_time=120 -print_final_stats=1 corpus/
+          $env:PATH = "$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows\bin;$env:PATH"
+          ctest --test-dir build/tests/unit -C Release --output-on-failure
