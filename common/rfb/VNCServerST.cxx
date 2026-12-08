@@ -99,6 +99,7 @@ VNCServerST::VNCServerST(const char* name_, SDesktop* desktop_)
     keyRemapper(&KeyRemapper::defInstance),
     idleTimer(this), disconnectTimer(this), connectTimer(this),
     msc(0), queuedMsc(0), frameTimer(this), frameRateLimit(0),
+    haveFrameUpdate(false),
     latencyTimer(this), changePending(false), haveLastUpdate(false)
 {
   slog.debug("Creating single-threaded server %s", name.c_str());
@@ -967,9 +968,19 @@ void VNCServerST::startFrameClock()
     return;
   }
 
-  // The first iteration will be just half a frame as we get a very
-  // unstable update rate if we happen to be perfectly in sync with
-  // the application's update rate
+  // After a quiet spell (no update for a whole frame) the first change
+  // goes out at once: waiting gains nothing, and with captures that
+  // already arrive once per composed frame (DXGI) it was pure delay.
+  // The rate limit still holds, as the last update was a frame ago.
+  if (!haveFrameUpdate ||
+      core::msSince(&lastFrameUpdate) >= (unsigned)frameInterval()) {
+    frameTimer.start(0);
+    return;
+  }
+
+  // Otherwise the first iteration will be just half a frame as we get
+  // a very unstable update rate if we happen to be perfectly in sync
+  // with the application's update rate
   frameTimer.start(frameInterval()/2);
 }
 
@@ -1042,6 +1053,9 @@ void VNCServerST::writeUpdate()
   assert(blockCounter == 0);
   assert(desktopStarted);
   assert(comparer != nullptr);
+
+  gettimeofday(&lastFrameUpdate, nullptr);
+  haveFrameUpdate = true;
 
   comparer->getUpdateInfo(&ui, pb->getRect());
   toCheck = ui.changed.union_(ui.copied);
