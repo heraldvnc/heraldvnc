@@ -169,7 +169,7 @@ struct PromptWindow::Impl {
   int announceTotal = 1;
   int scrollPos = 0, contentHeight = 0, viewHeight = 0;
   UINT dpi = 96;
-  HFONT font = nullptr, bold = nullptr, small = nullptr;   // small: unused, kept for the next look
+  HFONT font = nullptr, bold = nullptr, smallFont = nullptr;   // smallFont: unused, kept for the next look
   Palette pal;
   HBRUSH bgBrush = nullptr, cardBrush = nullptr;
   RECT closeRect = {};
@@ -366,15 +366,15 @@ static void makeResources(Impl* im)
     DeleteObject(im->font);
   if (im->bold)
     DeleteObject(im->bold);
-  if (im->small)
-    DeleteObject(im->small);
+  if (im->smallFont)
+    DeleteObject(im->smallFont);
   if (im->bgBrush)
     DeleteObject(im->bgBrush);
   if (im->cardBrush)
     DeleteObject(im->cardBrush);
   im->font = makeFont(im->dpi, 9, false);
   im->bold = makeFont(im->dpi, 10, true);
-  im->small = makeFont(im->dpi, 9, false);
+  im->smallFont = makeFont(im->dpi, 9, false);
   im->pal = readPalette();
   im->bgBrush = CreateSolidBrush(im->pal.bg);
   im->cardBrush = CreateSolidBrush(im->pal.card);
@@ -1372,8 +1372,8 @@ void PromptWindow::threadMain(bool onInputDesktop)
     DeleteObject(im->font);
   if (im->bold)
     DeleteObject(im->bold);
-  if (im->small)
-    DeleteObject(im->small);
+  if (im->smallFont)
+    DeleteObject(im->smallFont);
   if (im->bgBrush)
     DeleteObject(im->bgBrush);
   if (im->cardBrush)
