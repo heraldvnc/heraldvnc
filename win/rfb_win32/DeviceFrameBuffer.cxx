@@ -81,8 +81,8 @@ DeviceFrameBuffer::DeviceFrameBuffer(HDC deviceContext, const Rect& wRect)
   int w = deviceCoords.width();
   int h = deviceCoords.height();
 
-  // We can't handle uneven widths :(
-  if (w % 2) w--;
+  // Any width: DIBSectionBuffer pads each row to four bytes, which is all
+  // an odd width needs (the rightmost column used to be dropped)
 
   // Configure the underlying DIB to match the device
   initBuffer(DeviceContext::getPF(device), w, h);

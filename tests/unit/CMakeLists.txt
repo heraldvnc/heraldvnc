@@ -172,6 +172,10 @@ if(WIN32 AND BUILD_WINVNC)
   target_link_libraries(socketmanager PRIVATE rfb_win32 rfbserver rfb network rdr core GTest::gtest_main)
   gtest_discover_tests(socketmanager)
 
+  add_executable(devicefb devicefb.cxx)
+  target_link_libraries(devicefb PRIVATE rfb_win32 rfbserver rfb network rdr core GTest::gtest_main)
+  gtest_discover_tests(devicefb)
+
   add_executable(sdisplay sdisplay.cxx)
   target_link_libraries(sdisplay PRIVATE rfb_win32 rfbserver rfb network rdr core GTest::gtest_main)
   gtest_discover_tests(sdisplay)
