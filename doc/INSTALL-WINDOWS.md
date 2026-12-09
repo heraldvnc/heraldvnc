@@ -54,7 +54,7 @@ Run the installer and answer the questions.
 
    | | Locked down | **Standard** (default) | Legacy |
    |---|---|---|---|
-   | Who decides | The person at the PC must approve each connection; without approval nobody gets in | The remote user can watch at once and gets control after 10 seconds unless the person at the PC refuses | Everyone gets control; the notices say so |
+   | Who decides | The person at the PC must approve each connection; without approval nobody gets in. While the PC is locked or nobody is signed in, a remote user can only watch the lock screen until someone signs in and approves; refused or unanswered, they are disconnected | The remote user can watch at once and gets control after 10 seconds unless the person at the PC refuses | Everyone gets control; the notices say so |
    | Login | Windows accounts only (no shared password) | Windows accounts or the HeraldVNC password | The classic VNC password (8 characters at most) |
    | Encryption | RSA-AES, 256-bit | RSA-AES | **None** |
    | For | PCs with sensitive data | Most PCs | Old viewers that can't do anything else |
