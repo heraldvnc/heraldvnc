@@ -21,6 +21,8 @@
 #endif
 
 #include <winsock2.h>
+// Before iphlpapi.h: MSVC's declares the IPv6 TCP table only with it
+#include <ws2tcpip.h>
 #include <windows.h>
 #include <shlobj.h>
 #include <iphlpapi.h>
