@@ -448,19 +448,16 @@ std::vector<Action> Controller::connected(uint64_t id, const Identity& who,
     return actions;
   }
 
-  // Nobody to ask (HV-APP-14): Require doesn't prompt
+  // Nobody to ask (HV-APP-14, D86): Require doesn't prompt on the lock or
+  // logon screen. Both kinds let the remote user watch it (that is all
+  // there is to see) and ask whoever unlocks or signs in.
   bool nobody = (local == Local::Locked) || (local == Local::NobodySignedIn);
   if (nobody && (mode >= Mode::RequireViewOnly)) {
-    if (mode == Mode::RequireReject) {
-      audit("Refused " + describe(who) + ": nobody to approve it");
-      actions.push_back({Action::Reject, id,
-                         "Nobody is at this computer to approve the "
-                         "connection"});
-      return actions;
-    }
-    audit(describe(who) + " connected view-only: nobody to approve it");
+    audit(describe(who) + " connected view-only: nobody to approve it until "
+          "the screen is unlocked");
     c.state = State::ViewOnly;
     c.waiting = true;
+    c.askOnUnlock = true;
     actions.push_back({Action::AcceptViewOnly, id, ""});
     return actions;
   }
@@ -727,7 +724,8 @@ std::vector<Action> Controller::setLocal(Local newLocal, uint64_t now)
   bool nobodyBefore = (old == Local::Locked) ||
                       (old == Local::NobodySignedIn);
 
-  // Require prompts can't be answered on the lock screen (HV-APP-14)
+  // Require prompts aren't answered on the lock screen (HV-APP-14): the
+  // remote user watches it view-only and is asked about on unlock (D86)
   if (nobodyNow) {
     std::vector<uint64_t> ended;
     for (auto& p : promptStates) {
@@ -737,11 +735,18 @@ std::vector<Action> Controller::setLocal(Local newLocal, uint64_t now)
     for (uint64_t pid : ended) {
       std::vector<uint64_t> ids = promptStates[pid].conns;
       audit("Nobody is at the computer to approve " +
-            describe(promptStates[pid].who));
+            describe(promptStates[pid].who) + ": asking on unlock");
       endPrompt(pid);
-      for (uint64_t id : ids)
-        notApproved(id, "Nobody is at this computer to approve the "
-                    "connection", &actions);
+      for (uint64_t id : ids) {
+        auto it = conns.find(id);
+        if ((it == conns.end()) || (it->second.state == State::Gone))
+          continue;
+        if (it->second.state == State::Held)
+          actions.push_back({Action::AcceptViewOnly, id, ""});
+        it->second.state = State::ViewOnly;
+        it->second.waiting = true;
+        it->second.askOnUnlock = true;
+      }
     }
   }
 
@@ -757,12 +762,16 @@ std::vector<Action> Controller::setLocal(Local newLocal, uint64_t now)
           if (!key.empty() && (p.second.key == key) && !p.second.expiring) {
             p.second.conns.push_back(c.first);
             c.second.prompt = p.first;
+            p.second.afterUnlock |= c.second.askOnUnlock;
             joined = true;
             break;
           }
         }
-        if (!joined)
-          newPrompt(c.first, c.second.who, true, false, now);
+        if (!joined) {
+          uint64_t pid = newPrompt(c.first, c.second.who, true, false, now);
+          promptStates[pid].afterUnlock = c.second.askOnUnlock;
+        }
+        c.second.askOnUnlock = false;
       }
     }
   }
@@ -878,6 +887,22 @@ std::vector<Action> Controller::tick(uint64_t now)
       audit("The approval of " + describe(p.who) + " expired");
       for (uint64_t id : p.conns)
         notApproved(id, "The approval has expired", &actions);
+    } else if (p.afterUnlock) {
+      // Let in to watch the lock screen until someone could answer, and
+      // nobody did (D86)
+      audit(describe(p.who) + " wasn't approved in time after the screen "
+            "was unlocked: disconnected");
+      for (uint64_t id : p.conns) {
+        auto it = conns.find(id);
+        if ((it == conns.end()) || (it->second.state == State::Gone))
+          continue;
+        it->second.approvedUntil = 0;
+        actions.push_back({it->second.state == State::Held ? Action::Reject :
+                           Action::Disconnect, id,
+                           "The local user didn't approve the connection in "
+                           "time"});
+        it->second.state = State::Gone;
+      }
     } else {
       audit(describe(p.who) + " wasn't approved in time");
       for (uint64_t id : p.conns)

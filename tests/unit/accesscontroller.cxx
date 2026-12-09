@@ -255,28 +255,113 @@ TEST(AccessController, nobodySignedInOrLocked)
     EXPECT_TRUE(has(allow.connected(1, alice, 0), Action::AcceptViewOnly, 1));
     EXPECT_TRUE(has(allow.tick(10 * S), Action::GrantControl, 1));
 
-    Controller reject = make(Mode::RequireReject);
-    reject.setLocal(l, 0);
-    EXPECT_TRUE(has(reject.connected(1, alice, 0), Action::Reject, 1));
-
-    Controller view = make(Mode::RequireViewOnly);
-    view.setLocal(l, 0);
-    EXPECT_TRUE(has(view.connected(1, alice, 0), Action::AcceptViewOnly, 1));
-    EXPECT_TRUE(view.prompts(0).empty());
-    // Asked when someone is back
-    view.setLocal(Local::Active, 5 * S);
-    ASSERT_EQ(view.prompts(5 * S).size(), 1u);
-    EXPECT_TRUE(has(view.answer(view.prompts(5 * S)[0].id, true, 0, 6 * S),
-                    Action::GrantControl, 1));
+    // Require, either kind: view-only, no prompt until someone is back
+    // (D86)
+    for (Mode mode : {Mode::RequireViewOnly, Mode::RequireReject}) {
+      Controller c = make(mode);
+      c.setLocal(l, 0);
+      EXPECT_TRUE(has(c.connected(1, alice, 0), Action::AcceptViewOnly, 1));
+      EXPECT_TRUE(c.prompts(0).empty());
+      // However long nobody is there
+      EXPECT_TRUE(c.tick(600 * S).empty());
+      c.setLocal(Local::Active, 600 * S);
+      ASSERT_EQ(c.prompts(600 * S).size(), 1u);
+      EXPECT_TRUE(has(c.answer(c.prompts(600 * S)[0].id, true, 0, 601 * S),
+                      Action::GrantControl, 1));
+    }
   }
 }
 
-TEST(AccessController, lockingEndsRequirePrompts)
+TEST(AccessController, unansweredAfterUnlockDisconnects)
+{
+  for (Mode mode : {Mode::RequireViewOnly, Mode::RequireReject}) {
+    Controller c = make(mode);
+    c.setLocal(Local::Locked, 0);
+    c.connected(1, alice, 0);
+    c.setLocal(Local::Active, 5 * S);
+    EXPECT_TRUE(c.tick(34 * S).empty());
+    EXPECT_TRUE(has(c.tick(35 * S), Action::Disconnect, 1));
+    EXPECT_TRUE(c.prompts(35 * S).empty());
+    // Not a refusal: no cool-down
+    EXPECT_FALSE(has(c.connected(2, alice, 36 * S), Action::Reject, 2));
+  }
+}
+
+TEST(AccessController, refusedAfterUnlockDisconnects)
+{
+  Controller c = make(Mode::RequireViewOnly);
+  c.setLocal(Local::NobodySignedIn, 0);
+  c.connected(1, alice, 0);
+  c.setLocal(Local::Active, 5 * S);
+  ASSERT_EQ(c.prompts(5 * S).size(), 1u);
+  EXPECT_TRUE(has(c.answer(c.prompts(5 * S)[0].id, false, 0, 6 * S),
+                  Action::Disconnect, 1));
+  // A refusal starts the cool-down
+  EXPECT_TRUE(has(c.connected(2, alice, 7 * S), Action::Reject, 2));
+}
+
+TEST(AccessController, lockingTurnsRequirePromptsIntoViewOnly)
+{
+  // A connection held for an answer is let in to watch the lock screen
+  Controller reject = make(Mode::RequireReject);
+  reject.connected(1, alice, 0);
+  EXPECT_TRUE(has(reject.setLocal(Local::Locked, 5 * S),
+                  Action::AcceptViewOnly, 1));
+  EXPECT_TRUE(reject.prompts(5 * S).empty());
+  EXPECT_FALSE(reject.hasControl(1));
+
+  Controller view = make(Mode::RequireViewOnly);
+  view.connected(1, alice, 0);
+  EXPECT_TRUE(view.setLocal(Local::Locked, 5 * S).empty());
+  EXPECT_TRUE(view.prompts(5 * S).empty());
+
+  // Asked again on unlock, with a full countdown, and unanswered ends it
+  for (Controller* c : {&reject, &view}) {
+    c->setLocal(Local::Active, 100 * S);
+    ASSERT_EQ(c->prompts(100 * S).size(), 1u);
+    EXPECT_EQ(c->prompts(100 * S)[0].secondsLeft, 30);
+    EXPECT_TRUE(has(c->tick(130 * S), Action::Disconnect, 1));
+  }
+}
+
+TEST(AccessController, relockingWaitsAgain)
 {
   Controller c = make(Mode::RequireReject);
+  c.setLocal(Local::Locked, 0);
   c.connected(1, alice, 0);
-  EXPECT_TRUE(has(c.setLocal(Local::Locked, 5 * S), Action::Reject, 1));
-  EXPECT_TRUE(c.prompts(5 * S).empty());
+  c.setLocal(Local::Active, 5 * S);
+  c.setLocal(Local::Locked, 10 * S);
+  EXPECT_TRUE(c.prompts(10 * S).empty());
+  EXPECT_TRUE(c.tick(100 * S).empty());
+  c.setLocal(Local::Active, 100 * S);
+  ASSERT_EQ(c.prompts(100 * S).size(), 1u);
+  EXPECT_TRUE(has(c.tick(130 * S), Action::Disconnect, 1));
+}
+
+TEST(AccessController, sameUserAfterUnlockSharesOnePrompt)
+{
+  Controller c = make(Mode::RequireViewOnly);
+  c.setLocal(Local::Locked, 0);
+  c.connected(1, alice, 0);
+  c.connected(2, alice, 1 * S);
+  c.connected(3, bob, 2 * S);
+  c.setLocal(Local::Active, 5 * S);
+  ASSERT_EQ(c.prompts(5 * S).size(), 2u);
+  std::vector<Action> a = c.tick(35 * S);
+  EXPECT_TRUE(has(a, Action::Disconnect, 1));
+  EXPECT_TRUE(has(a, Action::Disconnect, 2));
+  EXPECT_TRUE(has(a, Action::Disconnect, 3));
+}
+
+TEST(AccessController, anOrdinaryRequireTimeoutStaysViewOnly)
+{
+  // Only the wait for an unlock ends in a disconnect; a prompt that ran
+  // out while someone was there leaves the user view-only, as before
+  Controller c = make(Mode::RequireViewOnly);
+  c.connected(1, alice, 0);
+  EXPECT_FALSE(has(c.tick(30 * S), Action::Disconnect, 1));
+  EXPECT_FALSE(c.hasControl(1));
+  ASSERT_EQ(c.waiting().size(), 1u);
 }
 
 TEST(AccessController, secureDesktopPausesTheTimer)

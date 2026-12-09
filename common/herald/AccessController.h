@@ -223,6 +223,10 @@ namespace herald {
         uint64_t heldSince = 0;        // ...since then
         bool lostControl = false;     // view-only while it's down
         bool outgoing = false;        // to a listening viewer
+        // Require, view-only because nobody could be asked (locked or
+        // signed out): asked about on unlock, and gone if not approved
+        // then (D86)
+        bool askOnUnlock = false;
       };
 
       struct PromptState {
@@ -234,6 +238,8 @@ namespace herald {
         int64_t remaining;            // when paused
         bool paused;
         uint64_t heldUntil = 0;       // the user is choosing, until then
+        bool afterUnlock = false;     // for askOnUnlock connections: no
+                                      // answer in time disconnects
         std::vector<uint64_t> conns;
       };
 
