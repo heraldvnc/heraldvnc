@@ -81,6 +81,7 @@ namespace rfb {
       bool openOutputs();
       void closeOutputs();
       bool captureFrame(size_t index, unsigned timeoutMs);
+      void signalChanges(ULONGLONG* signalledAt);
       void readPointerShape(Output& o, unsigned size);
       // r is in the frame's coordinates
       void copyRect(const uint8_t* src, int srcStride, const Output& o,

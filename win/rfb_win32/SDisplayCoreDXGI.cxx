@@ -549,6 +549,30 @@ bool SDisplayCoreDXGI::captureFrame(size_t index, unsigned timeoutMs)
   return true;
 }
 
+// Wakes SDisplay when there is something new to flush
+void SDisplayCoreDXGI::signalChanges(ULONGLONG* signalledAt)
+{
+  bool gotChanges;
+
+  {
+    std::lock_guard<std::mutex> lock(mutex);
+    bool pending = !changed.is_empty() || pointerMoved ||
+                   pointerShapeChanged;
+    gotChanges = pending && !signalled;
+    // In case SDisplay skipped a flush (e.g. while restarting), don't
+    // keep changes waiting forever
+    if (pending && signalled &&
+        (GetTickCount64() - *signalledAt) > 50)
+      gotChanges = true;
+    if (gotChanges) {
+      signalled = true;
+      *signalledAt = GetTickCount64();
+    }
+  }
+  if (gotChanges)
+    SetEvent(display->getUpdateEvent());
+}
+
 void SDisplayCoreDXGI::threadMain()
 {
   bool open = true;
@@ -558,7 +582,7 @@ void SDisplayCoreDXGI::threadMain()
   changeDesktop();
 
   while (WaitForSingleObject(stopEvent, 0) == WAIT_TIMEOUT) {
-    bool lost, gotChanges;
+    bool lost;
 
     {
       std::lock_guard<std::mutex> lock(mutex);
@@ -589,32 +613,17 @@ void SDisplayCoreDXGI::threadMain()
       open = true;
     }
 
-    // With several outputs, take turns with short waits
+    // With several outputs, take turns with short waits. Tell SDisplay
+    // after each one, so that a change on one output doesn't wait for
+    // the next one's wait to run out.
     lost = false;
     for (size_t i = 0; i < outputs.size(); i++) {
-      if (!captureFrame(i, outputs.size() == 1 ? 100 : 10)) {
+      if (!captureFrame(i, outputs.size() == 1 ? 100 : 10))
         lost = true;
+      signalChanges(&signalledAt);
+      if (lost)
         break;
-      }
     }
-
-    {
-      std::lock_guard<std::mutex> lock(mutex);
-      bool pending = !changed.is_empty() || pointerMoved ||
-                     pointerShapeChanged;
-      gotChanges = pending && !signalled;
-      // In case SDisplay skipped a flush (e.g. while restarting), don't
-      // keep changes waiting forever
-      if (pending && signalled &&
-          (GetTickCount64() - signalledAt) > 50)
-        gotChanges = true;
-      if (gotChanges) {
-        signalled = true;
-        signalledAt = GetTickCount64();
-      }
-    }
-    if (gotChanges)
-      SetEvent(display->getUpdateEvent());
 
     if (lost) {
       vlog.debug("Lost the desktop, duplicating again");

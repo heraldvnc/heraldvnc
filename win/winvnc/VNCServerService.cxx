@@ -122,8 +122,41 @@ static bool installIsSafe()
     return false;
 }
 
+// The job the server runs in, and with it whatever it starts (the agent,
+// the settings tool): closed when the service process ends, for any reason,
+// and then Windows ends them too, so that nothing runs on without the
+// service. Made once; null if it can't be (then the server runs as before,
+// which is said in the Event Log once).
+static HANDLE serverJob()
+{
+  static HANDLE job = nullptr;
+  static bool tried = false;
+
+  if (tried)
+    return job;
+  tried = true;
+
+  job = CreateJobObject(nullptr, nullptr);
+  if (job) {
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits = {};
+    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    if (!SetInformationJobObject(job, JobObjectExtendedLimitInformation,
+                                 &limits, sizeof(limits))) {
+      CloseHandle(job);
+      job = nullptr;
+    }
+  }
+  if (!job)
+    rfb::win32::reportEvent(VNCServerService::Name, EVENTLOG_WARNING_TYPE,
+      "Service",
+      format(_("The server can't be tied to the service (job object: "
+               "error %lu): if the service stops unexpectedly, the server "
+               "may keep running"), GetLastError()).c_str());
+  return job;
+}
+
 //////////////////////////////////////////////////////////////////////////////
-// START the app as system 
+// START the app as system
 HANDLE LaunchProcessWin(DWORD /*dwSessionId*/)
 {
     HANDLE hProcess = nullptr;
@@ -140,10 +173,18 @@ HANDLE LaunchProcessWin(DWORD /*dwSessionId*/)
         si.lpDesktop = (char*)"winsta0\\default";
         si.dwFlags = STARTF_USESHOWWINDOW;
         PROCESS_INFORMATION	pi;
+        HANDLE job = serverJob();
+        // No handles inherited; suspended until it is in the job, so that
+        // nothing it starts can escape it
         if (CreateProcessAsUser(hToken, nullptr, (char*)cmdLine.c_str(),
-                                nullptr, nullptr, FALSE, DETACHED_PROCESS,
+                                nullptr, nullptr, FALSE,
+                                DETACHED_PROCESS | CREATE_SUSPENDED,
                                 nullptr, nullptr, &si, &pi))
         {
+            if (job && !AssignProcessToJobObject(job, pi.hProcess))
+                vlog.error(_("The server process could not be put in the "
+                             "service's job: %lu"), GetLastError());
+            ResumeThread(pi.hThread);
             CloseHandle(pi.hThread);
             hProcess = pi.hProcess;
         }
