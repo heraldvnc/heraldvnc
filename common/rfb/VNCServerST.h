@@ -231,6 +231,8 @@ namespace rfb {
     uint64_t msc, queuedMsc;
     core::Timer frameTimer;
     int frameRateLimit;
+    bool haveFrameUpdate;
+    struct timeval lastFrameUpdate;
 
     LatencyStats latency;
     core::Timer latencyTimer;
