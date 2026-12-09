@@ -69,7 +69,11 @@ VNCSConnectionST::VNCSConnectionST(VNCServerST* server_, network::Socket *s,
     updateRenderedCursor(false), removeRenderedCursor(false),
     continuousUpdates(false), encodeManager(this),
     latencyPending(false), latencySending(false), idleTimer(this),
-    pointerEventTime(0), clientHasCursor(false)
+    pointerEventTime(0),
+    pointerQueue([this](const core::Point& pos, uint16_t mask) {
+      server->pointerEvent(this, pos, mask);
+    }),
+    clientHasCursor(false)
 {
 }
 
@@ -199,11 +203,19 @@ void VNCSConnectionST::processSocketReadEvent()
         break;
 
       if (syncFence) {
+        // Everything before the fence is done first
+        pointerQueue.flush();
         writer()->writeFence(fenceFlags, fenceDataLen, fenceData);
         syncFence = false;
         pendingSyncFence = false;
       }
     }
+
+    // The client has nothing more for now: the latest pointer position
+    // goes out (moves that came together are injected as one)
+    pointerQueue.flush();
+    if (unsigned merged = pointerQueue.takeMerged())
+      vlog.debug("Merged %u pointer moves", merged);
 
     // Flush out everything in case we go idle after this.
     getOutStream()->cork(false);
@@ -527,7 +539,7 @@ void VNCSConnectionST::pointerEvent(const core::Point& pos,
   pointerEventTime = time(nullptr);
   if (!accessCheck(AccessPtrEvents)) return;
   pointerEventPos = pos;
-  server->pointerEvent(this, pointerEventPos, buttonMask);
+  pointerQueue.add(pos, buttonMask);
 }
 
 
@@ -557,6 +569,8 @@ void VNCSConnectionST::keyEvent(uint32_t keysym, uint32_t keycode, bool down) {
 
   if (rfb::Server::idleTimeout)
     idleTimer.start(core::secsToMillis(rfb::Server::idleTimeout));
+  // A key comes after the pointer moves before it
+  pointerQueue.flush();
   if (!accessCheck(AccessKeyEvents)) return;
   // FIXME: This check isn't strictly needed, but we get a lot of
   //        confusing debug logging without it
