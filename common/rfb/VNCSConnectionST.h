@@ -34,6 +34,7 @@
 #include <rfb/Congestion.h>
 #include <rfb/EncodeManager.h>
 #include <rfb/LatencyStats.h>
+#include <rfb/PointerQueue.h>
 #include <rfb/SConnection.h>
 
 namespace rfb {
@@ -231,6 +232,7 @@ namespace rfb {
 
     time_t pointerEventTime;
     core::Point pointerEventPos;
+    PointerQueue pointerQueue;
     bool clientHasCursor;
 
     std::string closeReason;

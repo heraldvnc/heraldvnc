@@ -35,6 +35,10 @@ add_executable(loginlimits loginlimits.cxx)
 target_link_libraries(loginlimits PRIVATE rfb GTest::gtest_main)
 gtest_discover_tests(loginlimits)
 
+add_executable(pointerqueue pointerqueue.cxx)
+target_link_libraries(pointerqueue PRIVATE rfb GTest::gtest_main)
+gtest_discover_tests(pointerqueue)
+
 add_executable(passwordcheck passwordcheck.cxx)
 target_link_libraries(passwordcheck PRIVATE rfbserver rfb rdr core GTest::gtest_main)
 if(UNIX)

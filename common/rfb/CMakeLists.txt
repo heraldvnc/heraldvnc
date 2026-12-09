@@ -17,6 +17,7 @@ add_library(rfb STATIC
   KeysymStr.c
   PixelBuffer.cxx
   PixelFormat.cxx
+  PointerQueue.cxx
   ScreenSet.cxx
   Security.cxx
   UpdateTracker.cxx
