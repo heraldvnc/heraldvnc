@@ -602,6 +602,18 @@ TEST(SetupResolve, allowedGroupBecomesPlainUsers)
   EXPECT_FALSE(resolveOk(fresh(args({"/AllowedGroup=a,b", "/AccountsOnly"})), &plan, &p));
 }
 
+// One Windows account and nobody else, administrators included (D89, the
+// install guide's "Only one account")
+TEST(SetupResolve, oneAccountByName)
+{
+  Plan plan;
+  std::vector<Problem> p;
+  ASSERT_TRUE(resolveOk(fresh(args({"/Profile=Locked", "/S:PlainUsers=jane"})),
+                        &plan, &p));
+  EXPECT_EQ(plan.settings["PlainUsers"], "jane");
+  EXPECT_FALSE(hasCode(p, Conflict));
+}
+
 // ---- the password rules ---------------------------------------------------------
 
 TEST(SetupPasswords, standardNeedsExactlyOneWay)

@@ -204,6 +204,25 @@ vault's own import command. The table holds every password, so keep it as
 restricted as the folder. Move the passwords into your password vault, then
 delete the files.
 
+### Only one account
+
+For a PC where exactly one person may connect, and nobody else, administrators
+included: choose **Locked down** (Windows accounts only, no shared password)
+and name that one account as the only one allowed:
+
+```bat
+heraldvnc-server-0.1.0.exe /Profile=Locked /S:PlainUsers=jane
+```
+
+or in the ini file, under `[Settings]`, `PlainUsers=jane`. The name is the
+Windows account's user name on that PC, as it is typed to sign in to HeraldVNC
+(not case-sensitive). Leave `AllowedGroup` out: it always adds the
+Administrators group.
+
+This replaces both defaults: neither the Administrators group nor the
+"HeraldVNC Users" group can log in, even if someone is added to them later.
+To allow a second person, add their name: `PlainUsers=jane,sam`.
+
 ### Exit codes
 
 `0` means success. Inno Setup's own codes are 1–8. HeraldVNC's codes:
