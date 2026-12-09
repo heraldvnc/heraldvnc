@@ -40,7 +40,9 @@ DisableWelcomePage=no
 WizardSizePercent=125,125
 SetupIconFile={#SrcDir}\win\winvnc\winvnc.ico
 UninstallDisplayIcon={app}\heraldvnc-server.exe
-LicenseFile={#SrcDir}\LICENCE.TXT
+; The license is shown for information only (D87): Next, no accept choice,
+; and a silent install needs no flag for it
+InfoBeforeFile={#SrcDir}\LICENCE.TXT
 WizardImageFile={#SrcDir}\release\heraldvnc-wizard.bmp,{#SrcDir}\release\heraldvnc-wizard-2x.bmp
 WizardSmallImageFile={#SrcDir}\release\heraldvnc-wizard-small.bmp,{#SrcDir}\release\heraldvnc-wizard-small-2x.bmp
 WizardImageFileDynamicDark={#SrcDir}\release\heraldvnc-wizard.bmp,{#SrcDir}\release\heraldvnc-wizard-2x.bmp
@@ -73,6 +75,9 @@ Name: "{autoprograms}\HeraldVNC Server\Uninstall HeraldVNC Server"; Filename: "{
 ConfirmUninstall=Remove %1 and everything Setup installed?%n%nThe service is stopped and the firewall rule is taken away. Your settings and passwords are kept unless you choose to remove them next.
 UninstalledAll=%1 was removed from this computer.
 UninstalledMost=%1 was removed from this computer.%n%nSome items could not be removed; they can be deleted by hand.
+WizardInfoBefore=License
+InfoBeforeLabel=HeraldVNC is free software under the GNU General Public License, version 2 or later.
+InfoBeforeClickLabel=It gives you the right to use, copy, change and share HeraldVNC, and comes with no warranty. You don't need to accept anything to install it: click Next to go on.
 
 [Run]
 ; Offered on the last page, never ticked for you, never in a silent install
@@ -1358,7 +1363,7 @@ begin
 
   { 0. An earlier install: keep its settings, or choose again }
   IsUpgrade := RegKeyExists(HKLM, UninstallKey());
-  UpgradePage := CreateCustomPage(wpLicense, 'HeraldVNC is already installed',
+  UpgradePage := CreateCustomPage(wpInfoBefore, 'HeraldVNC is already installed',
     'Setup will update it. What should happen to its settings?');
   Surface := UpgradePage.Surface;
   UpgradeCard1 := MakeCard(Surface, ScaleY(6), ScaleY(82), brGood);
