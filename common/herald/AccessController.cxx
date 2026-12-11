@@ -210,8 +210,9 @@ void Controller::newSession()
 std::string Controller::userKey(const Identity& who)
 {
   // Users without a name are never grouped (HV-APP-12), and a name the
-  // server didn't check is as good as none
-  if (who.user.empty() || who.unverified)
+  // server didn't check is as good as none. A read-only login stands on
+  // its own too: an approval to watch must not become one to control.
+  if (who.user.empty() || who.unverified || who.viewOnly)
     return "";
   return who.user + "\n" + who.address;
 }
@@ -309,6 +310,15 @@ void Controller::grant(uint64_t id, int periodMinutes, uint64_t now,
   if ((it == conns.end()) || (it->second.state == State::Gone))
     return;
   Conn& c = it->second;
+
+  // A read-only login can't have control: approved, it watches
+  if (c.who.viewOnly) {
+    if (c.state == State::Held)
+      actions->push_back({Action::AcceptViewOnly, id, ""});
+    c.state = State::ViewOnly;
+    c.waiting = false;
+    return;
+  }
 
   if (effectiveMode() >= Mode::RequireViewOnly) {
     int minutes = periodMinutes > 0 ?
@@ -415,6 +425,18 @@ std::vector<Action> Controller::connected(uint64_t id, const Identity& who,
     c.state = State::Held;
     c.heldForIndicator = true;
     c.heldSince = now;
+    return actions;
+  }
+
+  // A read-only login can only watch, whatever the mode would give: no
+  // question or timer about control it can't have. Where even watching
+  // needs an approval (Require and reject) it is asked about below like
+  // anyone else, and approved it watches (grant()).
+  if (who.viewOnly && (mode < Mode::RequireReject)) {
+    audit(describe(who) + " connected view-only (a read-only login, " +
+          modeName(mode) + ")");
+    c.state = State::ViewOnly;
+    actions.push_back({Action::AcceptViewOnly, id, ""});
     return actions;
   }
 
@@ -577,7 +599,8 @@ std::vector<Action> Controller::answer(uint64_t promptId, bool approve,
   if (approve) {
     int minutes = periodMinutes > 0 ? periodMinutes : config.approvalMinutes;
     audit("The local user approved " + describe(who) +
-          (effectiveMode() >= Mode::RequireViewOnly ?
+          (who.viewOnly ? std::string(" to watch (a read-only login)") :
+           effectiveMode() >= Mode::RequireViewOnly ?
            " for " + std::to_string(minutes) + " minutes" : ""));
     for (uint64_t id : ids)
       grant(id, periodMinutes, now, &actions);
@@ -610,7 +633,8 @@ std::vector<Action> Controller::localGrant(uint64_t id, uint64_t now)
   std::vector<Action> actions;
   auto it = conns.find(id);
   if ((it == conns.end()) || (it->second.state == State::Gone) ||
-      (it->second.state == State::Control) || it->second.heldForIndicator)
+      (it->second.state == State::Control) || it->second.heldForIndicator ||
+      it->second.who.viewOnly)
     return actions;
   audit("The local user gave control to " + describe(id));
   leavePrompt(id);
