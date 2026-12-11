@@ -30,9 +30,22 @@ targets in the same image, with `FUZZ_RSA_KEY` pointing at the key.
 - `smsgreader_fuzz`: client messages straight into `SMsgReader`, arriving in
   pieces of a size the first input byte sets, so that every message is also
   read split at every point (and too-large clipboards are drained).
+- `cconnection_fuzz`: the viewer's side, as a hostile server sees it:
+  everything the server sends, through the real `CConnection`,
+  `CMsgReader` and `DecodeManager` with every decoder the viewer has, the
+  pseudo-encodings and the audio messages. An even first byte has the
+  target do the handshake (no security, a 64x48 screen) so the rest is
+  server messages; an odd one fuzzes the handshake and ServerInit too.
+  Screens over 2048x2048 are refused. Allow long inputs for the
+  compressed encodings: `-max_len=65536`.
 - `tcpfilter_fuzz`: `Hosts` entries. Every input must be refused or accepted
   without misbehaving, and an accepted entry, printed and parsed again, must
   come back the same.
+
+The libraries are built with recoverable UBSan, so their reports are only
+printed; set `UBSAN_OPTIONS=halt_on_error=1` to have them stop the run (as
+Forgejo CI does for `cconnection_fuzz`, which also builds this way in the CI
+Linux image: no extra image needed).
 
 `build.sh` builds the libraries on two cores (`JOBS`); pin the container with
 `--cpuset-cpus` too.
