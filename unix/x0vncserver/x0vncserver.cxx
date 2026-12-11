@@ -24,6 +24,7 @@
 #include <config.h>
 #endif
 
+#include <string.h>
 #include <strings.h>
 #include <sys/types.h>
 #include <sys/stat.h>
@@ -47,6 +48,10 @@
 
 #ifdef HAVE_PAM
 #include <rfb/UnixPasswordValidator.h>
+#include <rfb/SecurityServer.h>
+#ifdef HAVE_NETTLE
+#include <rfb/SSecurityRSAAES.h>
+#endif
 #endif
 #include <rfb/VNCServerST.h>
 
@@ -403,6 +408,27 @@ int main(int argc, char** argv)
     XDesktop desktop(dpy, &geo);
 
     rfb::VNCServerST server(desktopName, &desktop);
+
+#ifdef HAVE_NETTLE
+    // The key's fingerprints as viewers show them, for people to compare
+    // (D94). Only with a key to read: there is no default key here.
+    for (core::EnumListEntry e : rfb::SecurityServer::secTypes) {
+      if (strncasecmp(e.getValueStr().c_str(), "RA2", 3) != 0 ||
+          strlen(rfb::SSecurityRSAAES::keyFile) == 0)
+        continue;
+      try {
+        std::string shortForm, sha256;
+        rfb::SSecurityRSAAES::keyFingerprints(&shortForm, &sha256);
+        vlog.info(_("The server's RSA-AES key, as viewers show it: "
+                      "fingerprint %s, %s"), shortForm.c_str(),
+                    sha256.c_str());
+      } catch (std::exception& ex) {
+        vlog.error(_("The server's RSA-AES key can't be read: %s"),
+                   ex.what());
+      }
+      break;
+    }
+#endif
     // The access modes, and the agent that asks the local user
     std::unique_ptr<HeraldAccess> access;
     if (HeraldAccess::enabled()) {

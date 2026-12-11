@@ -55,6 +55,9 @@
 #include <rdr/TLSException.h>
 
 #include <rfb/CMsgWriter.h>
+#ifdef HAVE_NETTLE
+#include <rfb/KeyFingerprint.h>
+#endif
 #include <rfb/CSecurity.h>
 #include <rfb/Exception.h>
 #include <rfb/Security.h>
@@ -995,6 +998,12 @@ bool CConn::verifyHostKey(const uint8_t* key, size_t length,
 {
   std::string where = core::format("%s::%d", getServerName(), serverPort);
   std::string digest = keyDigest(key, length);
+  // Both forms the server's settings tool shows (D94)
+#ifdef HAVE_NETTLE
+  std::string full = rfb::keyFingerprintSHA256(key, length);
+#else
+  std::string full;
+#endif
   std::string path = knownKeysPath();
 
   // Known already?
@@ -1015,11 +1024,12 @@ bool CConn::verifyHostKey(const uint8_t* key, size_t length,
       _("The key of %s has changed since you last connected.\n"
         "\n"
         "New fingerprint: %s\n"
+        "%s\n"
         "\n"
         "Someone could be pretending to be this server. If you know the "
         "server has a new key (it was reinstalled, say), remove the line "
         "for %s from\n%s\nand connect again."),
-      where.c_str(), fingerprint, where.c_str(), path.c_str());
+      where.c_str(), fingerprint, full.c_str(), where.c_str(), path.c_str());
     fl_message_title(_("Server key changed"));
     fl_alert("%s", fltk_escape(fltk_wrap(text)).c_str());
     return false;
@@ -1031,10 +1041,12 @@ bool CConn::verifyHostKey(const uint8_t* key, size_t length,
       "following identifying information:\n"
       "\n"
       "Fingerprint: %s\n"
+      "%s\n"
       "\n"
-      "Do you want to continue connecting to this server? Its key will "
-      "be remembered, and you'll be warned if it ever changes."),
-    where.c_str(), fingerprint);
+      "The server's settings show the same (Security page). Do you want "
+      "to continue connecting to this server? Its key will be remembered, "
+      "and you'll be warned if it ever changes."),
+    where.c_str(), fingerprint, full.c_str());
   fl_message_title(_("Verify server key"));
   if (fl_choice("%s", nullptr, fl_cancel, _("Continue"),
                 fltk_escape(fltk_wrap(text)).c_str()) != 2)

@@ -167,6 +167,11 @@ namespace winvnc {
     access::Config accessConfig();
     bool remoteSecureDesktop();
     void configError(const std::string& message);
+    // The server's RSA-AES key, when RA2 is offered: made now if needed,
+    // and its fingerprints logged and published for the settings tool,
+    // so that people can check what a viewer shows them (D94)
+    void publishKeyFingerprint();
+    std::string publishedKey;
     access::Local detectLocal();
     void applyAccess(const std::vector<access::Action>& actions);
     void checkAccess();
