@@ -83,7 +83,49 @@ In Guacamole's administration, add a connection:
 For the shared HeraldVNC password instead, set Username to `heraldvnc` and the
 password to the HeraldVNC password.
 
-Leave the color depth and encodings at Guacamole's defaults to begin with.
+Leave the color depth, encodings and the other display parameters at
+Guacamole's defaults; the next section says why.
+
+## Speed
+
+Measured on a physical Windows 11 PC with a stock guacd 1.6.0 on the same
+wired network (a change on the PC until it reaches the browser side):
+
+| | An office-sized change (800x450) | The whole 2736x1824 screen |
+|---|---|---|
+| Typical (median) | about 36–39 ms | about 120–150 ms |
+| Slow (95th percentile) | about 50–100 ms | about 150–200 ms |
+
+Most of that is guacd's own work: it decodes what HeraldVNC sends and encodes
+it again as images for the browser, and its work grows with the number of
+changed pixels. HeraldVNC's part is about 3 ms for an office-sized change and
+7–10 ms for a whole 1080p screen.
+
+What helps, and what doesn't:
+
+- **Encodings: keep Guacamole's default.** Its first choice, ZRLE, was as fast
+  as Hextile. Tight costs guacd three times the processor time, and zlib and
+  raw are three to five times slower on a large change.
+- **Compression level and quality level: leave them unset.**
+  `compress-level` 1 or 9 made no measurable difference. `quality-level` only
+  applies to Tight with JPEG, which is slower here anyway.
+- **Screen resolution is the lever.** guacd's time grows with the pixels that
+  change. A very high-resolution screen (such as a 3K laptop panel) is a lot
+  of pixels for guacd; a lower Windows resolution makes large changes reach
+  the browser sooner. Display scaling alone doesn't help, because it doesn't
+  reduce the pixel count.
+- **HeraldVNC's `FrameRate`: leave it at 60.** 30 and 120 gave the same
+  latency through guacd. guacd asks for the next update only after the
+  previous one has arrived, so it sets the pace, not the server. 30 saves a
+  little server CPU, at the cost of smoothness when much is moving.
+- **Cursor: keep the default (`cursor` unset, "local").** The browser draws
+  the pointer itself from the shape HeraldVNC sends, so the pointer moves
+  without waiting for guacd.
+
+guacd's VNC client (libvncclient) supports neither the Fence nor the
+ContinuousUpdates extension, which HeraldVNC's own viewer uses to keep
+updates flowing. So the HeraldVNC Viewer, connecting directly, is faster:
+about 22–25 ms for the same changes.
 
 ## What people see
 
