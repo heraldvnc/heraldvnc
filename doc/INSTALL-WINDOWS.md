@@ -254,7 +254,13 @@ and the line, but never a password.
   (user mode). Turn on the log file with the `Log` setting, for example
   `*:file:100`.
 - **Viewers:** the HeraldVNC Viewer and other current VNC viewers that support
-  RSA-AES. Older viewers only work with the Legacy profile.
+  RSA-AES. Older viewers only work with the Legacy profile. The HeraldVNC
+  Viewer is a separate download: `heraldvnc-viewer-<version>.exe` installs it
+  for the current user without administrator rights (`/ALLUSERS` installs it
+  for everyone, with them), and `heraldvnc-viewer-<version>.zip` holds the
+  same files to run without installing. On the first connection to a server
+  the viewer shows the server's key fingerprint: compare it with the one on
+  the Security page of the server's settings.
 
 How access modes, notifications and logins behave in detail:
 [`README.md`](../README.md).

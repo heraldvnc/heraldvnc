@@ -49,7 +49,7 @@ jobs:
           retention-days: 3
 
   build-installer:
-    name: Windows installer
+    name: Windows installers (server, viewer)
     needs: build-windows
     runs-on: docker
     container:
@@ -76,6 +76,23 @@ jobs:
         with:
           name: heraldvnc-installer-windows-x64
           path: out/*.exe
+          retention-days: 7
+      # The viewer, a separate download (D94): its installer and a zip
+      - uses: forgejo/download-artifact@v4
+        with:
+          name: heraldvnc-viewer-windows-x64
+          path: build/viewer-stage
+      - name: Build the viewer installer and zip
+        run: |
+          VERSION=$(sed -n 's/^set(HERALDVNC_VERSION \(.*\))$/\1/p' src/CMakeLists.txt)
+          ln -sfn "$PWD/src" /work/src
+          mkdir -p viewer-out
+          sh src/contrib/heraldvnc/inno/build-installer.sh \
+            "$PWD/build/viewer-stage" "$PWD/viewer-out" "$VERSION" "${GITHUB_SHA::8}" viewer
+      - uses: forgejo/upload-artifact@v4
+        with:
+          name: heraldvnc-viewer-installer-windows-x64
+          path: viewer-out/*
           retention-days: 7
 
   unit-tests-wine:
