@@ -137,6 +137,7 @@ std::string ServerDialog::run(const char* servername)
 
   dialog.serverName->value(servername);
 
+  fltk_center(&dialog);
   dialog.show();
 
   try {
@@ -193,6 +194,7 @@ void ServerDialog::handleLoad(Fl_Widget* /*widget*/, void* data)
     dialog->serverName->value(loadViewerParameters(filename).c_str());
   } catch (std::exception& e) {
     vlog.error("%s", e.what());
+    fltk_center_message();
     fl_alert(_("Unable to load the specified configuration file:\n\n%s"),
              e.what());
   }
@@ -238,6 +240,7 @@ void ServerDialog::handleSaveAs(Fl_Widget* /*widget*/, void* data)
 
       // The file already exists.
       fclose(f);
+      fltk_center_message();
       int overwrite_choice = fl_choice(_("%s already exists. Do you want to overwrite?"), 
                                        nullptr, _("No"), _("Overwrite"), filename);
       if (overwrite_choice != 2) {
@@ -255,6 +258,7 @@ void ServerDialog::handleSaveAs(Fl_Widget* /*widget*/, void* data)
     saveViewerParameters(filename, servername);
   } catch (std::exception& e) {
     vlog.error("%s", e.what());
+    fltk_center_message();
     fl_alert(_("Unable to save the specified configuration "
                "file:\n\n%s"), e.what());
   }

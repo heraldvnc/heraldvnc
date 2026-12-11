@@ -250,6 +250,7 @@ void CConn::startConnect(const char* vncServerName)
   cancel->callback(cancelConnect, this);
   connectingWindow->end();
   connectingWindow->callback(cancelConnect, this);
+  fltk_center(connectingWindow);
   connectingWindow->show();
 
   Fl::add_timeout(0.1, checkConnect, this);
@@ -486,6 +487,17 @@ void CConn::processNextMsg(core::Timer*)
       vlog.error(_("The server ended the session."));
       abort_connection(_("The server ended the session."));
     }
+  } catch (core::socket_error& e) {
+    // The network went away or the server stopped without closing the
+    // connection: say that first, the system's reason after it
+    vlog.error("%s", e.what());
+    if (!desktop)
+      abort_connection(_("The connection to the server was lost before "
+                         "the session could be established.\n\n(%s)"),
+                       e.what());
+    else
+      abort_connection(_("The connection to the server was lost.\n\n(%s)"),
+                       e.what());
   } catch (rfb::auth_cancelled& e) {
     vlog.info("%s", e.what());
     disconnect();
@@ -574,6 +586,7 @@ void CConn::getUserPasswd(std::string *user, std::string *password)
     where += core::format("::%d", serverPort);
   AuthDialog d(where.c_str(), isSecure(), user != nullptr,
                password != nullptr);
+  fltk_center(&d);
   d.show();
   while (d.shown())
     Fl::wait();
@@ -745,6 +758,7 @@ bool CConn::verifyCertificate(unsigned int status,
         _("Do you want to make an exception for this server?"));
 
       fl_message_title(_("Unknown certificate issuer"));
+      fltk_center_message();
       if (fl_choice("%s", nullptr, fl_cancel, _("Add exception"),
                     fltk_escape(fltk_wrap(text)).c_str()) != 2)
         return false;
@@ -764,6 +778,7 @@ bool CConn::verifyCertificate(unsigned int status,
         _("Do you want to make an exception for this server?"));
 
       fl_message_title(_("Certificate is not yet valid"));
+      fltk_center_message();
       if (fl_choice("%s", nullptr, fl_cancel, _("Add exception"),
                     fltk_escape(fltk_wrap(text)).c_str()) != 2)
         return false;
@@ -781,6 +796,7 @@ bool CConn::verifyCertificate(unsigned int status,
         _("Do you want to make an exception for this server?"));
 
       fl_message_title(_("Expired certificate"));
+      fltk_center_message();
       if (fl_choice("%s", nullptr, fl_cancel, _("Add exception"),
                     fltk_escape(fltk_wrap(text)).c_str()) != 2)
         return false;
@@ -798,6 +814,7 @@ bool CConn::verifyCertificate(unsigned int status,
         _("Do you want to make an exception for this server?"));
 
       fl_message_title(_("Insecure certificate algorithm"));
+      fltk_center_message();
       if (fl_choice("%s", nullptr, fl_cancel, _("Add exception"),
                     fltk_escape(fltk_wrap(text)).c_str()) != 2)
         return false;
@@ -818,6 +835,7 @@ bool CConn::verifyCertificate(unsigned int status,
         _("Do you want to make an exception for this server?"));
 
       fl_message_title(_("Certificate hostname mismatch"));
+      fltk_center_message();
       if (fl_choice("%s", nullptr, fl_cancel, _("Add exception"),
                     fltk_escape(fltk_wrap(text)).c_str()) != 2)
         return false;
@@ -850,6 +868,7 @@ bool CConn::verifyCertificate(unsigned int status,
         _("Do you want to make an exception for this server?"));
 
       fl_message_title(_("Unexpected server certificate"));
+      fltk_center_message();
       if (fl_choice("%s", nullptr, fl_cancel, _("Add exception"),
                     fltk_escape(fltk_wrap(text)).c_str()) != 2)
         return false;
@@ -870,6 +889,7 @@ bool CConn::verifyCertificate(unsigned int status,
         _("Do you want to make an exception for this server?"));
 
       fl_message_title(_("Unexpected server certificate"));
+      fltk_center_message();
       if (fl_choice("%s", nullptr, fl_cancel, _("Add exception"),
                     fltk_escape(fltk_wrap(text)).c_str()) != 2)
         return false;
@@ -888,6 +908,7 @@ bool CConn::verifyCertificate(unsigned int status,
         _("Do you want to make an exception for this server?"));
 
       fl_message_title(_("Unexpected server certificate"));
+      fltk_center_message();
       if (fl_choice("%s", nullptr, fl_cancel, _("Add exception"),
                     fltk_escape(fltk_wrap(text)).c_str()) != 2)
         return false;
@@ -906,6 +927,7 @@ bool CConn::verifyCertificate(unsigned int status,
         _("Do you want to make an exception for this server?"));
 
       fl_message_title(_("Unexpected server certificate"));
+      fltk_center_message();
       if (fl_choice("%s", nullptr, fl_cancel, _("Add exception"),
                     fltk_escape(fltk_wrap(text)).c_str()) != 2)
         return false;
@@ -927,6 +949,7 @@ bool CConn::verifyCertificate(unsigned int status,
         _("Do you want to make an exception for this server?"));
 
       fl_message_title(_("Unexpected server certificate"));
+      fltk_center_message();
       if (fl_choice("%s", nullptr, fl_cancel, _("Add exception"),
                     fltk_escape(fltk_wrap(text)).c_str()) != 2)
         return false;
@@ -963,7 +986,11 @@ static std::string knownKeysPath()
   if (stateDir == nullptr)
     throw std::runtime_error(_("Could not determine VNC state "
                                "directory path"));
+#ifdef WIN32
+  return std::string(stateDir) + "\\" + KnownKeysFile;
+#else
   return std::string(stateDir) + "/" + KnownKeysFile;
+#endif
 }
 
 static std::string keyDigest(const uint8_t* key, size_t length)
@@ -1021,6 +1048,7 @@ bool CConn::verifyHostKey(const uint8_t* key, size_t length,
         "for %s from\n%s\nand connect again."),
       where.c_str(), fingerprint, where.c_str(), path.c_str());
     fl_message_title(_("Server key changed"));
+    fltk_center_message();
     fl_alert("%s", fltk_escape(fltk_wrap(text)).c_str());
     return false;
   }
@@ -1036,6 +1064,7 @@ bool CConn::verifyHostKey(const uint8_t* key, size_t length,
       "be remembered, and you'll be warned if it ever changes."),
     where.c_str(), fingerprint);
   fl_message_title(_("Verify server key"));
+  fltk_center_message();
   if (fl_choice("%s", nullptr, fl_cancel, _("Continue"),
                 fltk_escape(fltk_wrap(text)).c_str()) != 2)
     return false;
