@@ -10,7 +10,7 @@ display choice configuration.
 
 .SH FILES
 .TP
-\fI$XDG_STATE_HOME/tigervnc/restoretoken\fP
+\fI$XDG_STATE_HOME/heraldvnc/restoretoken\fP
 Default location of the restoretoken file.
 
 .SH SEE ALSO

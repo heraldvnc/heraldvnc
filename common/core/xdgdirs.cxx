@@ -45,8 +45,10 @@
 
 static const char* getvncdir(bool userDir, const char *xdg_env, const char *xdg_def)
 {
-  static char dir[PATH_MAX], legacy[PATH_MAX];
-  struct stat st;
+  // HeraldVNC's own folders, not TigerVNC's or the old ~/.vnc: nothing
+  // is shared with another VNC program on the same machine, and nothing
+  // is migrated (D94)
+  static char dir[PATH_MAX];
 
 #ifndef WIN32
   char *homedir, *xdgdir;
@@ -73,11 +75,9 @@ static const char* getvncdir(bool userDir, const char *xdg_env, const char *xdg_
 
   xdgdir = getenv(xdg_env);
   if (xdgdir != nullptr && xdgdir[0] == '/')
-    snprintf(dir, sizeof(dir), "%s/tigervnc", xdgdir);
+    snprintf(dir, sizeof(dir), "%s/heraldvnc", xdgdir);
   else
-    snprintf(dir, sizeof(dir), "%s/%s/tigervnc", homedir, xdg_def);
-
-  snprintf(legacy, sizeof(legacy), "%s/.vnc", homedir);
+    snprintf(dir, sizeof(dir), "%s/%s/heraldvnc", homedir, xdg_def);
 #else
   (void) xdg_def;
   (void) xdg_env;
@@ -93,20 +93,12 @@ static const char* getvncdir(bool userDir, const char *xdg_env, const char *xdg_
   if (userDir)
     return dir;
 
-  ret = SHGetSpecialFolderPath(nullptr, legacy, CSIDL_APPDATA, FALSE);
-
-  if (ret == FALSE)
+  if (strlen(dir) + strlen("\\HeraldVNC") >= sizeof(dir))
     return nullptr;
 
-  if (strlen(dir) + strlen("\\TigerVNC") >= sizeof(dir))
-    return nullptr;
-  if (strlen(legacy) + strlen("\\vnc") >= sizeof(legacy))
-    return nullptr;
-
-  strcat(dir, "\\TigerVNC");
-  strcat(legacy, "\\vnc");
+  strcat(dir, "\\HeraldVNC");
 #endif
-  return (stat(dir, &st) != 0 && stat(legacy, &st) == 0) ? legacy : dir;
+  return dir;
 }
 
 const char* core::getuserhomedir()

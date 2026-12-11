@@ -277,7 +277,7 @@ Disable lossy JPEG compression. Default is off.
 .B \-passwd, \-PasswordFile \fIpassword-file\fP
 If you are on a filesystem which gives you access to the password file used by
 the server, you can specify it here to avoid typing it in.  It will usually be
-\fI$XDG_CONFIG_HOME/tigervnc/passwd\fP, or \fI~/.config/tigervnc/passwd\fP
+\fI$XDG_CONFIG_HOME/heraldvnc/passwd\fP, or \fI~/.config/heraldvnc/passwd\fP
 if the former is unset.
 .
 .TP
@@ -384,50 +384,50 @@ combined with
 .B \-X509CA \fIpath\fP
 Path to CA certificate to use when authenticating remote servers using any
 of the X509 security schemes (X509None, X509Vnc, etc.). Must be in PEM
-format. Default is \fI$XDG_CONFIG_HOME/tigervnc/x509_ca.pem\fP, or
-\fI~/.config/tigervnc/x509_ca.pem\fP.
+format. Default is \fI$XDG_CONFIG_HOME/heraldvnc/x509_ca.pem\fP, or
+\fI~/.config/heraldvnc/x509_ca.pem\fP.
 .
 .TP
 .B \-X509CRL \fIpath\fP
 Path to certificate revocation list to use in conjunction with
 \fB-X509CA\fP. Must also be in PEM format. Default is
-\fI$XDG_CONFIG_HOME/tigervnc/x509_crl.pem\fP, or
-\fI~/.config/tigervnc/x509_crl.pem\fP.
+\fI$XDG_CONFIG_HOME/heraldvnc/x509_crl.pem\fP, or
+\fI~/.config/heraldvnc/x509_crl.pem\fP.
 
 .SH FILES
 .TP
-\fI$XDG_CONFIG_HOME/tigervnc/default.heraldvnc\fP
+\fI$XDG_CONFIG_HOME/heraldvnc/default.heraldvnc\fP
 .TQ
-\fI$HOME/.config/tigervnc/default.heraldvnc\fP
+\fI$HOME/.config/heraldvnc/default.heraldvnc\fP
 Default configuration options. This file must have a "magic" first line of
 "HeraldVNC Connection file Version 1.0" (without quotes), followed by simple
 <setting>=<value> pairs of your choosing. The available settings are those
 shown in this man page.
 .TP
-\fI$XDG_CONFIG_HOME/tigervnc/x509_ca.pem\fP
+\fI$XDG_CONFIG_HOME/heraldvnc/x509_ca.pem\fP
 .TQ
-\fI$HOME/.config/tigervnc/x509_ca.pem\fP
+\fI$HOME/.config/heraldvnc/x509_ca.pem\fP
 Default CA certificate for authenticating servers.
 .TP
-\fI$XDG_CONFIG_HOME/tigervnc/x509_crl.pem\fP
+\fI$XDG_CONFIG_HOME/heraldvnc/x509_crl.pem\fP
 .TQ
-\fI$HOME/.config/tigervnc/x509_crl.pem\fP
+\fI$HOME/.config/heraldvnc/x509_crl.pem\fP
 Default certificate revocation list.
 .TP
-\fI$XDG_DATA_HOME/tigervnc/x509_known_hosts\fP
+\fI$XDG_STATE_HOME/heraldvnc/x509_known_hosts\fP
 .TQ
-\fI$HOME/.local/share/tigervnc/x509_known_hosts\fP
+\fI$HOME/.local/state/heraldvnc/x509_known_hosts\fP
 Known hosts database for certificate-based authentication.
 .TP
-\fI$XDG_STATE_HOME/tigervnc/ra2_known_hosts\fP
+\fI$XDG_STATE_HOME/heraldvnc/ra2_known_hosts\fP
 .TQ
-\fI$HOME/.local/state/tigervnc/ra2_known_hosts\fP
+\fI$HOME/.local/state/heraldvnc/ra2_known_hosts\fP
 Keys of RSA-AES servers connected to before, one per line: the server, then the
 SHA-256 of its key. Remove a server's line to accept a new key.
 .TP
-\fI$XDG_STATE_HOME/tigervnc/heraldvnc.history\fP
+\fI$XDG_STATE_HOME/heraldvnc/heraldvnc.history\fP
 .TQ
-\fI$HOME/.local/state/tigervnc/heraldvnc.history\fP
+\fI$HOME/.local/state/heraldvnc/heraldvnc.history\fP
 History file for hostnames that have been recently connected to.
 
 .SH SEE ALSO
