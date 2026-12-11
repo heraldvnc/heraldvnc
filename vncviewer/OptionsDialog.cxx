@@ -145,6 +145,7 @@ void OptionsDialog::showDialog(void)
   if (dialog->shown())
     return;
 
+  fltk_center(dialog);
   dialog->show();
 }
 
@@ -858,7 +859,7 @@ void OptionsDialog::createSecurityPage(int tx, int ty, int tw, int th)
 
   /* Authentication */
   ty += GROUP_LABEL_OFFSET;
-  authenticationGroup = new Fl_Group(tx, ty, width, 0, _("Authentication"));
+  authenticationGroup = new Fl_Group(tx, ty, width, 0, _("Login, inside the encryption above"));
   authenticationGroup->labelfont(FL_BOLD);
   authenticationGroup->box(FL_FLAT_BOX);
   authenticationGroup->align(FL_ALIGN_LEFT | FL_ALIGN_TOP);
@@ -870,19 +871,19 @@ void OptionsDialog::createSecurityPage(int tx, int ty, int tw, int th)
     authNoneCheckbox = new Fl_Check_Button(LBLRIGHT(tx, ty,
                                                     CHECK_MIN_WIDTH,
                                                     CHECK_HEIGHT,
-                                                    _("None")));
+                                                    _("None (when the server asks for no login)")));
     ty += CHECK_HEIGHT + TIGHT_MARGIN;
 
     authVncCheckbox = new Fl_Check_Button(LBLRIGHT(tx, ty,
                                                    CHECK_MIN_WIDTH,
                                                    CHECK_HEIGHT,
-                                                   _("Standard VNC (insecure without encryption)")));
+                                                   _("VNC password")));
     ty += CHECK_HEIGHT + TIGHT_MARGIN;
 
     authPlainCheckbox = new Fl_Check_Button(LBLRIGHT(tx, ty,
                                                      CHECK_MIN_WIDTH,
                                                      CHECK_HEIGHT,
-                                                     _("Username and password (insecure without encryption)")));
+                                                     _("Username and password")));
     ty += CHECK_HEIGHT + TIGHT_MARGIN;
   }
 
@@ -1478,6 +1479,7 @@ void OptionsDialog::handleOK(Fl_Widget* /*widget*/, void *data)
     fl_message_title(_("Less secure connections"));
     // The safe answer is the default button (the second), and Escape
     // gives it too
+    fltk_center_message();
     if (fl_choice("%s", nullptr, _("Keep them off"), _("Turn them on"),
                   fltk_wrap(_("Without encryption, or with anonymous TLS, "
                               "anyone on the network path can read the "

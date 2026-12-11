@@ -122,8 +122,10 @@ void abort_vncviewer(const char *error, ...)
     exitMainloop = true;
   else {
     // We're early in the startup. Assume we can just exit().
-    if (alertOnFatalError && !exitError.empty())
+    if (alertOnFatalError && !exitError.empty()) {
+      fltk_center_message();
       fl_alert("%s", fltk_wrap(exitError).c_str());
+    }
     exit(EXIT_FAILURE);
   }
 }
@@ -159,6 +161,7 @@ void disconnect()
 void about_vncviewer()
 {
   fl_message_title(_("About HeraldVNC Viewer"));
+  fltk_center_message();
   fl_message("%s", about_text());
 }
 
@@ -192,8 +195,10 @@ static void mainloop(const char* vncserver, network::Socket* sock)
 
     if (fatalError) {
       assert(!exitError.empty());
-      if (alertOnFatalError)
+      if (alertOnFatalError) {
+        fltk_center_message();
         fl_alert("%s", fltk_wrap(exitError).c_str());
+      }
       break;
     }
 
@@ -202,6 +207,7 @@ static void mainloop(const char* vncserver, network::Socket* sock)
 
     if(reconnectOnError && (sock == nullptr)) {
       int ret;
+      fltk_center_message();
       ret = fl_choice(_("%s\n\n"
                         "Attempt to reconnect?"),
                       nullptr, _("Reconnect"), fl_close,
@@ -214,8 +220,10 @@ static void mainloop(const char* vncserver, network::Socket* sock)
       break;
     }
 
-    if (alertOnFatalError)
+    if (alertOnFatalError) {
+      fltk_center_message();
       fl_alert("%s", fltk_wrap(exitError).c_str());
+    }
 
     break;
   }

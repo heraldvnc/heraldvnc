@@ -1130,6 +1130,7 @@ void Viewport::popupContextMenu()
     break;
   case ID_INFO:
     fl_message_title(_("VNC connection info"));
+    fltk_center_message();
     fl_message("%s", fltk_escape(cc->connectionInfo().c_str()).c_str());
     break;
   case ID_ABOUT:
