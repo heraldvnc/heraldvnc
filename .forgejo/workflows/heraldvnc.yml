@@ -1,7 +1,7 @@
 # HeraldVNC CI on the private Forgejo server: cross-build the Windows server
 # with MinGW, build the installer from it (Inno Setup under Wine), build the
 # Linux servers and viewer and run their unit tests, and fuzz the agent
-# pipe's parser for a bit. The jobs run in images built on the runner (see
+# pipe's parser and the viewer's side of the protocol for a bit. The jobs run in images built on the runner (see
 # contrib/heraldvnc/ci/README.md). The Windows unit tests run under Wine; the
 # checks that need a real Windows machine are only in .github/workflows/ for now.
 name: HeraldVNC
@@ -146,3 +146,35 @@ jobs:
         run: |
           mkdir -p corpus
           ./agentprotocol_fuzz -max_total_time=120 -print_final_stats=1 corpus/
+
+  fuzz-viewer:
+    name: Fuzz the viewer's side of the protocol
+    runs-on: docker
+    container:
+      image: heraldvnc-ci-linux:local
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the image
+        run: sh contrib/heraldvnc/ci/check-image.sh .
+      - name: Build (the RFB libraries instrumented too)
+        run: |
+          ln -sfn "$PWD" /work/src
+          mkdir -p /work/build
+          JOBS=$(nproc) sh tests/fuzz/build.sh
+      - name: Run for 3 minutes
+        working-directory: /work/build
+        env:
+          # The libraries' UBSan reports are recoverable; make them fail too
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: |
+          mkdir -p corpus crashes
+          ./cconnection_fuzz -max_total_time=180 -max_len=65536 \
+            -rss_limit_mb=2048 -print_final_stats=1 \
+            -artifact_prefix=crashes/ corpus/
+      - uses: forgejo/upload-artifact@v4
+        if: failure()
+        with:
+          name: cconnection-fuzz-crashes
+          path: /work/build/crashes/
+          retention-days: 7

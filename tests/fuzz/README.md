@@ -42,5 +42,10 @@ targets in the same image, with `FUZZ_RSA_KEY` pointing at the key.
   without misbehaving, and an accepted entry, printed and parsed again, must
   come back the same.
 
+The libraries are built with recoverable UBSan, so their reports are only
+printed; set `UBSAN_OPTIONS=halt_on_error=1` to have them stop the run (as
+Forgejo CI does for `cconnection_fuzz`, which also builds this way in the CI
+Linux image: no extra image needed).
+
 `build.sh` builds the libraries on two cores (`JOBS`); pin the container with
 `--cpuset-cpus` too.
