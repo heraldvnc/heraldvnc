@@ -26,9 +26,9 @@
 
 using namespace herald::access;
 
-static const Identity alice = {"alice", "192.0.2.1", false};
-static const Identity bob = {"bob", "192.0.2.2", false};
-static const Identity nobody1 = {"", "198.51.100.7", false};
+static const Identity alice = {"alice", "192.0.2.1", false, false};
+static const Identity bob = {"bob", "192.0.2.2", false, false};
+static const Identity nobody1 = {"", "198.51.100.7", false, false};
 
 static Controller make(Mode mode)
 {
@@ -240,9 +240,9 @@ TEST(AccessController, pendingLimit)
 {
   Controller c = make(Mode::RequireReject);
   for (int i = 1; i <= MaxPending; i++)
-    EXPECT_TRUE(c.connected(i, {"", "192.0.2." + std::to_string(i), false},
+    EXPECT_TRUE(c.connected(i, {"", "192.0.2." + std::to_string(i), false, false},
                             0).empty());
-  EXPECT_TRUE(has(c.connected(99, {"", "192.0.2.99", false}, 0), Action::Reject,
+  EXPECT_TRUE(has(c.connected(99, {"", "192.0.2.99", false, false}, 0), Action::Reject,
                   99));
 }
 
@@ -623,15 +623,15 @@ TEST(AccessController, cleanNameIsShort)
 
 TEST(AccessController, labelMarksUncheckedNames)
 {
-  EXPECT_EQ(label({"alice", "192.0.2.1", false}), "alice");
-  EXPECT_EQ(label({"alice", "192.0.2.1", true}), "alice (unverified)");
-  EXPECT_EQ(label({"", "192.0.2.1", true}), "");
+  EXPECT_EQ(label({"alice", "192.0.2.1", false, false}), "alice");
+  EXPECT_EQ(label({"alice", "192.0.2.1", true, false}), "alice (unverified)");
+  EXPECT_EQ(label({"", "192.0.2.1", true, false}), "");
 }
 
 TEST(AccessController, uncheckedNamesDontJoinPrompts)
 {
   // Same claimed name and address: still two separate questions
-  const Identity claimed = {"alice", "192.0.2.1", true};
+  const Identity claimed = {"alice", "192.0.2.1", true, false};
   Controller c = make(Mode::RequireViewOnly);
   c.connected(1, claimed, 0);
   c.connected(2, claimed, 0);
@@ -646,7 +646,7 @@ TEST(AccessController, uncheckedNamesDontInheritApprovals)
   c.connected(1, alice, 0);
   c.answer(c.prompts(0)[0].id, true, 30, 0);
   // Someone else with the password claims to be alice, from her address
-  const Identity claimed = {"alice", "192.0.2.1", true};
+  const Identity claimed = {"alice", "192.0.2.1", true, false};
   EXPECT_FALSE(has(c.connected(2, claimed, 1 * S), Action::Accept, 2));
 }
 
@@ -657,7 +657,7 @@ TEST(AccessController, uncheckedNamesDontSatisfyRequireNamedUsers)
   cfg.mode = Mode::NotifyOnly;
   cfg.requireUserName = true;
   c.setConfig(cfg);
-  EXPECT_TRUE(has(c.connected(1, {"alice", "192.0.2.1", true}, 0),
+  EXPECT_TRUE(has(c.connected(1, {"alice", "192.0.2.1", true, false}, 0),
                   Action::Reject, 1));
   EXPECT_TRUE(has(c.connected(2, alice, 0), Action::Accept, 2));
 }
@@ -666,9 +666,9 @@ TEST(AccessController, uncheckedNamesShareTheAddressCooldown)
 {
   // A refused client can't dodge the cool-down with a new name
   Controller c = make(Mode::AllowUnlessRefused);
-  c.connected(1, {"one", "192.0.2.9", true}, 0);
+  c.connected(1, {"one", "192.0.2.9", true, false}, 0);
   c.answer(c.prompts(0)[0].id, false, 0, 0);
-  EXPECT_TRUE(has(c.connected(2, {"two", "192.0.2.9", true}, 1 * S),
+  EXPECT_TRUE(has(c.connected(2, {"two", "192.0.2.9", true, false}, 1 * S),
                   Action::Reject, 2));
 }
 
@@ -711,7 +711,7 @@ TEST(AccessController, connectedOutHasControlInAnyMode)
 {
   for (Mode mode : {Mode::AllowUnlessRefused, Mode::RequireReject}) {
     Controller c = make(mode);
-    EXPECT_TRUE(has(c.connectedOut(1, {"", "192.0.2.5::5500", false}, 0),
+    EXPECT_TRUE(has(c.connectedOut(1, {"", "192.0.2.5::5500", false, false}, 0),
                     Action::Accept, 1));
     EXPECT_TRUE(c.hasControl(1));
     EXPECT_TRUE(c.prompts(0).empty());
@@ -722,7 +722,7 @@ TEST(AccessController, connectedOutWaitsForTheNotifications)
 {
   Controller c = make(Mode::NotifyOnly);
   c.setIndicator(false, 0);
-  EXPECT_TRUE(c.connectedOut(1, {"", "192.0.2.5::5500", false}, 0).empty());
+  EXPECT_TRUE(c.connectedOut(1, {"", "192.0.2.5::5500", false, false}, 0).empty());
   EXPECT_TRUE(has(c.setIndicator(true, 1 * S), Action::Accept, 1));
 }
 
@@ -860,4 +860,79 @@ TEST(AccessController, anExpiringApprovalIsNotHeld)
   // An unknown prompt does nothing
   c.holdPrompt(prompt + 99, 1 * S);
   EXPECT_FALSE(c.prompts(1 * S)[0].held);
+}
+
+// A read-only login (the read-only password) can only watch: it is never
+// offered, granted or announced control
+static const Identity watcher = {"alice", "192.0.2.1", true, true};
+
+static bool audited(Controller& c, const std::string& text)
+{
+  for (const std::string& line : c.takeAudit()) {
+    if (line.find(text) != std::string::npos)
+      return true;
+  }
+  return false;
+}
+
+TEST(AccessController, aReadOnlyLoginWatchesWithoutAQuestion)
+{
+  for (Mode mode : {Mode::Unattended, Mode::NotifyOnly,
+                    Mode::AllowUnlessRefused, Mode::RequireViewOnly}) {
+    Controller c = make(mode);
+    std::vector<Action> a = c.connected(1, watcher, 0);
+    EXPECT_TRUE(has(a, Action::AcceptViewOnly, 1)) << modeName(mode);
+    EXPECT_FALSE(has(a, Action::Accept, 1)) << modeName(mode);
+    EXPECT_TRUE(c.prompts(0).empty()) << modeName(mode);
+    EXPECT_FALSE(c.hasControl(1)) << modeName(mode);
+    std::vector<std::string> log = c.takeAudit();
+    ASSERT_FALSE(log.empty());
+    EXPECT_NE(log.back().find("connected view-only (a read-only login"),
+              std::string::npos) << log.back();
+    // No timer runs out into control
+    EXPECT_FALSE(has(c.tick(60 * S), Action::GrantControl, 1));
+    EXPECT_FALSE(c.hasControl(1));
+    for (const std::string& line : c.takeAudit())
+      EXPECT_EQ(line.find("control"), std::string::npos) << line;
+  }
+}
+
+TEST(AccessController, aReadOnlyLoginIsNeverGivenControl)
+{
+  Controller c = make(Mode::AllowUnlessRefused);
+  c.connected(1, watcher, 0);
+  c.takeAudit();
+  // Not from the tray either
+  EXPECT_TRUE(c.localGrant(1, 1 * S).empty());
+  EXPECT_FALSE(c.hasControl(1));
+  EXPECT_FALSE(audited(c, "gave control"));
+  // The notifications going away and coming back don't give it either
+  c.setIndicator(false, 2 * S);
+  EXPECT_FALSE(has(c.setIndicator(true, 3 * S), Action::GrantControl, 1));
+  EXPECT_FALSE(c.hasControl(1));
+}
+
+TEST(AccessController, aReadOnlyLoginStillWaitsForApprovalUnderRequire)
+{
+  Controller c = make(Mode::RequireReject);
+  // Held like anyone else: even watching needs the approval
+  EXPECT_TRUE(c.connected(1, watcher, 0).empty());
+  ASSERT_EQ(c.prompts(0).size(), 1u);
+  std::vector<Action> a = c.answer(c.prompts(0)[0].id, true, 60, 2 * S);
+  EXPECT_TRUE(has(a, Action::AcceptViewOnly, 1));
+  EXPECT_FALSE(has(a, Action::Accept, 1));
+  EXPECT_FALSE(c.hasControl(1));
+  EXPECT_TRUE(audited(c, "approved alice (unverified) at 192.0.2.1 to watch"));
+
+  // The approval to watch is no approval to control: the same address
+  // with a full login is asked about again
+  EXPECT_TRUE(c.connected(2, {"alice", "192.0.2.1", true, false}, 3 * S)
+              .empty());
+  EXPECT_EQ(c.prompts(3 * S).size(), 1u);
+
+  // Refused, it goes
+  Controller d = make(Mode::RequireReject);
+  d.connected(1, watcher, 0);
+  a = d.answer(d.prompts(0)[0].id, false, 0, 1 * S);
+  EXPECT_TRUE(has(a, Action::Reject, 1) || has(a, Action::Disconnect, 1));
 }

@@ -399,7 +399,9 @@ void VNCServerWin32::queryConnection(rfb::SConnection* conn)
   // Safe to show, and marked if the security type didn't check it
   access::Identity who = {access::cleanName(conn->getUserName()),
                           conn->getSock()->getPeerAddress(),
-                          !conn->isUserNameVerified()};
+                          !conn->isUserNameVerified(),
+                          (conn->getAccessRights() &
+                           (rfb::AccessPtrEvents | rfb::AccessKeyEvents)) == 0};
 
   // Control means whatever the security type allows
   fullRights[id] = conn->getAccessRights();
@@ -1163,7 +1165,7 @@ std::vector<Session> VNCServerWin32::currentSessions()
     if (!conn || !conn->authenticated())
       continue;
     access::Identity who = {access::cleanName(conn->getUserName()), "",
-                            !conn->isUserNameVerified()};
+                            !conn->isUserNameVerified(), false};
     result.push_back({conn->getId(), access::label(who),
                       sock->getPeerAddress(),
                       conn->accessCheck(rfb::AccessPtrEvents |
@@ -1471,7 +1473,7 @@ void VNCServerWin32::getConnInfo(ListConnInfo * listConn)
     if (conn->authenticated()) {
       // Safe to show, and marked if the security type didn't check it
       access::Identity who = {access::cleanName(conn->getUserName()), "",
-                              !conn->isUserNameVerified()};
+                              !conn->isUserNameVerified(), false};
       name = access::label(who);
     }
     auto at = connectedAt.find(conn->getId());

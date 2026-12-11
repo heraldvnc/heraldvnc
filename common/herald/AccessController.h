@@ -89,6 +89,10 @@ namespace herald {
       // doesn't count for RequireNamedUsers. (Unset means checked, or no
       // name at all.)
       bool unverified;
+      // The login itself only lets the user watch (a read-only
+      // password): the connection never gets control, so control is never
+      // offered, granted or announced for it.
+      bool viewOnly;
     };
 
     // A remote user's name made safe to show and log: no control

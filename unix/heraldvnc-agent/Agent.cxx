@@ -157,7 +157,7 @@ void Agent::bannerClicked(const QPoint& pos)
   for (size_t i = 0; i < sessions.size(); i++) {
     QAction* a = menu.addAction(tr("Disconnect %1 at %2")
       .arg(QString::fromUtf8(access::label(
-             access::Identity{sessions[i].name, "", false}).c_str()))
+             access::Identity{sessions[i].name, "", false, false}).c_str()))
       .arg(QString::fromUtf8(sessions[i].address.c_str())));
     a->setData((qulonglong)sessions[i].id);
   }
