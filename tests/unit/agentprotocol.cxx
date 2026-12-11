@@ -251,8 +251,8 @@ TEST(AgentProtocol, sessions)
 TEST(AgentProtocol, prompts)
 {
   std::vector<herald::access::Prompt> in = {
-    {3, {"alice", "192.0.2.1", false}, 2, true, false, 25, false, false},
-    {4, {"", "198.51.100.7", false}, 1, false, false, 7, true, false},
+    {3, {"alice", "192.0.2.1", false, false}, 2, true, false, 25, false, false},
+    {4, {"", "198.51.100.7", false, false}, 1, false, false, 7, true, false},
   };
   MessageWriter w(MsgPrompts);
   writePrompts(w, 60, in);
@@ -282,7 +282,7 @@ TEST(AgentProtocol, access)
   in.admin = herald::access::Mode::AllowUnlessRefused;
   in.session = herald::access::Mode::RequireReject;
   in.allowRaise = true;
-  in.waiting.push_back({9, {"alice", "192.0.2.1", false}});
+  in.waiting.push_back({9, {"alice", "192.0.2.1", false, false}});
   MessageWriter w(MsgAccess);
   writeAccess(w, in);
 
@@ -365,7 +365,7 @@ TEST(AgentProtocol, busy)
 TEST(AgentProtocol, promptsCarryTheHold)
 {
   std::vector<herald::access::Prompt> in = {
-    {5, {"alice", "192.0.2.1", false}, 1, true, false, 20, true, true}
+    {5, {"alice", "192.0.2.1", false, false}, 1, true, false, 20, true, true}
   };
   MessageWriter w(MsgPrompts);
   writePrompts(w, 60, in);
