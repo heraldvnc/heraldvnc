@@ -74,7 +74,11 @@ static const char* configdirfn(const char* fn)
   if (configdir == nullptr)
     return "";
 
+#ifdef WIN32
+  snprintf(full_path, sizeof(full_path), "%s\\%s", configdir, fn);
+#else
   snprintf(full_path, sizeof(full_path), "%s/%s", configdir, fn);
+#endif
   return full_path;
 }
 
