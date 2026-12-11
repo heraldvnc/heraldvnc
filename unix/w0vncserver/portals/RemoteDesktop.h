@@ -48,7 +48,8 @@ public:
   // keyEvent using rawKeyboard
   void notifyKeyboardKeycode(uint32_t xtcode, bool down);
   // pointerEvent
-  void notifyPointerMotionAbsolute(int32_t x, int32_t y, uint16_t buttonMask);
+  // x and y are in the stream's logical size (see getStreamSize())
+  void notifyPointerMotionAbsolute(double x, double y, uint16_t buttonMask);
 
   // Create a Portal session
   void createSession();
@@ -56,6 +57,9 @@ public:
   std::string getRestoreToken() const { return restoreToken; }
   std::string getSessionHandle() const { return sessionHandle; }
   bool getClipboardEnabled() const { return clipboardEnabled; }
+  // The stream's size in the compositor's (logical) coordinates, which
+  // pointer positions use; false if the portal didn't say
+  bool getStreamSize(int* width, int* height) const;
 
 private:
   // Portal methods
@@ -95,6 +99,8 @@ private:
   std::string sessionHandle;
 
   uint32_t pipewireNodeId;
+  int streamWidth;
+  int streamHeight;
   PortalProxy* remoteDesktop;
   PortalProxy* screenCast;
   PortalProxy* session;

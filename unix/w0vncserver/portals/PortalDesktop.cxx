@@ -191,7 +191,19 @@ void PortalDesktop::keyEvent(uint32_t keysym, uint32_t keycode, bool down)
 void PortalDesktop::pointerEvent(const core::Point& pos,
                             uint16_t buttonMask)
 {
-  remoteDesktop->notifyPointerMotionAbsolute(pos.x, pos.y, buttonMask);
+  double x = pos.x, y = pos.y;
+  int streamWidth, streamHeight;
+
+  // The framebuffer has the stream's pixels, but the portal takes
+  // positions in the compositor's coordinates: on a scaled display
+  // (e.g. 175 %) those are smaller. Aim at the pixel's centre.
+  if (pb && pb->width() > 0 && pb->height() > 0 &&
+      remoteDesktop->getStreamSize(&streamWidth, &streamHeight)) {
+    x = (pos.x + 0.5) * streamWidth / pb->width();
+    y = (pos.y + 0.5) * streamHeight / pb->height();
+  }
+
+  remoteDesktop->notifyPointerMotionAbsolute(x, y, buttonMask);
 }
 
 void PortalDesktop::handleClipboardRequest()

@@ -105,7 +105,8 @@ RemoteDesktop::RemoteDesktop(std::string restoreToken_,
                              std::function<void()> initClipboardCb_,
                              std::function<void()> clipboardSubscribeCb_)
   : sessionStarted(false), oldButtonMask(0), selectedDevices(0),
-    clipboardEnabled(false), sessionHandle(""), remoteDesktop(nullptr),
+    clipboardEnabled(false), sessionHandle(""), pipewireNodeId(0),
+    streamWidth(0), streamHeight(0), remoteDesktop(nullptr),
     screenCast(nullptr), session(nullptr), restoreToken(restoreToken_),
     startPipewireCb(startPipewireCb_), cancelStartCb(cancelStartCb_),
     initClipboardCb(initClipboardCb_),
@@ -176,7 +177,7 @@ void RemoteDesktop::notifyKeyboardKeycode(uint32_t keycode, bool down)
   }
 }
 
-void RemoteDesktop::notifyPointerMotionAbsolute(int x, int y,
+void RemoteDesktop::notifyPointerMotionAbsolute(double x, double y,
                                                 uint16_t buttonMask)
 {
   GVariantBuilder optionsBuilder;
@@ -187,8 +188,7 @@ void RemoteDesktop::notifyPointerMotionAbsolute(int x, int y,
 
   g_variant_builder_init(&optionsBuilder, G_VARIANT_TYPE("a{sv}"));
   params = g_variant_new("(oa{sv}udd)", sessionHandle.c_str(),
-                         &optionsBuilder, pipewireNodeId,
-                         (double)x,(double)y);
+                         &optionsBuilder, pipewireNodeId, x, y);
 
   try {
     remoteDesktop->call("NotifyPointerMotionAbsolute", params);
@@ -663,8 +663,29 @@ bool RemoteDesktop::parseStreams(GVariant* streams)
   stream = g_variant_get_child_value(streams, 0);
   g_variant_get_child(stream, 0, "u", &pipewireNodeId);
 
+  // The stream's size as the compositor lays it out: on a scaled
+  // display this is smaller than the stream's pixels
+  GVariant* props = g_variant_get_child_value(stream, 1);
+  int width, height;
+  if (g_variant_lookup(props, "size", "(ii)", &width, &height) &&
+      width > 0 && height > 0) {
+    streamWidth = width;
+    streamHeight = height;
+    vlog.debug("Stream size %dx%d", width, height);
+  }
+  g_variant_unref(props);
+
   g_variant_unref(stream);
 
+  return true;
+}
+
+bool RemoteDesktop::getStreamSize(int* width, int* height) const
+{
+  if (streamWidth <= 0 || streamHeight <= 0)
+    return false;
+  *width = streamWidth;
+  *height = streamHeight;
   return true;
 }
 
