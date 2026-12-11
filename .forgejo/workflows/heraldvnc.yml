@@ -1,5 +1,5 @@
 # HeraldVNC CI on the private Forgejo server: cross-build the Windows server
-# with MinGW, build the installer from it (Inno Setup under Wine), build the
+# and viewer with MinGW, build the installer from it (Inno Setup under Wine), build the
 # Linux servers and viewer and run their unit tests, and fuzz the agent
 # pipe's parser for a bit. The jobs run in images built on the runner (see
 # contrib/heraldvnc/ci/README.md). The Windows unit tests run under Wine; the
@@ -15,7 +15,7 @@ on:
 
 jobs:
   build-windows:
-    name: Windows server build
+    name: Windows server and viewer build
     runs-on: docker
     container:
       image: heraldvnc-ci-mingw:local
@@ -36,6 +36,11 @@ jobs:
         with:
           name: heraldvnc-server-windows-x64
           path: build/stage
+          retention-days: 3
+      - uses: forgejo/upload-artifact@v4
+        with:
+          name: heraldvnc-viewer-windows-x64
+          path: build/viewer-stage
           retention-days: 3
       - uses: forgejo/upload-artifact@v4
         with:
