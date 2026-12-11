@@ -112,7 +112,7 @@ Things to know with a gateway:
 
 | Symptom | Check |
 |---|---|
-| Guacamole says the connection failed at once | Is TLSPlain in `SecurityTypes`? Is guacd's address in `Hosts` (or is `Hosts` open)? Does the firewall rule cover guacd's address? |
+| Guacamole says the connection failed at once | Is TLSPlain in `SecurityTypes`? Is guacd's address in `Hosts` (or is `Hosts` open)? Does the firewall rule cover guacd's address? Is the PC's network one Windows calls *Public* (Settings → Network & internet; a new adapter often starts that way)? The installer's rule leaves public networks closed: make the network Private, or install with `/PublicNetworks=1` |
 | Login refused with the right password | With `${GUAC_USERNAME}`: is the account in `PlainUsers` (Administrators or HeraldVNC Users by default)? With the shared password: is the user name exactly `heraldvnc`? |
 | Everyone through Guacamole is refused for a while | A refusal cooldown, see above. Is guacd in `TrustedGateways`? |
 | No notice appears | Notices appear on the signed-in user's desktop. On the lock or sign-in screen the server asks there instead |
