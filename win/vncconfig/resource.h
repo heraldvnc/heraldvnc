@@ -109,6 +109,7 @@
 #define IDC_PROFILE_STANDARD            1115
 #define IDC_PROFILE_LEGACY              1116
 #define IDC_PROFILE_NOTE                1117
+#define IDC_SERVER_KEY                  1118
 #define IDD_PROFILE                     140
 
 // Next default values for new objects

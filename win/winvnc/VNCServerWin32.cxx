@@ -43,6 +43,11 @@
 #include <rfb_win32/Service.h>
 
 #include <rfb/SConnection.h>
+#include <rfb/SecurityServer.h>
+#ifdef HAVE_NETTLE
+#include <rfb/SSecurityRSAAES.h>
+#endif
+#include <rfb_win32/Registry.h>
 
 #include <wtsapi32.h>
 
@@ -263,6 +268,9 @@ void VNCServerWin32::regConfigChanged() {
   // -=- Update the tray icon tooltip text with IP addresses
   processAddressChange();
 
+  // -=- The key's fingerprints, for people to compare with a viewer's
+  publishKeyFingerprint();
+
   // -=- The notification settings may have changed too
   if (notifier)
     notifier->setSettings(notifierSettings());
@@ -429,6 +437,52 @@ void VNCServerWin32::configError(const std::string& message)
   vlog.error("%s", message.c_str());
   rfb::win32::reportEvent(VNCServerService::Name, EVENTLOG_ERROR_TYPE,
                           "Config", message.c_str());
+}
+
+void VNCServerWin32::publishKeyFingerprint()
+{
+#ifdef HAVE_NETTLE
+  bool ra2 = false;
+  for (core::EnumListEntry e : rfb::SecurityServer::secTypes) {
+    if (strncasecmp(e.getValueStr().c_str(), "RA2", 3) == 0)
+      ra2 = true;
+  }
+  if (!ra2)
+    return;
+
+  std::string shortForm, sha256;
+  try {
+    rfb::SSecurityRSAAES::keyFingerprints(&shortForm, &sha256);
+  } catch (std::exception& e) {
+    configError(format(_("The server's RSA-AES key can't be read: %s"),
+                       e.what()));
+    return;
+  }
+  if (sha256 == publishedKey)
+    return;
+  publishedKey = sha256;
+
+  // Where the settings tool looks: beside the settings, not in them, so
+  // that writing it doesn't count as a settings change
+  try {
+    rfb::win32::RegKey root(isServiceProcess() ? HKEY_LOCAL_MACHINE
+                                               : HKEY_CURRENT_USER);
+    rfb::win32::RegKey key;
+    key.createKey(root, "Software\\HeraldVNC\\ServerKey");
+    key.setString("Fingerprint", shortForm.c_str());
+    key.setString("SHA256", sha256.c_str());
+  } catch (std::exception& e) {
+    vlog.error(_("Could not save the key's fingerprint for the settings "
+                 "tool: %s"), e.what());
+  }
+
+  std::string text = format(_("The server's RSA-AES key, as viewers show "
+                              "it: fingerprint %s, %s"),
+                            shortForm.c_str(), sha256.c_str());
+  vlog.info("%s", text.c_str());
+  rfb::win32::reportEvent(VNCServerService::Name, EVENTLOG_INFORMATION_TYPE,
+                          "Key", text.c_str());
+#endif
 }
 
 access::Config VNCServerWin32::accessConfig()

@@ -46,12 +46,14 @@
 
 #include <rdr/AESInStream.h>
 #include <rdr/AESOutStream.h>
+#include <rdr/MemOutStream.h>
 #include <rdr/RandomStream.h>
 
 #include <rfb/HeraldPasswordValidator.h>
 #include <rfb/PasswordCheck.h>
 #include <rfb/PasswordHash.h>
 #include <rfb/RSAKeyFile.h>
+#include <rfb/KeyFingerprint.h>
 #include <rfb/SSecurityRSAAES.h>
 #include <rfb/SConnection.h>
 #include <rfb/Exception.h>
@@ -280,6 +282,22 @@ void SSecurityRSAAES::loadPrivateKey()
   }
 
   throw std::runtime_error(_("Invalid RSA key"));
+}
+
+void SSecurityRSAAES::keyFingerprints(std::string* shortForm,
+                                      std::string* sha256)
+{
+  // No connection: only the key is loaded, and cleanup() touches the
+  // connection only when streams were set up
+  SSecurityRSAAES self(nullptr, secTypeRA256, 256, true);
+  self.loadPrivateKey();
+
+  rdr::MemOutStream key(4 + self.serverKey.size * 2);
+  key.writeU32(self.serverKeyLength);
+  key.writeBytes(self.serverKeyN, self.serverKey.size);
+  key.writeBytes(self.serverKeyE, self.serverKey.size);
+  *shortForm = keyFingerprintShort(key.data(), key.length());
+  *sha256 = keyFingerprintSHA256(key.data(), key.length());
 }
 
 void SSecurityRSAAES::loadPKCS1Key(const uint8_t* data, size_t size)

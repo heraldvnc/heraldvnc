@@ -201,7 +201,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE /*prev*/, char* /*cmdLine*/, int /*
 
       // Build the dialog
       std::list<PropSheetPage*> pages;
-      SecPage auth(rootKey); pages.push_back(&auth);
+      SecPage auth(rootKey, configKey); pages.push_back(&auth);
       auth.setWarnPasswdInsecure(warnOnChangePassword);
       AccessPage access(rootKey); pages.push_back(&access);
       NotificationsPage notifications(rootKey); pages.push_back(&notifications);

@@ -55,10 +55,11 @@ namespace rfb {
 
     class SecPage : public PropSheetPage {
     public:
-      SecPage(const RegKey& rk)
+      // ROOT: HKLM for the service's settings, HKCU for user mode
+      SecPage(const RegKey& rk, HKEY root_)
         : PropSheetPage(GetModuleHandle(nullptr),
                         MAKEINTRESOURCE(IDD_SECURITY)),
-          regKey(rk) {}
+          regKey(rk), root(root_) {}
 
       void initDialog() override {
         types.clear();
@@ -95,8 +96,31 @@ namespace rfb {
         setItemChecked(IDC_USE_X509, has("X509Plain") || has("X509Vnc"));
         setItemChecked(IDC_LEGACY_VNCAUTH, has("VncAuth"));
         setItemChecked(IDC_LEGACY_NONE, has("None"));
+        showServerKey(ra2);
         toolTips();
         update();
+      }
+
+      // The fingerprints the server published (D94), to compare with what
+      // a viewer shows on a first connection. Only the server can read the
+      // key itself.
+      void showServerKey(bool ra2) {
+        std::string shortForm, sha256;
+        try {
+          RegKey key;
+          key.openKey(RegKey(root), "Software\\HeraldVNC\\ServerKey", true);
+          shortForm = key.getString("Fingerprint", "");
+          sha256 = key.getString("SHA256", "");
+        } catch (std::exception&) {
+        }
+        if (!shortForm.empty() && !sha256.empty())
+          setItemString(IDC_SERVER_KEY,
+                        (shortForm + "    " + sha256).c_str());
+        else if (ra2)
+          setItemString(IDC_SERVER_KEY,
+                        _("Shown once the server has run with RSA-AES on."));
+        else
+          setItemString(IDC_SERVER_KEY, _("RSA-AES is off."));
       }
 
       // What each choice allows, in more words than fit on the page
@@ -364,6 +388,7 @@ namespace rfb {
       }
 
       RegKey regKey;
+      HKEY root;
       std::list<std::string> types;
       static bool registryInsecure;
     };

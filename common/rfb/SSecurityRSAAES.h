@@ -72,6 +72,13 @@ namespace rfb {
     // Where the server keeps a key of its own, used when RSAKey is empty
     // and made the first time it's needed; empty for none
     static std::string defaultKeyFile;
+
+    // The fingerprints of the server's key, as a viewer shows them on a
+    // first connection (KeyFingerprint.h): the short form and the full
+    // SHA-256. Makes the server's own key if there is none yet, as the
+    // first RSA-AES connection would. Throws if there is no key to read.
+    static void keyFingerprints(std::string* shortForm,
+                                std::string* sha256);
     static core::BoolParameter requireUsername;
     static core::EnumListParameter ra2Login;
 

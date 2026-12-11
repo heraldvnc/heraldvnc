@@ -42,6 +42,7 @@
 
 #include <rfb/CSecurityRSAAES.h>
 #include <rfb/CConnection.h>
+#include <rfb/KeyFingerprint.h>
 #include <rfb/Exception.h>
 
 #include <rdr/AESInStream.h>
@@ -225,27 +226,14 @@ void CSecurityRSAAES::verifyServer()
 {
   rdr::MemOutStream key(4 + serverKey.size * 2);
 
-  uint8_t f[SHA1_DIGEST_SIZE];
-  struct sha1_ctx ctx;
   std::string fingerprint;
 
   key.writeU32(serverKeyLength);
   key.writeBytes(serverKeyN, serverKey.size);
   key.writeBytes(serverKeyE, serverKey.size);
 
-  sha1_init(&ctx);
-  sha1_update(&ctx, key.length(), key.data());
-#if NETTLE_VERSION_MAJOR >= 4
-  sha1_digest(&ctx, f);
-#else
-  sha1_digest(&ctx, SHA1_DIGEST_SIZE, f);
-#endif
-
-  // This is the format used by RealVNC, so use the same so users can
-  // compare
-  fingerprint =
-    core::format("%02x-%02x-%02x-%02x-%02x-%02x-%02x-%02x",
-                 f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7]);
+  // RealVNC's format, which the HeraldVNC server shows too
+  fingerprint = keyFingerprintShort(key.data(), key.length());
 
   if (!cc->verifyHostKey(key.data(), key.length(), fingerprint.c_str()))
     throw auth_cancelled();
