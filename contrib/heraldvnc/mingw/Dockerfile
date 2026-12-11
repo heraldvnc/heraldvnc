@@ -1,11 +1,12 @@
-# MinGW-w64 cross-compile environment for the HeraldVNC Windows server (x64).
-# Used by .github/workflows/heraldvnc.yml and for local builds (BUILDING-HERALDVNC.md).
+# MinGW-w64 cross-compile environment for the HeraldVNC Windows server and
+# viewer (x64). Used by Forgejo CI (contrib/heraldvnc/ci) and for local builds
+# (BUILDING-HERALDVNC.md).
 FROM fedora:44
 RUN dnf -y install --setopt=install_weak_deps=False \
       cmake make ninja-build git gettext curl \
       mingw64-gcc-c++ mingw64-zlib mingw64-libjpeg-turbo mingw64-pixman \
       mingw64-gnutls mingw64-nettle mingw64-gmp mingw64-gettext \
-      mingw64-winpthreads-static \
+      mingw64-winpthreads-static mingw64-fltk \
     && dnf clean all
 
 # GoogleTest is not packaged for MinGW on Fedora; build a pinned release

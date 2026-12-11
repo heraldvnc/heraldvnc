@@ -1,0 +1,73 @@
+; The HeraldVNC Viewer installer (D94): installs for the current user,
+; without administrator rights, into %LOCALAPPDATA%\Programs, with a Start
+; menu entry. IT can install it for every user with /ALLUSERS (that needs
+; administrator rights). The same files are offered as a zip.
+;
+; Built with Inno Setup (contrib/heraldvnc/inno): iscc /DStageDir=... /DSrcDir=...
+; StageDir is the viewer's staged bundle (build/viewer-stage), SrcDir the
+; source tree.
+;
+; .heraldvnc connection files are deliberately not associated with the
+; viewer: a file from someone else could turn on less secure connection
+; types without the warning the options dialog gives.
+
+#ifndef StageDir
+  #error "Pass /DStageDir=<the staged viewer bundle>"
+#endif
+#ifndef SrcDir
+  #error "Pass /DSrcDir=<the source tree>"
+#endif
+
+[Setup]
+ArchitecturesInstallIn64BitMode=x64compatible
+ArchitecturesAllowed=x64compatible
+AppId={{4B2C8E61-3F0D-4A57-9C1E-8D6A2F5B7E93}
+AppName=HeraldVNC Viewer
+AppVerName=HeraldVNC Viewer v@HERALDVNC_VERSION@ (@BUILD@)
+AppVersion=@HERALDVNC_VERSION@
+AppPublisher=HeraldVNC
+AppPublisherURL=https://heraldvnc.com
+DefaultDirName={autopf}\HeraldVNC Viewer
+DefaultGroupName=HeraldVNC Viewer
+DisableProgramGroupPage=yes
+DisableDirPage=auto
+PrivilegesRequired=lowest
+PrivilegesRequiredOverridesAllowed=commandline
+MinVersion=10.0.19045
+WizardStyle=modern dynamic
+WizardSizePercent=125,125
+SetupIconFile={#SrcDir}\media\icons\heraldvnc.ico
+UninstallDisplayIcon={app}\heraldvnc-viewer.exe
+UninstallDisplayName=HeraldVNC Viewer
+InfoBeforeFile={#SrcDir}\LICENCE.TXT
+WizardImageFile={#SrcDir}\release\heraldvnc-wizard.bmp,{#SrcDir}\release\heraldvnc-wizard-2x.bmp
+WizardSmallImageFile={#SrcDir}\release\heraldvnc-wizard-small.bmp,{#SrcDir}\release\heraldvnc-wizard-small-2x.bmp
+WizardImageFileDynamicDark={#SrcDir}\release\heraldvnc-wizard.bmp,{#SrcDir}\release\heraldvnc-wizard-2x.bmp
+WizardImageBackColorDynamicDark=$3D2114
+WizardSmallImageBackColorDynamicDark=$3D2114
+WizardSmallImageFileDynamicDark={#SrcDir}\release\heraldvnc-wizard-small.bmp,{#SrcDir}\release\heraldvnc-wizard-small-2x.bmp
+Compression=lzma2/max
+SolidCompression=yes
+CloseApplications=yes
+RestartApplications=no
+
+[Files]
+; Everything the build staged: the viewer, its DLLs, the translations
+Source: "{#StageDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#SrcDir}\LICENCE.TXT"; DestDir: "{app}"; Flags: ignoreversion
+
+[Icons]
+Name: "{autoprograms}\HeraldVNC Viewer"; Filename: "{app}\heraldvnc-viewer.exe"
+Name: "{autodesktop}\HeraldVNC Viewer"; Filename: "{app}\heraldvnc-viewer.exe"; Tasks: desktopicon
+
+[Tasks]
+Name: desktopicon; Description: "Put a shortcut on the desktop"; Flags: unchecked
+
+[Run]
+Filename: "{app}\heraldvnc-viewer.exe"; Description: "Start the HeraldVNC Viewer"; Flags: nowait postinstall skipifsilent
+
+[Messages]
+WizardInfoBefore=License
+InfoBeforeLabel=HeraldVNC is free software under the GNU General Public License, version 2 or later.
+InfoBeforeClickLabel=It gives you the right to use, copy, change and share HeraldVNC, and comes with no warranty. You don't need to accept anything to install it: click Next to go on.
+ConfirmUninstall=Remove %1 from this computer?%n%nYour connection history, options and remembered server keys are kept, in the HeraldVNC folder of your AppData.
