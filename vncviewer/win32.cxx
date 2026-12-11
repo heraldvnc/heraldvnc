@@ -23,6 +23,7 @@
 
 #include <windows.h>
 
+#include <FL/Fl_Window.H>
 #include <FL/x.H>
 
 #include "win32.h"
