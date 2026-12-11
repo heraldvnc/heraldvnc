@@ -339,9 +339,15 @@ bool CMsgReader::readServerCutText()
   is->skip(3);
   uint32_t len = is->readU32();
 
+  // The extended form gives the length negated; computed unsigned, as
+  // -INT32_MIN doesn't fit (and would leave the stream waiting for more
+  // data than it can ever hold)
+  uint32_t size = (len & 0x80000000) ? (0u - len) : len;
+  if (size > 0x7fffffff)
+    throw protocol_error(_("Invalid clipboard message"));
+
   if (len & 0x80000000) {
-    int32_t slen = len;
-    slen = -slen;
+    int32_t slen = size;
     if (readExtendedClipboard(slen)) {
       is->clearRestorePoint();
       return true;
