@@ -36,6 +36,7 @@
 
 #include <rfb_win32/SInput.h>
 #include <rfb_win32/MonitorInfo.h>
+#include <rfb_win32/MouseScale.h>
 #include <rfb_win32/Service.h>
 #include <rfb_win32/keymap.h>
 
@@ -113,8 +114,8 @@ win32::SPointer::pointerEvent(const Point& pos, uint16_t buttonmask)
     // mouse_event wants coordinates specified as a proportion of the
     // primary display's size, scaled to the range 0 to 65535
     Point scaled;
-    scaled.x = (pos.x * 65535) / (primaryDisplay.width()-1);
-    scaled.y = (pos.y * 65535) / (primaryDisplay.height()-1);
+    scaled.x = win32::absoluteMouseCoord(pos.x, primaryDisplay.width());
+    scaled.y = win32::absoluteMouseCoord(pos.y, primaryDisplay.height());
     ::mouse_event(flags, scaled.x, scaled.y, data, 0);
   } else {
     // The event lies outside the primary monitor.  Under Win2K, we can just use
@@ -124,8 +125,8 @@ win32::SPointer::pointerEvent(const Point& pos, uint16_t buttonmask)
     evt.type = INPUT_MOUSE;
     Point vPos(pos.x-GetSystemMetrics(SM_XVIRTUALSCREEN),
                pos.y-GetSystemMetrics(SM_YVIRTUALSCREEN));
-    evt.mi.dx = (vPos.x * 65535) / (GetSystemMetrics(SM_CXVIRTUALSCREEN)-1);
-    evt.mi.dy = (vPos.y * 65535) / (GetSystemMetrics(SM_CYVIRTUALSCREEN)-1);
+    evt.mi.dx = win32::absoluteMouseCoord(vPos.x, GetSystemMetrics(SM_CXVIRTUALSCREEN));
+    evt.mi.dy = win32::absoluteMouseCoord(vPos.y, GetSystemMetrics(SM_CYVIRTUALSCREEN));
     evt.mi.dwFlags = flags | MOUSEEVENTF_VIRTUALDESK;
     evt.mi.dwExtraInfo = 0;
     evt.mi.mouseData = data;
