@@ -28,11 +28,18 @@
 // version, security type list, security result and ServerInit are read
 // too. Screens above 2048x2048 are refused, as libFuzzer would otherwise
 // stop at the size of the framebuffer rather than at a bug.
+//
+// The stream arrives as it does from a socket: through a BufferedInStream,
+// in pieces of 1 to 64 bytes (or all at once) as the rest of the first
+// byte sets. So messages are read split at every point, the restore
+// points get used, and a request for more data can succeed later, which
+// a MemInStream (it ends at once) never lets happen.
 
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
+#include <algorithm>
 #include <stdexcept>
 #include <vector>
 
@@ -40,7 +47,7 @@
 #include <core/LogWriter.h>
 #include <core/Logger_stdio.h>
 
-#include <rdr/MemInStream.h>
+#include <rdr/BufferedInStream.h>
 #include <rdr/MemOutStream.h>
 
 #include <rfb/CConnection.h>
@@ -52,6 +59,28 @@
 namespace {
 
   const int MaxSide = 2048;
+
+  // What the server has sent so far, handed out as a socket would
+  class FeedStream : public rdr::BufferedInStream {
+  public:
+    FeedStream(const uint8_t* data_, size_t size_)
+      : data(data_), size(size_), fed(0), pos(0) {}
+    // Lets the next n bytes (or the rest) arrive
+    void feed(size_t n) { fed = std::min(size, fed + n); }
+    bool more() const { return fed < size; }
+  private:
+    bool fillBuffer() override {
+      size_t n = std::min(fed - pos, availSpace());
+      if (n == 0)
+        return false;
+      memcpy((uint8_t*)end, data + pos, n);
+      end += n;
+      pos += n;
+      return true;
+    }
+    const uint8_t* data;
+    size_t size, fed, pos;
+  };
 
   class Viewer : public rfb::CConnection {
   public:
@@ -142,18 +171,22 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
   if ((data[0] & 1) == 0)
     stream = handshake();
   stream.insert(stream.end(), data + 1, data + size);
+  size_t piece = (data[0] >> 1) < 64 ? (data[0] >> 1) + 1 : stream.size();
 
-  rdr::MemInStream is(stream.data(), stream.size());
+  FeedStream is(stream.data(), stream.size());
   rdr::MemOutStream os;
   Viewer viewer;
   viewer.setStreams(&is, &os);
   try {
     viewer.initialiseProtocol();
-    while (viewer.processMsg()) {
-      // Replies only grow; they aren't read
-      if (os.length() > 1024 * 1024)
-        os.clear();
-    }
+    do {
+      is.feed(piece);
+      while (viewer.processMsg()) {
+        // Replies only grow; they aren't read
+        if (os.length() > 1024 * 1024)
+          os.clear();
+      }
+    } while (is.more());
   } catch (std::exception&) {
   }
   return 0;
