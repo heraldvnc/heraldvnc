@@ -210,6 +210,15 @@ void SSecurityTLS::setParams()
 
 #if defined (SSECURITYTLS__USE_DEPRECATED_DH)
     gnutls_anon_set_server_dh_params(anon_cred, dh_params);
+#else
+    // An RFC 7919 group for clients that don't ask for one, such as
+    // OpenSSL's in TLS 1.2 (Apache Guacamole's libvncclient). Without it
+    // they get no ANON-DH, the only anonymous key exchange with AEAD
+    // ciphers.
+    ret = gnutls_anon_set_server_known_dh_params(anon_cred,
+                                                 GNUTLS_SEC_PARAM_HIGH);
+    if (ret != GNUTLS_E_SUCCESS)
+      throw rdr::tls_error("gnutls_anon_set_server_known_dh_params()", ret);
 #endif
 
     ret = gnutls_credentials_set(session, GNUTLS_CRD_ANON, anon_cred);
