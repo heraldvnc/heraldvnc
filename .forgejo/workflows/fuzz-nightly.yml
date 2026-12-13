@@ -4,6 +4,8 @@
 # Each target's corpus is kept in the runner's cache, so every night starts
 # from what the nights before found. Crash inputs, and the corpora, are kept
 # as artifacts for a week. See tests/fuzz/README.md.
+# The runner stops any job after an hour, so the fuzzing gets 40 minutes and
+# its own time limit: saving the corpora and the crash inputs still happens.
 name: Nightly fuzzing
 
 on:
@@ -17,7 +19,7 @@ jobs:
     runs-on: docker
     container:
       image: heraldvnc-ci-linux:local
-    timeout-minutes: 120
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
       - name: Check the image
@@ -36,10 +38,11 @@ jobs:
           path: /work/build/corpus
           key: fuzz-corpus-${{ github.run_id }}
           restore-keys: fuzz-corpus-
-      - name: Run for 75 minutes in all
+      - name: Run for 40 minutes in all
+        timeout-minutes: 45
         run: |
-          sh tests/fuzz/run.sh rfbserver=1200 cconnection=1200 \
-            smsgreader=900 agentprotocol=600 tcpfilter=600
+          sh tests/fuzz/run.sh rfbserver=600 cconnection=600 \
+            smsgreader=480 agentprotocol=360 tcpfilter=360
       - name: Save the corpora
         if: always()
         uses: actions/cache/save@v4

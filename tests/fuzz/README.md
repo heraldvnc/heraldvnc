@@ -64,8 +64,9 @@ image needed). Every push fuzzes `agentprotocol_fuzz` for 2 minutes,
 `cconnection_fuzz` for 3, and the server's targets (`rfbserver_fuzz`,
 `smsgreader_fuzz`, `tcpfilter_fuzz`) for 3, 3 and 2. A crash fails the job
 and its input is kept as an artifact. `.forgejo/workflows/fuzz-nightly.yml`
-runs all five for 75 minutes in all every night, keeping the corpora in the
-runner's cache from one night to the next.
+runs all five for 40 minutes in all every night (the runner stops a job
+after an hour), keeping the corpora in the runner's cache from one night to
+the next.
 
 `build.sh` builds the libraries on two cores (`JOBS`); pin the container with
 `--cpuset-cpus` too.
