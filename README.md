@@ -124,6 +124,13 @@ Each product also comes with an SPDX bill of materials (`*.spdx.json`): the
 exact HeraldVNC commit it was built from and every library inside it, with its
 version, to check against security advisories.
 
+## Reporting a security problem
+
+Please don't open a public issue. Report it privately through this
+repository's **Security** tab
+([Report a vulnerability](https://github.com/heraldvnc/heraldvnc/security/advisories/new));
+see [`SECURITY.md`](SECURITY.md).
+
 ## Relationship to TigerVNC
 
 HeraldVNC is an independent fork, developed separately from TigerVNC. It keeps
