@@ -62,6 +62,9 @@ anonymous TLS: turn on TLSPlain (Windows account) or TLSVnc (VNC password) on
 the Security page, put guacd's address in `Hosts` and `TrustedGateways`, and
 protect the path between guacd and this computer (the same machine, an isolated
 network, or a tunnel), since anonymous TLS doesn't check who is at the other end.
+The session itself is encrypted: HeraldVNC on Windows agrees only to TLS 1.2 or
+1.3 with forward secrecy and AES-GCM or ChaCha20 ciphers, and guacd 1.6 gets
+TLS 1.2 with AES-GCM.
 In the Guacamole connection, a user name of `${GUAC_USERNAME}` and a password of
 `${GUAC_PASSWORD}` pass on the Guacamole user's own login: when Guacamole signs
 users in against the same directory as Windows, HeraldVNC shows each one's
@@ -122,9 +125,11 @@ Who decides whether a remote user gets control is the access mode
 
 The prompt lists everyone waiting and never takes the keyboard focus, so it
 can't be answered by someone typing. With the service it appears on the user's
-desktop from the agent, and on the lock and logon screens from the server
-itself; with nobody to ask there, `Require` modes don't let anyone in (or only
-watch). Its countdown stops while a UAC prompt covers it. While watching only,
+desktop from the agent, and in `AllowUnlessRefused` also on the lock and logon
+screens, from the server itself. The `Require` modes don't ask there: while
+the PC is locked or nobody is signed in, the remote user can only watch the
+lock or logon screen, and is asked about when someone unlocks or signs in;
+refused or unanswered, they are disconnected. The prompt's countdown stops while a UAC prompt covers it. While watching only,
 a remote user gets no keyboard, mouse or clipboard. After a refusal, the same
 user is refused for `CooldownSeconds` (10; at most 60 for connections without a
 user name, which through Guacamole without the HeraldVNC extension all share
