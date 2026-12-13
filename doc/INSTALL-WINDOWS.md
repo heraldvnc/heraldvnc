@@ -38,7 +38,7 @@ downloaded against `SHA256SUMS`:
 
 ```powershell
 Get-FileHash .\heraldvnc-server-<version>.exe -Algorithm SHA256
-Select-String heraldvnc-server SHA256SUMS
+Select-String 'heraldvnc-server-.*\.exe' SHA256SUMS
 ```
 
 The two hashes must be the same (`Get-FileHash` prints capitals, `SHA256SUMS`
