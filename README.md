@@ -199,6 +199,20 @@ to the socket, and the total. It's off (0) by default.
 To build the Windows server, see [`BUILDING-HERALDVNC.md`](BUILDING-HERALDVNC.md),
 which also describes versions, branches and releases.
 
+## Checking downloads
+
+Every release lists the SHA-256 of its files in `SHA256SUMS`, signed with the
+HeraldVNC release key (`SHA256SUMS.sig`, made with `ssh-keygen -Y sign`). The
+public key, also in
+[`contrib/heraldvnc/release/allowed_signers`](contrib/heraldvnc/release/allowed_signers):
+
+```
+HeraldVNC-release namespaces="file" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFYH8j/D6UzGc3mBGJOj41BvcpM2n3lNyq1ucR+38wBI
+```
+
+Its fingerprint is `SHA256:dC8Ex60Euk0y2Mln32cMvmQ4ZTswxfXRwg6B85Dz4vM`. How to check a download on
+Windows or Linux: [`doc/INSTALL-WINDOWS.md`](doc/INSTALL-WINDOWS.md#checking-the-download).
+
 ## Relationship to TigerVNC
 
 HeraldVNC is an independent fork, developed separately from TigerVNC. It keeps

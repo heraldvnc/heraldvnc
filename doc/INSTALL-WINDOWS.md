@@ -18,8 +18,22 @@ guide first, then [`GUACAMOLE.md`](GUACAMOLE.md).
 
 ### Checking the download
 
-Each release lists the SHA-256 of every file in `SHA256SUMS`. In PowerShell,
-in the folder you downloaded to:
+Each release lists the SHA-256 of every file in `SHA256SUMS`, and
+`SHA256SUMS.sig` is its signature by the HeraldVNC release key. First check
+the signature, with the OpenSSH that comes with Windows 10 and 11. In
+PowerShell, in the folder you downloaded `SHA256SUMS` and `SHA256SUMS.sig` to,
+save the public key from the [README](../README.md#checking-downloads) as
+`allowed_signers`, then check:
+
+```powershell
+Set-Content allowed_signers -Encoding ascii 'HeraldVNC-release namespaces="file" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFYH8j/D6UzGc3mBGJOj41BvcpM2n3lNyq1ucR+38wBI'
+cmd /c "ssh-keygen -Y verify -f allowed_signers -I HeraldVNC-release -n file -s SHA256SUMS.sig < SHA256SUMS"
+```
+
+It must print `Good "file" signature for HeraldVNC-release` with the key
+`SHA256:dC8Ex60Euk0y2Mln32cMvmQ4ZTswxfXRwg6B85Dz4vM`. (`cmd /c` passes the file to `ssh-keygen` unchanged;
+PowerShell's own pipe would change its line endings.) Then check the file you
+downloaded against `SHA256SUMS`:
 
 ```powershell
 Get-FileHash .\heraldvnc-server-<version>.exe -Algorithm SHA256
@@ -27,8 +41,13 @@ Select-String heraldvnc-server SHA256SUMS
 ```
 
 The two hashes must be the same (`Get-FileHash` prints capitals, `SHA256SUMS`
-small letters). On Linux, `sha256sum -c --ignore-missing SHA256SUMS` checks
-every file you downloaded.
+small letters). On Linux, with `allowed_signers` from the README:
+
+```sh
+ssh-keygen -Y verify -f allowed_signers -I HeraldVNC-release -n file \
+  -s SHA256SUMS.sig < SHA256SUMS
+sha256sum -c --ignore-missing SHA256SUMS
+```
 
 `heraldvnc-server-<version>.spdx.json` is the release's bill of materials
 (SPDX): the HeraldVNC commit it was built from, and every library the
