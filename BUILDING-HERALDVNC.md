@@ -24,7 +24,7 @@ or under Wine with `WINEDLLOVERRIDES="mscoree,mshtml="`.
 ## CI
 
 The main CI is `.forgejo/workflows/heraldvnc.yml`. On every push to `main` and
-`release/**`, on `v*` tags and on pull requests it builds a Release bundle of
+`release/**`, on release tags and on pull requests it builds a Release bundle of
 the Windows server and the Viewer, both installers, and the release files with
 their checksums and bills of materials (the `heraldvnc-release-windows-x64`
 artifact, see [`contrib/heraldvnc/release/README.md`](contrib/heraldvnc/release/README.md)).
@@ -58,7 +58,9 @@ TigerVNC base, so the server reports e.g. `1.0.0 (based on TigerVNC 1.16.80)`.
 - A release starts as `release/x.y`, branched from `main` when it is ready.
   Only fixes go onto a release branch: make them on `main` first and
   cherry-pick them (`git cherry-pick -x`). Upstream merges stay on `main`.
-- Tag each release on its release branch as `vx.y.z` (annotated). CI builds
+- Tag each release on its release branch as `heraldvnc-x.y.z` (annotated).
+  Not `vx.y.z`: those are upstream TigerVNC's tags, which come with every
+  merge of upstream, and its `v1.0.0` to `v1.16.x` would clash. CI builds
   the tag, and the GitHub release is made from that build's release files,
   signed as [`contrib/heraldvnc/release/README.md`](contrib/heraldvnc/release/README.md)
   describes.

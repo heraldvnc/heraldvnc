@@ -30,9 +30,9 @@ namespace `file`, signer `HeraldVNC-release`). Its public half is
 `allowed_signers` here and in the top-level README. The private key never goes
 near CI: it stays offline with the release manager, passphrase-protected.
 
-1. Release builds come from a tag's CI run (`v*`). Download its
-   `heraldvnc-release-windows-x64` artifact within 7 days, before it expires,
-   and unpack it into an empty folder.
+1. Release builds come from a release tag's CI run (`heraldvnc-x.y.z`).
+   Download its `heraldvnc-release-windows-x64` artifact within 7 days,
+   before it expires, and unpack it into an empty folder.
 2. `sh sign.sh FOLDER [KEY]`: checks every file against `SHA256SUMS` (and that
    nothing unlisted is in the folder), asks for the key's passphrase, writes
    `SHA256SUMS.sig` and checks it against `allowed_signers`.
