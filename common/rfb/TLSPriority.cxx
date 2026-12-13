@@ -40,6 +40,16 @@ static core::LogWriter vlog("TLS");
 
 static const char anonKx[] = "+ANON-ECDH:+ANON-DH";
 
+// Where no system policy loads: TLS 1.2 and 1.3 only, key exchanges with
+// forward secrecy (no plain RSA), AEAD ciphers only (no CBC, no SHA-1
+// MACs) and no SHA-1 signatures. Anonymous TLS is TLS 1.2 only and gets
+// AES-GCM through ANON-DH (no ANON-ECDH suite has an AEAD cipher).
+static const char baseline[] =
+  "NORMAL:-VERS-ALL:+VERS-TLS1.3:+VERS-TLS1.2:-RSA"
+  ":-CIPHER-ALL:+AES-256-GCM:+CHACHA20-POLY1305:+AES-128-GCM"
+  ":-MAC-ALL:+AEAD"
+  ":-SIGN-RSA-SHA1:-SIGN-ECDSA-SHA1:-SIGN-DSA-SHA1";
+
 // Sets a priority string, saying which part of it is wrong if it is
 static int setDirect(gnutls_session_t session, const std::string& prio)
 {
@@ -86,16 +96,22 @@ void rfb::setTLSPriority(gnutls_session_t session, bool anon)
     return;
 
   // The default is missing (a system policy file that isn't there), not
-  // wrong: use the library's own. Said once, not on every connection.
+  // wrong: use HeraldVNC's baseline. Said once, not on every connection.
   static std::atomic<bool> said(false);
   if (!said.exchange(true))
     vlog.info(_("The system's default TLS priorities could not be "
-                  "loaded (%s), using GnuTLS's built-in NORMAL"),
+                  "loaded (%s), using TLS 1.2 or 1.3 with forward secrecy "
+                  "and AEAD ciphers only"),
                 gnutls_strerror(ret));
-  std::string prio = "NORMAL";
+  std::string prio = baseline;
   if (anon)
     prio += std::string(":") + anonKx;
   ret = setDirect(session, prio);
   if (ret != GNUTLS_E_SUCCESS)
     throw rdr::tls_error(_("Failed to configure GnuTLS priority"), ret);
+}
+
+const char* rfb::tlsBaseline()
+{
+  return baseline;
 }

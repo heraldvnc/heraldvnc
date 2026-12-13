@@ -34,10 +34,14 @@ namespace rfb {
   // error), otherwise the library's default; with anon, the anonymous key
   // exchanges are added. A GnuTLS built to take its default from a system
   // policy file can't load that default where the file doesn't exist (the
-  // Windows builds: there is no such file there), and then the library's
-  // own "NORMAL" is used instead, which is what a GnuTLS without a system
-  // policy uses. Throws rdr::tls_error if no priority could be set.
+  // Windows builds: there is no such file there), and then a stricter
+  // baseline than the library's own "NORMAL" is used instead: TLS 1.2 and
+  // 1.3, forward secrecy, AEAD ciphers. Throws rdr::tls_error if no
+  // priority could be set.
   void setTLSPriority(gnutls_session_t session, bool anon);
+
+  // That baseline, as a GnuTLS priority string
+  const char* tlsBaseline();
 
 }
 
