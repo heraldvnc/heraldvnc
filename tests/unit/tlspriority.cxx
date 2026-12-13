@@ -76,10 +76,30 @@ ssize_t pull(gnutls_transport_ptr_t p, void* data, size_t len)
   return n;
 }
 
-// A client and a server, both anonymous, both with their priorities from
-// setTLSPriority; true if the handshake completes. kx: the key exchange
-// used.
-bool handshake(gnutls_kx_algorithm_t* kx = nullptr)
+// What a handshake ended with
+struct Result {
+  gnutls_protocol_t version;
+  gnutls_kx_algorithm_t kx;
+  gnutls_cipher_algorithm_t cipher;
+};
+
+// True where the system's default priority can't load and the baseline
+// is in use (the Windows builds)
+bool fallbackInUse()
+{
+  gnutls_session_t s;
+  gnutls_init(&s, GNUTLS_SERVER);
+  int r = gnutls_set_default_priority(s);
+  gnutls_deinit(s);
+  return r != GNUTLS_E_SUCCESS;
+}
+
+// A client and a server, both anonymous, the server with the DH
+// parameters the real one has, both with their priorities from
+// setTLSPriority unless clientPrio is given; true if the handshake
+// completes. expectFail: a failed handshake is what the test wants.
+bool handshake(Result* res = nullptr, const char* clientPrio = nullptr,
+               bool expectFail = false)
 {
   Pipe toServer, toClient;
   End client = { &toClient, &toServer, nullptr };
@@ -92,8 +112,15 @@ bool handshake(gnutls_kx_algorithm_t* kx = nullptr)
   gnutls_init(&server.session, GNUTLS_SERVER | GNUTLS_NONBLOCK);
   gnutls_anon_allocate_client_credentials(&ccred);
   gnutls_anon_allocate_server_credentials(&scred);
+  gnutls_anon_set_server_known_dh_params(scred, GNUTLS_SEC_PARAM_MEDIUM);
   try {
-    rfb::setTLSPriority(client.session, true);
+    if (clientPrio) {
+      if (gnutls_priority_set_direct(client.session, clientPrio,
+                                     nullptr) != GNUTLS_E_SUCCESS)
+        throw std::runtime_error("bad client priority");
+    } else {
+      rfb::setTLSPriority(client.session, true);
+    }
     rfb::setTLSPriority(server.session, true);
     gnutls_credentials_set(client.session, GNUTLS_CRD_ANON, ccred);
     gnutls_credentials_set(server.session, GNUTLS_CRD_ANON, scred);
@@ -122,10 +149,14 @@ bool handshake(gnutls_kx_algorithm_t* kx = nullptr)
       }
     }
     ok = cdone && sdone;
-    if (ok && kx)
-      *kx = gnutls_kx_get(server.session);
+    if (ok && res) {
+      res->version = gnutls_protocol_get_version(server.session);
+      res->kx = gnutls_kx_get(server.session);
+      res->cipher = gnutls_cipher_get(server.session);
+    }
   } catch (std::exception& e) {
-    ADD_FAILURE() << e.what();
+    if (!expectFail)
+      ADD_FAILURE() << e.what();
   }
   gnutls_deinit(client.session);
   gnutls_deinit(server.session);
@@ -144,12 +175,17 @@ protected:
 TEST_F(TLSPriority, saysWhetherTheDefaultLoads)
 {
   // Not a check: shows which path the tests below take on this platform
-  gnutls_session_t s;
-  gnutls_init(&s, GNUTLS_SERVER);
-  int r = gnutls_set_default_priority(s);
-  gnutls_deinit(s);
   printf("GnuTLS %s: the default priority %s\n", gnutls_check_version(nullptr),
-         r == GNUTLS_E_SUCCESS ? "loads" : "doesn't load (fallback in use)");
+         fallbackInUse() ? "doesn't load (baseline in use)" : "loads");
+}
+
+TEST_F(TLSPriority, baselineParses)
+{
+  gnutls_priority_t p;
+  const char* err = nullptr;
+  ASSERT_EQ(gnutls_priority_init(&p, rfb::tlsBaseline(), &err),
+            GNUTLS_E_SUCCESS) << (err ? err : "");
+  gnutls_priority_deinit(p);
 }
 
 TEST_F(TLSPriority, setsTheDefaultWithoutAnon)
@@ -162,10 +198,45 @@ TEST_F(TLSPriority, setsTheDefaultWithoutAnon)
 
 TEST_F(TLSPriority, anonymousHandshake)
 {
-  gnutls_kx_algorithm_t kx = GNUTLS_KX_UNKNOWN;
-  ASSERT_TRUE(handshake(&kx));
-  EXPECT_TRUE(kx == GNUTLS_KX_ANON_ECDH || kx == GNUTLS_KX_ANON_DH)
-    << gnutls_kx_get_name(kx);
+  Result r = {};
+  ASSERT_TRUE(handshake(&r));
+  EXPECT_TRUE(r.kx == GNUTLS_KX_ANON_ECDH || r.kx == GNUTLS_KX_ANON_DH)
+    << gnutls_kx_get_name(r.kx);
+}
+
+// The baseline, where it is in use: anonymous TLS (Apache Guacamole's
+// TLSPlain) gets TLS 1.2 with an AEAD cipher, and old clients are refused
+
+TEST_F(TLSPriority, baselineAnonymousIsTLS12WithAEAD)
+{
+  if (!fallbackInUse())
+    GTEST_SKIP() << "the system's default is in use";
+  Result r = {};
+  ASSERT_TRUE(handshake(&r));
+  EXPECT_EQ(r.version, GNUTLS_TLS1_2);
+  EXPECT_EQ(r.kx, GNUTLS_KX_ANON_DH);
+  EXPECT_TRUE(r.cipher == GNUTLS_CIPHER_AES_256_GCM ||
+              r.cipher == GNUTLS_CIPHER_AES_128_GCM)
+    << gnutls_cipher_get_name(r.cipher);
+}
+
+TEST_F(TLSPriority, baselineRefusesTLS10And11)
+{
+  if (!fallbackInUse())
+    GTEST_SKIP() << "the system's default is in use";
+  EXPECT_FALSE(handshake(nullptr,
+                         "NORMAL:-VERS-ALL:+VERS-TLS1.1:+VERS-TLS1.0"
+                         ":+ANON-ECDH:+ANON-DH", true));
+}
+
+TEST_F(TLSPriority, baselineRefusesCBC)
+{
+  if (!fallbackInUse())
+    GTEST_SKIP() << "the system's default is in use";
+  EXPECT_FALSE(handshake(nullptr,
+                         "NORMAL:-VERS-TLS1.3:-CIPHER-ALL:+AES-128-CBC"
+                         ":+AES-256-CBC:-MAC-ALL:+SHA1:+SHA256"
+                         ":+ANON-ECDH:+ANON-DH", true));
 }
 
 TEST_F(TLSPriority, customPriorityIsUsed)
