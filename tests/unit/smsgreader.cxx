@@ -23,6 +23,7 @@
 #include <string.h>
 
 #include <deque>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -32,6 +33,7 @@
 #include <rfb/Exception.h>
 #include <rfb/SMsgHandler.h>
 #include <rfb/SMsgReader.h>
+#include <rfb/clipboardTypes.h>
 #include <rfb/msgTypes.h>
 
 // Data that arrives in pieces, as from a socket: what has been fed so far
@@ -170,4 +172,19 @@ TEST(SMsgReader, theMostNegativeLengthIsRefused)
 
   is.feed(cutTextHeader(0x80000000));
   EXPECT_THROW(readAll(r), rfb::protocol_error);
+}
+
+TEST(SMsgReader, clipboardNeedingAZlibDictionaryIsRefused)
+{
+  TrickleStream is;
+  Handler h;
+  rfb::SMsgReader r(&h, &is);
+  // A valid zlib header asking for a preset dictionary: this used to
+  // keep the reader busy for ever
+  const std::vector<uint8_t> z = {0x78, 0x20, 0, 0, 0, 1, 'x', 'x', 'x'};
+
+  is.feed(cutTextHeader(0u - (4 + z.size())));
+  is.feed(u32(rfb::clipboardProvide | rfb::clipboardUTF8));
+  is.feed(z);
+  EXPECT_THROW(readAll(r), std::runtime_error);
 }

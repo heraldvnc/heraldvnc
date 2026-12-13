@@ -112,6 +112,14 @@ bool ZlibInStream::fillBuffer()
     throw std::runtime_error(_("Failed to decompress data"));
   }
 
+  // RFB never uses a preset dictionary, and a stream that took no input
+  // and gave no output (one that has already ended, say) never will:
+  // asking it again would loop forever
+  if (rc == Z_NEED_DICT ||
+      (zs->avail_in == length && zs->next_out == (uint8_t*)end)) {
+    throw std::runtime_error(_("Failed to decompress data"));
+  }
+
   bytesIn -= length - zs->avail_in;
   end = zs->next_out;
   underlying->setptr(length - zs->avail_in);
