@@ -14,7 +14,25 @@ guide first, then [`GUACAMOLE.md`](GUACAMOLE.md).
 
 > **Note:** Early releases are not code-signed yet. Windows SmartScreen may
 > warn that the publisher is unknown. Check the download's SHA-256 against the
-> one published with the release before you run it.
+> one published with the release before you run it (see below).
+
+### Checking the download
+
+Each release lists the SHA-256 of every file in `SHA256SUMS`. In PowerShell,
+in the folder you downloaded to:
+
+```powershell
+Get-FileHash .\heraldvnc-server-<version>.exe -Algorithm SHA256
+Select-String heraldvnc-server SHA256SUMS
+```
+
+The two hashes must be the same (`Get-FileHash` prints capitals, `SHA256SUMS`
+small letters). On Linux, `sha256sum -c --ignore-missing SHA256SUMS` checks
+every file you downloaded.
+
+`heraldvnc-server-<version>.spdx.json` is the release's bill of materials
+(SPDX): the HeraldVNC commit it was built from, and every library the
+installer brings with its version, for checking against security advisories.
 
 ## What the installer does
 
