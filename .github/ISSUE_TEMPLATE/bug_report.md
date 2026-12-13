@@ -1,37 +1,34 @@
 ---
 name: Bug report
-about: Create a report to help us improve
+about: Something in HeraldVNC doesn't work as it should
 
 ---
 
-**Describe the bug**
-A clear and concise description of what the bug is.
+<!-- Security problems: please don't report them here. Use the Security
+     tab's "Report a vulnerability" instead (see SECURITY.md). -->
 
-**To Reproduce**
-Steps to reproduce the behavior:
-1. Go to '...'
-2. Click on '....'
-3. Scroll down to '....'
-4. See error
+**What happened**
+What went wrong, and what you expected instead.
 
-**Expected behavior**
-A clear and concise description of what you expected to happen.
+**How to make it happen**
+1. ...
+2. ...
+
+**The server**
+ - HeraldVNC version: [e.g. 1.0.0; Settings → Apps → Installed apps shows it]
+ - Windows version: [e.g. Windows 11 24H2; run `winver`]
+ - Runs as: [the service, or in user mode]
+ - Access mode and installer profile: [e.g. Allow unless refused, Standard]
+
+**How you connect**
+ - Viewer and its version: [e.g. HeraldVNC Viewer 1.0.0, or Apache Guacamole 1.6.0]
+ - Through: [e.g. the local network, a VPN, Apache Guacamole]
+
+**Logs**
+The server's log, if you can: in `%ProgramData%\HeraldVNC` (service) or
+`%LOCALAPPDATA%\HeraldVNC` (user mode); the `Log` setting turns the log file
+on, e.g. `*:file:100`. Remove user names, addresses and anything else private
+first.
 
 **Screenshots**
-If applicable, add screenshots to help explain your problem.
-
-**Client (please complete the following information):**
- - OS: [e.g. Windows 8.1]
- - VNC client: [e.g. TigerVNC, or UltraVNC]
- - VNC client version: [e.g. 1.8.0]
- - Client downloaded from: [e.g. my Linux distribution]
-
-**Server (please complete the following information):**
- - OS: [e.g. Windows 8.1]
- - VNC server: [e.g. TigerVNC, or UltraVNC]
- - VNC server version: [e.g. 1.8.0]
- - Server downloaded from: [e.g. my Linux distribution]
- - Server was started using: [e.g. `vncserver`]
-
-**Additional context**
-Add any other context about the problem here.
+If they help.
