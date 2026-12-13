@@ -1,6 +1,7 @@
 #!/bin/sh
 # Builds the RFB libraries with ASan, UBSan and libFuzzer coverage, then the
 # fuzz targets. Source at /work/src (read only), output in /work/build.
+# run.sh runs them.
 set -e
 SAN="-g -O1 -fno-omit-frame-pointer -fsanitize=address,undefined,fuzzer-no-link"
 cmake -S /work/src -B /work/build/libs -G Ninja \
@@ -22,5 +23,11 @@ for t in rfbserver smsgreader tcpfilter cconnection; do
     $(pkg-config --libs gnutls nettle hogweed pixman-1 libjpeg zlib) -lgmp \
     -o /work/build/${t}_fuzz
 done
+# The agent pipe's parser needs none of the libraries
+clang++ -g -O1 -fno-omit-frame-pointer \
+  -fsanitize=address,undefined,fuzzer -fno-sanitize-recover=undefined \
+  -I/work/src/common \
+  /work/src/tests/fuzz/agentprotocol_fuzz.cxx /work/src/common/herald/AgentProtocol.cxx \
+  -o /work/build/agentprotocol_fuzz
 [ -f /work/build/rsakey.pem ] || openssl genrsa -traditional -out /work/build/rsakey.pem 2048 2>/dev/null
 echo built

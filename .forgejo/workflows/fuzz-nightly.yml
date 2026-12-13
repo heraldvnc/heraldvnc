@@ -1,0 +1,62 @@
+# Every night, all five fuzz targets for longer than the push jobs in
+# heraldvnc.yml give them: the server's side of the protocol, the message
+# reader, the Hosts filter, the agent pipe's parser and the viewer's side.
+# Each target's corpus is kept in the runner's cache, so every night starts
+# from what the nights before found. Crash inputs, and the corpora, are kept
+# as artifacts for a week. See tests/fuzz/README.md.
+name: Nightly fuzzing
+
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+jobs:
+  fuzz:
+    name: Fuzz every target
+    runs-on: docker
+    container:
+      image: heraldvnc-ci-linux:local
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the image
+        run: sh contrib/heraldvnc/ci/check-image.sh .
+      - name: Build (the RFB libraries instrumented too)
+        run: |
+          ln -sfn "$PWD" /work/src
+          mkdir -p /work/build
+          JOBS=$(nproc) sh tests/fuzz/build.sh
+      # A runner without a cache only means starting from an empty corpus
+      - name: Restore the corpora
+        uses: actions/cache/restore@v4
+        continue-on-error: true
+        timeout-minutes: 5
+        with:
+          path: /work/build/corpus
+          key: fuzz-corpus-${{ github.run_id }}
+          restore-keys: fuzz-corpus-
+      - name: Run for 75 minutes in all
+        run: |
+          sh tests/fuzz/run.sh rfbserver=1200 cconnection=1200 \
+            smsgreader=900 agentprotocol=600 tcpfilter=600
+      - name: Save the corpora
+        if: always()
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        timeout-minutes: 5
+        with:
+          path: /work/build/corpus
+          key: fuzz-corpus-${{ github.run_id }}
+      - uses: forgejo/upload-artifact@v4
+        if: failure()
+        with:
+          name: nightly-fuzz-crashes
+          path: /work/build/crashes/
+          retention-days: 7
+      - uses: forgejo/upload-artifact@v4
+        if: always()
+        with:
+          name: nightly-fuzz-corpus
+          path: /work/build/corpus/
+          retention-days: 7
