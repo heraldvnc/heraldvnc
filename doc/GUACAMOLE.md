@@ -10,8 +10,9 @@ Install HeraldVNC first: [`INSTALL-WINDOWS.md`](INSTALL-WINDOWS.md).
 
 guacd's VNC client can't use RSA-AES, HeraldVNC's default login. It can send a
 user name and password inside **anonymous TLS** (the VeNCrypt `TLSPlain`
-type). The session is encrypted, but guacd can't check which server it's
-talking to. So:
+type). The session is encrypted (HeraldVNC on Windows agrees only to TLS 1.2
+with AES-GCM there, which stock guacd 1.6 uses), but guacd can't check which
+server it's talking to. So:
 
 - Only use HeraldVNC's TLSPlain on a path you trust between guacd and the
   PC: the same host, an isolated network or VLAN, or a VPN or tunnel.
