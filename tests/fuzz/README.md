@@ -36,6 +36,10 @@ targets in the same image, with `FUZZ_RSA_KEY` pointing at the key.
   pseudo-encodings and the audio messages. An even first byte has the
   target do the handshake (no security, a 64x48 screen) so the rest is
   server messages; an odd one fuzzes the handshake and ServerInit too.
+  The rest of the first byte sets the size of the pieces the stream
+  arrives in (1 to 64 bytes, or all at once), through a
+  `BufferedInStream` as from a socket, so messages split at every point
+  and the restore points get exercised.
   Screens over 2048x2048 are refused. Allow long inputs for the
   compressed encodings: `-max_len=65536`.
 - `tcpfilter_fuzz`: `Hosts` entries. Every input must be refused or accepted
