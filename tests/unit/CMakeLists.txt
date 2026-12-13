@@ -50,6 +50,10 @@ add_executable(smsgreader smsgreader.cxx)
 target_link_libraries(smsgreader PRIVATE rfbserver rfb rdr core GTest::gtest_main)
 gtest_discover_tests(smsgreader)
 
+add_executable(zlibinstream zlibinstream.cxx)
+target_link_libraries(zlibinstream PRIVATE rdr core GTest::gtest_main)
+gtest_discover_tests(zlibinstream)
+
 if(NETTLE_FOUND)
   # The installer's apply step: plain C++ over two small interfaces, so
   # it is tested here on every platform
