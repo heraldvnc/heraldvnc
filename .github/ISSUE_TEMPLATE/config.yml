@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Usage question or discussion
-    url: https://groups.google.com/forum/#!forum/tigervnc-users
-    about: Ask a question or start a discussion on how to use TigerVNC
-  - name: Development question or discussion
-    url: https://groups.google.com/forum/#!forum/tigervnc-devel
-    about: Ask a question or start a discussion about TigerVNC's code
+  - name: Report a security problem
+    url: https://github.com/heraldvnc/heraldvnc/security/advisories/new
+    about: Please report security problems privately, not in a public issue.
+  - name: Installing and settings
+    url: https://github.com/heraldvnc/heraldvnc/blob/main/doc/INSTALL-WINDOWS.md
+    about: The install guide; doc/SERVER-WINDOWS.md describes every setting.

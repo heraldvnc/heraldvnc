@@ -1,17 +1,18 @@
 ---
 name: Feature request
-about: Suggest an idea for this project
+about: Suggest an idea for HeraldVNC
 
 ---
 
-**Is your feature request related to a problem? Please describe.**
-A clear and concise description of what the problem is. Ex. I'm always frustrated when [...]
+**What would you like to do?**
+What you're trying to do, and what gets in the way today.
 
-**Describe the solution you'd like**
-A clear and concise description of what you want to happen.
+**What would help**
+How you'd like HeraldVNC to do it.
 
-**Describe alternatives you've considered**
-A clear and concise description of any alternative solutions or features you've considered.
+**Other ways you've considered**
+If any.
 
-**Additional context**
-Add any other context or screenshots about the feature request here.
+**Anything else**
+Screenshots, or how your setup looks (Windows versions, Apache Guacamole or
+not).
