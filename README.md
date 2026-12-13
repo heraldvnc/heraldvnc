@@ -4,10 +4,12 @@
 built to be the most secure and reliable VNC server to pair with
 [Apache Guacamole](https://guacamole.apache.org).
 
-> **Status: early development.** HeraldVNC is under active work and is not yet
-> ready for production use. Current work targets the **Windows** server (WinVNC);
-> the Linux server and the cross-platform notification system are planned (see
-> Roadmap). Interfaces, binary names, and defaults may change.
+> **HeraldVNC 1.0** is the first release: the Windows server with its
+> installer, and the HeraldVNC Viewer for Windows. Get them from the
+> [Releases](https://github.com/heraldvnc/heraldvnc/releases) page. The
+> [install guide](doc/INSTALL-WINDOWS.md) covers installing and checking the
+> download, and the [Guacamole guide](doc/GUACAMOLE.md) setting a PC up behind
+> Apache Guacamole. The Linux servers aren't released yet.
 
 ## Why HeraldVNC
 
@@ -30,12 +32,14 @@ goals:
 HeraldVNC forks the whole TigerVNC source tree, so the Windows server, the Linux
 server, and the shared cross-platform code all live here together.
 
-- **Windows server (WinVNC)** — *active.* The bug fixes and hardening are landing
-  here first.
+- **Windows server** — *released* (1.0), with an installer:
+  [`doc/INSTALL-WINDOWS.md`](doc/INSTALL-WINDOWS.md), and with Apache Guacamole:
+  [`doc/GUACAMOLE.md`](doc/GUACAMOLE.md).
 - **Linux server** (`x0vncserver` and the Wayland server, which share an existing
   session) — *planned.* Bring the connection-notification system and the
   Guacamole-oriented optimizations to Linux.
-- **Clients** are inherited from TigerVNC and tracked upstream.
+- **The HeraldVNC Viewer** for Windows, based on TigerVNC's viewer, is a
+  separate download. The other clients are inherited from TigerVNC.
 
 On Windows the server is `heraldvnc-server.exe` (service name `HeraldVNC`) and the
 settings tool is `heraldvnc-config.exe`. Settings live under
@@ -47,8 +51,9 @@ HeraldVNC starts with its own
 defaults: it doesn't read or change TigerVNC's settings, and it can be installed
 next to TigerVNC (only one can listen on a given port).
 
-Install the service in a folder only administrators can change, such as
-`C:\Program Files\HeraldVNC`, and register it from there
+To set up the service by hand (the installer does it for you), install it in
+a folder only administrators can change, such as
+`C:\Program Files\HeraldVNC Server`, and register it from there
 (`heraldvnc-server.exe -register`). Before it starts the server, each time, the
 service checks that only SYSTEM, Administrators and TrustedInstaller can change
 or own that folder, the programs and DLLs in it and the folders above it, and

@@ -12,9 +12,10 @@ guide first, then [`GUACAMOLE.md`](GUACAMOLE.md).
 - Administrator rights to install.
 - The installer is `heraldvnc-server-<version>.exe`.
 
-> **Note:** Early releases are not code-signed yet. Windows SmartScreen may
-> warn that the publisher is unknown. Check the download's SHA-256 against the
-> one published with the release before you run it (see below).
+> **Note:** HeraldVNC 1.0 is not code-signed yet, so Windows SmartScreen warns
+> that the publisher is unknown ("Windows protected your PC"). Check the
+> download first (below), then click **More info** and **Run anyway**. Code
+> signing is planned for a later 1.x release.
 
 ### Checking the download
 
@@ -155,7 +156,7 @@ Example: Standard, a service that a Guacamole gateway and the local network can
 reach, with one random password per PC:
 
 ```bat
-heraldvnc-server-0.1.0.exe /VERYSILENT /LOG=C:\Windows\Temp\heraldvnc-install.log ^
+heraldvnc-server-1.0.0.exe /VERYSILENT /LOG=C:\Windows\Temp\heraldvnc-install.log ^
   /Profile=Standard /Who=Both /Gateway=10.0.5.20 ^
   /RandomPassword /PasswordDir=\\fileserver\it$\heraldvnc-passwords
 ```
@@ -248,7 +249,7 @@ included: choose **Locked down** (Windows accounts only, no shared password)
 and name that one account as the only one allowed:
 
 ```bat
-heraldvnc-server-0.1.0.exe /Profile=Locked /S:PlainUsers=jane
+heraldvnc-server-1.0.0.exe /Profile=Locked /S:PlainUsers=jane
 ```
 
 or in the ini file, under `[Settings]`, `PlainUsers=jane`. The name is the
