@@ -20,8 +20,18 @@ libraries instrumented too (nothing is installed on the host):
     docker run --rm -u $(id -u):$(id -g) -v $PWD:/work/src:ro \
       -v $BUILD:/work/build heraldvnc-fuzz sh /work/src/tests/fuzz/build.sh
 
-`build.sh` also makes `rsakey.pem` for the RSA-AES security types. Run the
-targets in the same image, with `FUZZ_RSA_KEY` pointing at the key.
+`build.sh` also makes `rsakey.pem` for the RSA-AES security types, and
+builds `agentprotocol_fuzz` alongside. Run the targets in the same image with
+`run.sh`, giving each target its seconds:
+
+    docker run --rm -u $(id -u):$(id -g) -v $PWD:/work/src:ro \
+      -v $BUILD:/work/build heraldvnc-fuzz \
+      sh /work/src/tests/fuzz/run.sh rfbserver=300 tcpfilter=60
+
+It keeps a corpus per target in `$BUILD/corpus/`, points `FUZZ_RSA_KEY` at
+the key, makes UBSan reports fail the run, and goes on to the next target
+after a crash; crash inputs land in `$BUILD/crashes/` and the script exits
+non-zero at the end.
 
 - `rfbserver_fuzz`: the server as a remote client sees it, through the real
   `VNCServerST` over a socketpair: version and security handshakes, the
@@ -47,9 +57,15 @@ targets in the same image, with `FUZZ_RSA_KEY` pointing at the key.
   come back the same.
 
 The libraries are built with recoverable UBSan, so their reports are only
-printed; set `UBSAN_OPTIONS=halt_on_error=1` to have them stop the run (as
-Forgejo CI does for `cconnection_fuzz`, which also builds this way in the CI
-Linux image: no extra image needed).
+printed unless `UBSAN_OPTIONS=halt_on_error=1` is set (`run.sh` sets it).
+
+Forgejo CI builds the targets the same way in its Linux image (no extra
+image needed). Every push fuzzes `agentprotocol_fuzz` for 2 minutes,
+`cconnection_fuzz` for 3, and the server's targets (`rfbserver_fuzz`,
+`smsgreader_fuzz`, `tcpfilter_fuzz`) for 3, 3 and 2. A crash fails the job
+and its input is kept as an artifact. `.forgejo/workflows/fuzz-nightly.yml`
+runs all five for 75 minutes in all every night, keeping the corpora in the
+runner's cache from one night to the next.
 
 `build.sh` builds the libraries on two cores (`JOBS`); pin the container with
 `--cpuset-cpus` too.
