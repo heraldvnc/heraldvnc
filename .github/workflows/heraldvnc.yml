@@ -8,7 +8,7 @@ name: HeraldVNC
 on:
   push:
     branches: [main, 'release/**']
-    tags: ['v*']
+    tags: ['heraldvnc-*']
   pull_request:
   workflow_dispatch:
 
