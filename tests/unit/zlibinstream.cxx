@@ -26,24 +26,44 @@
 
 #include <gtest/gtest.h>
 
+#include <rdr/BufferedInStream.h>
 #include <rdr/MemInStream.h>
 #include <rdr/MemOutStream.h>
 #include <rdr/ZlibInStream.h>
 #include <rdr/ZlibOutStream.h>
 
-// What a peer sends: the data through a ZlibOutStream, flushed
-static std::vector<uint8_t> deflated(const std::string& s)
+// What a peer sends: the data through a ZlibOutStream, flushed after
+// each piece
+static std::vector<uint8_t> deflated(const std::vector<std::string>& pieces)
 {
   rdr::MemOutStream mos;
   rdr::ZlibOutStream zos(&mos);
-  zos.writeBytes((const uint8_t*)s.data(), s.size());
-  zos.flush();
+  for (const std::string& s : pieces) {
+    zos.writeBytes((const uint8_t*)s.data(), s.size());
+    zos.flush();
+  }
   return std::vector<uint8_t>(mos.data(), mos.data() + mos.length());
 }
 
+// Hands out what it holds one byte at a time, so that each byte of a
+// compressed stream reaches ZlibInStream in a call of its own
+class OneByteStream : public rdr::BufferedInStream {
+public:
+  OneByteStream(const std::vector<uint8_t>& d) : data(d), pos(0) {}
+private:
+  bool fillBuffer() override {
+    if (pos == data.size())
+      return false;
+    *(uint8_t*)end++ = data[pos++];
+    return true;
+  }
+  std::vector<uint8_t> data;
+  size_t pos;
+};
+
 TEST(ZlibInStream, flushedDataIsRead)
 {
-  std::vector<uint8_t> z = deflated("hello, world");
+  std::vector<uint8_t> z = deflated({"hello, world"});
   rdr::MemInStream mis(z.data(), z.size());
   rdr::ZlibInStream zis;
   char out[12];
@@ -94,4 +114,19 @@ TEST(ZlibInStream, flushingPastTheEndIsRefused)
   ASSERT_TRUE(zis.hasData(1));
   EXPECT_EQ(zis.readU8(), 'a');
   EXPECT_THROW(zis.flushUnderlying(), std::runtime_error);
+}
+
+TEST(ZlibInStream, bytesThatGiveNoDataAreTaken)
+{
+  // Between the two pieces is the flush's empty block: four bytes that
+  // give no data, each in a call of its own here
+  std::vector<uint8_t> z = deflated({"hello, ", "world"});
+  OneByteStream obs(z);
+  rdr::ZlibInStream zis;
+  char out[12];
+
+  zis.setUnderlying(&obs, z.size());
+  ASSERT_TRUE(zis.hasData(sizeof(out)));
+  zis.readBytes((uint8_t*)out, sizeof(out));
+  EXPECT_EQ(std::string(out, sizeof(out)), "hello, world");
 }
