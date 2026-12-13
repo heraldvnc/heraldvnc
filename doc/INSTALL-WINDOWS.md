@@ -301,4 +301,4 @@ and the line, but never a password.
   the Security page of the server's settings.
 
 How access modes, notifications and logins behave in detail:
-[`README.md`](../README.md).
+[`SERVER-WINDOWS.md`](SERVER-WINDOWS.md).
