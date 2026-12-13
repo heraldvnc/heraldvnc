@@ -23,24 +23,30 @@ or under Wine with `WINEDLLOVERRIDES="mscoree,mshtml="`.
 
 ## CI
 
-`.github/workflows/heraldvnc.yml` builds a Release bundle on every push to
-`main` and `release/**`, on `v*` tags and on pull requests, and runs the unit
-tests on a Windows runner. The bundle is kept as the
-`heraldvnc-server-windows-x64` artifact. It also builds the Linux servers
-(x0vncserver, w0vncserver) and the viewer on Ubuntu and runs their unit tests,
-because HeraldVNC changes the code they share with the Windows server, and runs
-the agent pipe's fuzz target (`tests/fuzz`) for two minutes. Upstream's own workflows
-(`build.yml`, `msvc.yml`) are kept for easy merges but disabled on the
-HeraldVNC repository.
+The main CI is `.forgejo/workflows/heraldvnc.yml`. On every push to `main` and
+`release/**`, on `v*` tags and on pull requests it builds a Release bundle of
+the Windows server and the Viewer, both installers, and the release files with
+their checksums and bills of materials (the `heraldvnc-release-windows-x64`
+artifact, see [`contrib/heraldvnc/release/README.md`](contrib/heraldvnc/release/README.md)).
+It runs the Windows unit tests under Wine, builds the Linux servers
+(x0vncserver, w0vncserver) and the viewer and runs their unit tests, because
+HeraldVNC changes the code they share with the Windows server, and runs the
+fuzz targets (`tests/fuzz`) for a few minutes each; `fuzz-nightly.yml` runs
+them for longer every night.
+
+`.github/workflows/heraldvnc.yml` does only what needs real Windows or
+Microsoft's compiler: the MSVC build, the installer engine's checks and the
+unit tests built with MSVC. Upstream's own workflows (`build.yml`, `msvc.yml`)
+are kept for easy merges but disabled on the HeraldVNC repository.
 
 ## Versions
 
 HeraldVNC has its own version, `HERALDVNC_VERSION` in the top-level
 `CMakeLists.txt`. `VERSION` next to it stays upstream's and records the
-TigerVNC base, so the server reports e.g. `0.1.0 (based on TigerVNC 1.16.80)`.
+TigerVNC base, so the server reports e.g. `1.0.0 (based on TigerVNC 1.16.80)`.
 
-- `0.x.y` until the first public release, which will be `1.0.0`.
-- Minor (`0.x`): new features or behavior changes. Patch (`0.x.y`): fixes only.
+- `0.x.y` was used before the first public release, `1.0.0`.
+- Minor (`1.x`): new features or behavior changes. Patch (`1.x.y`): fixes only.
 - Bump `HERALDVNC_VERSION` on `main` right after branching a release, so
   `main` always carries the next version.
 
@@ -53,5 +59,7 @@ TigerVNC base, so the server reports e.g. `0.1.0 (based on TigerVNC 1.16.80)`.
   Only fixes go onto a release branch: make them on `main` first and
   cherry-pick them (`git cherry-pick -x`). Upstream merges stay on `main`.
 - Tag each release on its release branch as `vx.y.z` (annotated). CI builds
-  the tag, and the GitHub release is made from that build.
+  the tag, and the GitHub release is made from that build's release files,
+  signed as [`contrib/heraldvnc/release/README.md`](contrib/heraldvnc/release/README.md)
+  describes.
 - Release notes describe what changed for users, in plain terms.
