@@ -55,6 +55,8 @@ TigerVNC base, so the server reports e.g. `1.0.0 (based on TigerVNC 1.16.80)`.
 - `main` is the product. Topic branches (`fix-*` and others) start from `main`
   and are merged back with `--no-ff`. Upstream TigerVNC is merged into `main`
   with `git merge upstream/master`, never rebased, as `main` is published.
+  Upstream's `AI_POLICY.md`, TigerVNC's policy for contributions to TigerVNC,
+  isn't part of HeraldVNC: if a merge brings a change to it, remove it again.
 - A release starts as `release/x.y`, branched from `main` when it is ready.
   Only fixes go onto a release branch: make them on `main` first and
   cherry-pick them (`git cherry-pick -x`). Upstream merges stay on `main`.
