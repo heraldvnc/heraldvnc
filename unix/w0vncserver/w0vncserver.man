@@ -1,23 +1,23 @@
-.TH w0vncserver 1 "" "TigerVNC" "TigerVNC Manual"
+.TH heraldvnc-w0 1 "" "HeraldVNC" "Virtual Network Computing"
 .SH NAME
-w0vncserver \- TigerVNC server for Wayland compositors
+heraldvnc-w0 \- HeraldVNC server for Wayland compositors
 .SH SYNOPSIS
-.B w0vncserver
+.B heraldvnc-w0
 .RI [ options ]
 .br
-.B w0vncserver -version
+.B heraldvnc-w0 -version
 .SH DESCRIPTION
-.B w0vncserver
-is a TigerVNC server which makes a Wayland compositor that is based on
+.B heraldvnc-w0
+is the HeraldVNC server which makes a Wayland compositor that is based on
 wlroots, or has the RemoteDesktop portal implemented, remotely
-accessible via VNC, TigerVNC or compatible viewers. It does not create
+accessible with any VNC viewer. It does not create
 a virtual display, instead, it shares an existing display (typically,
-hat one connected to the physical screen).
+that one connected to the physical screen).
 
 .SH OPTIONS
-.B w0vncserver
+.B heraldvnc-w0
 interprets the command line as a list of parameters with optional values.
-Running \fBw0vncserver \-h\fP will show a list of all valid parameters with
+Running \fBheraldvnc-w0 \-h\fP will show a list of all valid parameters with
 short descriptions.  All parameters are optional, but normally you would have
 to use the \fBPasswordFile\fP parameter (see its description below).
 .PP
@@ -124,7 +124,7 @@ on.
 .
 .TP
 .B \-interface \fIIP address\fP
-Listen on interface. By default w0vncserver listens on all available interfaces.
+Listen on interface. By default heraldvnc-w0 listens on all available interfaces.
 .
 .TP
 .B \-localhost
@@ -245,7 +245,7 @@ a prompt dialog will be be shown every time a user connects to the
 server. \fBSession\fP means a prompt will be shown only once during the
 program's lifetime. When choosing \fBAlways\fP, the choice you make will
 be remembered and persist. To reset your choice, see
-\fBw0vncserver-forget\fP(1). Default is \fBSession\fP.
+\fBheraldvnc-w0-forget\fP(1). Default is \fBSession\fP.
 .
 .TP
 .B \-RequireUsername
@@ -253,7 +253,7 @@ Require username for the RSA-AES security types. Default is off.
 .
 .TP
 .B \-rfbport \fIport\fP
-Specifies the TCP port on which w0vncserver listens for connections from
+Specifies the TCP port on which heraldvnc-w0 listens for connections from
 viewers (the protocol used in VNC is called RFB - "remote framebuffer").
 Specify \fB-1\fP to disable listening on a TCP port. The default port is
 5900 when started directly, and -1 when activated by a systemd socket.
@@ -264,7 +264,7 @@ Specifies the mode of the Unix domain socket.  The default is 0600.
 .
 .TP
 .B \-rfbunixpath \fIpath\fP
-Specifies the path of a Unix domain socket on which w0vncserver listens for
+Specifies the path of a Unix domain socket on which heraldvnc-w0 listens for
 connections from viewers. Default is to not listen to any Unix domain
 socket.
 .
@@ -326,18 +326,15 @@ Private key counter part to the certificate given in \fBX509Cert\fP. Must
 also be in PEM format.
 
 .SH SEE ALSO
-.BR w0vncserver-forget (1),
-.BR x0vncserver (1),
-.BR Xvnc (1),
-.BR vncpasswd (1),
-.br
-https://www.tigervnc.org/
+.BR heraldvnc-w0-forget (1),
+.BR heraldvnc-x0 (1),
+.BR vncpasswd (1)
 
 .SH AUTHOR
-TigerVNC Team
+The TigerVNC team and others.
 
 VNC was originally developed by the RealVNC team while at Olivetti
 Research Ltd / AT&T Laboratories Cambridge.  TightVNC additions were
 implemented by Constantin Kaplinsky. Many other people have since
 participated in development, testing and support. This manual is part
-of the TigerVNC software suite.
+of HeraldVNC.

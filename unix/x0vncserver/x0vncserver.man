@@ -1,26 +1,26 @@
-.TH X0VNCSERVER 1 "" "TigerVNC" "TigerVNC Manual"
+.TH heraldvnc-x0 1 "" "HeraldVNC" "Virtual Network Computing"
 .SH NAME
-x0vncserver \- TigerVNC server for X displays
+heraldvnc-x0 \- HeraldVNC server for X displays
 .SH SYNOPSIS
-.B x0vncserver
+.B heraldvnc-x0
 .RI [ options ]
 .br
-.B x0vncserver -version
+.B heraldvnc-x0 -version
 .SH DESCRIPTION
-.B x0vncserver
-is a TigerVNC server which makes any X display remotely accessible via VNC,
-TigerVNC or compatible viewers.  Unlike \fBXvnc\fP(1), it does not create a
-virtual display.  Instead, it just shares an existing X server (typically,
-that one connected to the physical screen).
+.B heraldvnc-x0
+is the HeraldVNC server which makes any X display remotely accessible with
+any VNC viewer.  It does not create a virtual display.  Instead, it
+shares an existing X server (typically, the one connected to the physical
+screen).
 
 XDamage will be used if the existing X server supports it. Otherwise
-.B x0vncserver
+.B heraldvnc-x0
 will fall back to polling the screen for changes.
 
 .SH OPTIONS
-.B x0vncserver
+.B heraldvnc-x0
 interprets the command line as a list of parameters with optional values.
-Running \fBx0vncserver \-h\fP will show a list of all valid parameters with
+Running \fBheraldvnc-x0 \-h\fP will show a list of all valid parameters with
 short descriptions.  All parameters are optional, but normally you would have
 to use the \fBPasswordFile\fP parameter (see its description below).
 .PP
@@ -148,7 +148,7 @@ on.
 .
 .TP
 .B \-interface \fIIP address\fP
-Listen on interface. By default x0vncserver listens on all available interfaces.
+Listen on interface. By default heraldvnc-x0 listens on all available interfaces.
 .
 .TP
 .B \-localhost
@@ -298,7 +298,7 @@ Require username for the RSA-AES security types. Default is off.
 .
 .TP
 .B \-rfbport \fIport\fP
-Specifies the TCP port on which x0vncserver listens for connections from
+Specifies the TCP port on which heraldvnc-x0 listens for connections from
 viewers (the protocol used in VNC is called RFB - "remote framebuffer").
 Specify \fB-1\fP to disable listening on a TCP port. The default port is
 5900 when started directly, and -1 when activated by a systemd socket.
@@ -309,7 +309,7 @@ Specifies the mode of the Unix domain socket.  The default is 0600.
 .
 .TP
 .B \-rfbunixpath \fIpath\fP
-Specifies the path of a Unix domain socket on which x0vncserver listens for
+Specifies the path of a Unix domain socket on which heraldvnc-x0 listens for
 connections from viewers. Default is to not listen to any Unix domain
 socket.
 .
@@ -363,10 +363,8 @@ Private key counter part to the certificate given in \fBX509Cert\fP. Must
 also be in PEM format.
 
 .SH SEE ALSO
-.BR Xvnc (1),
-.BR vncpasswd (1),
-.br
-https://www.tigervnc.org/
+.BR heraldvnc-w0 (1),
+.BR vncpasswd (1)
 
 .SH AUTHOR
 Constantin Kaplinsky and others.
@@ -375,4 +373,4 @@ VNC was originally developed by the RealVNC team while at Olivetti
 Research Ltd / AT&T Laboratories Cambridge.  TightVNC additions were
 implemented by Constantin Kaplinsky. Many other people have since
 participated in development, testing and support. This manual is part
-of the TigerVNC software suite.
+of HeraldVNC.

@@ -79,8 +79,8 @@ server, and the shared cross-platform code all live here together.
   warns if it ever changes. It installs for the current user without
   administrator rights, or runs from the zip. The other clients are inherited
   from TigerVNC.
-- **Linux server** (`x0vncserver` and the Wayland server, which share an existing
-  session) — *planned.* Bring the connection-notification system and the
+- **Linux server** (`heraldvnc-x0` for X11 and `heraldvnc-w0` for Wayland, which
+  share an existing session) — *planned.* Bring the connection-notification system and the
   Guacamole-oriented optimizations to Linux.
 
 ## Installing

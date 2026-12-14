@@ -42,6 +42,12 @@ add_executable(w0vncserver-forget
   w0vncserver-forget.cxx
 )
 
+# HeraldVNC's names for them (D103), so they install next to TigerVNC's
+# own; the targets and the sources keep upstream's names
+set_target_properties(w0vncserver PROPERTIES OUTPUT_NAME heraldvnc-w0)
+set_target_properties(w0vncserver-forget PROPERTIES
+  OUTPUT_NAME heraldvnc-w0-forget)
+
 # Generate protocol headers
 set(GEN_WAYLAND_SRCS "")
 set(WAYLAND_PROTOCOLS
@@ -99,5 +105,5 @@ target_link_libraries(w0vncserver PRIVATE ${WAYLANDCLIENT_LIBRARIES})
 target_link_libraries(w0vncserver-forget PRIVATE core)
 
 install(TARGETS w0vncserver w0vncserver-forget DESTINATION ${CMAKE_INSTALL_FULL_BINDIR})
-install(FILES w0vncserver.man DESTINATION ${CMAKE_INSTALL_FULL_MANDIR}/man1 RENAME w0vncserver.1)
-install(FILES w0vncserver-forget.man DESTINATION ${CMAKE_INSTALL_FULL_MANDIR}/man1 RENAME w0vncserver-forget.1)
+install(FILES w0vncserver.man DESTINATION ${CMAKE_INSTALL_FULL_MANDIR}/man1 RENAME heraldvnc-w0.1)
+install(FILES w0vncserver-forget.man DESTINATION ${CMAKE_INSTALL_FULL_MANDIR}/man1 RENAME heraldvnc-w0-forget.1)

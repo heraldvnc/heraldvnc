@@ -205,7 +205,7 @@ std::string PortalProxy::newToken()
 
 std::string PortalProxy::newHandle()
 {
-  return core::format("w0vncserver_%s", newToken().c_str());
+  return core::format("heraldvnc_w0_%s", newToken().c_str());
 }
 
 bool PortalProxy::interfacesAvailable(std::vector<std::string> interfaces)

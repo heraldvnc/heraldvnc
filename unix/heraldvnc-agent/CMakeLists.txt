@@ -2,10 +2,10 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
   message(FATAL_ERROR "cmake must be invoked with the top level directory")
 endif()
 
-# heraldvnc-agent: the local user's side of x0vncserver (the prompt, and
+# heraldvnc-agent: the local user's side of heraldvnc-x0 and heraldvnc-w0 (the prompt, and
 # whether the screen is locked). One source for Qt 4.8 (CentOS 7's KDE 4),
 # Qt 5 and Qt 6; the newest found is used, or set HERALD_QT to 4, 5 or 6.
-# Without Qt the agent isn't built and x0vncserver reports the
+# Without Qt the agent isn't built and the server reports the
 # notifications as down (or use -Agent none).
 set(HERALD_QT "" CACHE STRING "Qt major version for heraldvnc-agent: 6, 5 or 4 (default: newest found)")
 

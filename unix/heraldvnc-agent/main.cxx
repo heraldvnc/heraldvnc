@@ -50,7 +50,7 @@ int main(int argc, char** argv)
     }
   }
   if (fd < 0) {
-    fprintf(stderr, "heraldvnc-agent: started by x0vncserver, with "
+    fprintf(stderr, "heraldvnc-agent: started by the HeraldVNC server, with "
                     "--channel FD\n");
     return 2;
   }

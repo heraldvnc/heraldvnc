@@ -52,7 +52,7 @@ XSelection::XSelection(Display* dpy_, XSelectionHandler* handler_)
   probeProperty = XInternAtom(dpy, "TigerVNC_ProbeProperty", False);
   transferProperty = XInternAtom(dpy, "TigerVNC_TransferProperty", False);
   timestampProperty = XInternAtom(dpy, "TigerVNC_TimestampProperty", False);
-  toplevel("TigerVNC Clipboard (x0vncserver)");
+  toplevel("HeraldVNC Clipboard (heraldvnc-x0)");
   addEventMask(PropertyChangeMask); // Required for PropertyNotify events
 }
 

@@ -120,7 +120,7 @@ void PipeWireStream::start(int nodeId)
                             PW_KEY_MEDIA_ROLE, "Screen",
                             nullptr);
 
-  stream = pw_stream_new(core, "w0vncserver", props);
+  stream = pw_stream_new(core, "heraldvnc-w0", props);
   if (!stream)
     throw std::runtime_error(_("Failed to create PipeWire stream"));
 
