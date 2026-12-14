@@ -302,3 +302,7 @@ and the line, but never a password.
 
 How access modes, notifications and logins behave in detail:
 [`SERVER-WINDOWS.md`](SERVER-WINDOWS.md).
+
+Apache, Apache Guacamole and Guacamole are trademarks of the Apache Software
+Foundation. HeraldVNC is not affiliated with or endorsed by the Apache Software
+Foundation.
