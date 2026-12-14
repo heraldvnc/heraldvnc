@@ -25,8 +25,8 @@
   </description>
 
   <launchable type="desktop-id">vncviewer.desktop</launchable>
-  <developer id="com.armorysoft">
-    <name>ArmorySoft</name>
+  <developer id="com.heraldvnc">
+    <name>HeraldVNC</name>
   </developer>
   <url type="homepage">https://heraldvnc.com</url>
   <url type="bugtracker">https://github.com/heraldvnc/heraldvnc/issues</url>
