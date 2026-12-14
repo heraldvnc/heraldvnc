@@ -84,8 +84,8 @@ In Guacamole's administration, add a connection:
 For the shared HeraldVNC password instead, set Username to `heraldvnc` and the
 password to the HeraldVNC password.
 
-Leave the color depth, encodings and the other display parameters at
-Guacamole's defaults; the next section says why.
+Leave the color depth and the other display parameters at Guacamole's
+defaults. For encodings, the next section says when to change them.
 
 ## Speed
 
@@ -104,9 +104,32 @@ changed pixels. HeraldVNC's part is about 3 ms for an office-sized change and
 
 What helps, and what doesn't:
 
-- **Encodings: keep Guacamole's default.** Its first choice, ZRLE, was as fast
-  as Hextile. Tight costs guacd three times the processor time, and zlib and
-  raw are three to five times slower on a large change.
+- **A guacd built with optimization.** The official `guacamole/guacd:1.6.0`
+  Docker image is compiled without compiler optimization: its build script
+  (`src/guacd-docker/bin/autobuild.sh`) sets `CFLAGS` to an include path
+  only, which replaces the usual `-O2`. The same guacd built with `-O2` was
+  5–53 ms faster in our tests (more for larger changes) and used a quarter
+  to a third less processor time. To build the image that way, change that
+  line to `export CFLAGS="-O2 -I${PREFIX_DIR}/include"` before
+  `docker build`. A guacd built from source with `./configure`'s defaults is
+  already optimized.
+- **Encodings: Guacamole's default, or Hextile when guacd is on the PCs'
+  network.** Guacamole's default, ZRLE, was as fast as Hextile on a wired
+  network. Tight costs guacd three times the processor time, and zlib and raw
+  are three to five times slower on a large change.
+
+  guacd 1.6 looks for content that has moved, such as scrolled text, and
+  sends it to the browser as a copy instead of a new image. With ZRLE it
+  almost never finds it, because libvncclient leaves undefined bytes in
+  each pixel it decodes. With the connection parameter `encodings` set to
+  `copyrect hextile raw` it does: on a whole-screen scroll guacd then sent
+  61–74 % less image data to the browser and used about 45 % less processor
+  time. The scroll didn't reach our test client sooner; the saving should
+  matter where the link to the browser or the browser itself is the limit,
+  which we haven't measured. The cost: Hextile has no zlib compression, so
+  more data crosses between the PC and guacd (over Wi-Fi in our tests, 8–11 ms
+  more per scroll). Use it when guacd sits on the same fast network as the
+  PCs; otherwise keep the default.
 - **Compression level and quality level: leave them unset.**
   `compress-level` 1 or 9 made no measurable difference. `quality-level` only
   applies to Tight with JPEG, which is slower here anyway.
