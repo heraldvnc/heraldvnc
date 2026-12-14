@@ -160,6 +160,23 @@ logs still record every connection. The PC's administrators are outside this
 protection: an administrator can remove or replace any program on the PC,
 HeraldVNC included.
 
+## Privacy
+
+HeraldVNC never sends anything to its makers: no usage data, no crash reports, no
+update check. What it records stays on the PC: every access decision (who, from
+which address, when, and what the person at the PC answered) goes to the Windows
+Application event log; the log file, if you turn it on, has names and addresses
+too; crash dumps may contain whatever was on screen or in memory, passwords
+included (the service's are for administrators only; in user mode they are in
+the user's own `%LOCALAPPDATA%\HeraldVNC`). The HeraldVNC Viewer
+keeps the servers you used and their keys in `%APPDATA%\HeraldVNC`, and shares
+the clipboard in both directions unless you turn that off in its options.
+
+Viewing or controlling someone else's computer is regulated in many places, for
+example by laws on monitoring employees. If you run HeraldVNC on computers other
+people use, tell them, and check what the law requires where you are.
+HeraldVNC's notices help with that, but don't replace it.
+
 ## Logs and crash dumps
 
 Logs and crash dumps go to `%ProgramData%\HeraldVNC` for the service (only
