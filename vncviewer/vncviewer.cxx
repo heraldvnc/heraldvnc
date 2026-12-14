@@ -94,7 +94,7 @@ static const char *about_text()
   snprintf(buffer, sizeof(buffer),
            _("HeraldVNC Viewer v%s\n"
              "Built on: %s\n"
-             "Copyright (C) %d ArmorySoft\n"
+             "Copyright (C) %d Mike Brady\n"
              "Portions copyright (C) 1999-%d the TigerVNC team and others\n"
              "This is free software under the GNU GPL, version 2 or later,\n"
              "and comes with NO WARRANTY."),
