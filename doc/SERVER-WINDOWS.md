@@ -152,11 +152,13 @@ Application event log.
 
 ## The indicator stays on
 
-Nobody can turn the indicator off: not the settings, not a policy value, not the
-installer. While anyone is connected the tray icon blinks red. The banner can be
-turned off (`ShowBanner`), and a machine nobody sits at can use the Unattended PC
-mode, which asks nothing and shows no notice; the tray and the logs still record
-every connection.
+No setting turns the indicator off: not the settings tool, not a policy value,
+not the installer. While anyone is connected the tray icon blinks red. The banner
+can be turned off (`ShowBanner`), and a machine nobody sits at can use the
+Unattended PC mode, which asks nothing and shows no notice; the tray icon and the
+logs still record every connection. The PC's administrators are outside this
+protection: an administrator can remove or replace any program on the PC,
+HeraldVNC included.
 
 ## Logs and crash dumps
 
