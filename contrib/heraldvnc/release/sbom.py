@@ -26,6 +26,20 @@ SYSROOT = "/usr/x86_64-w64-mingw32/sys-root/mingw/bin"
 REPO = "https://github.com/heraldvnc/heraldvnc"
 # Linked into every program, not bundled as a DLL
 STATIC = ["mingw64-crt"]
+# Where the License tag of a Fedora package covers more than the DLL that is
+# shipped (command-line tools, other libraries of the same source), the
+# licence of the shipped DLL itself
+SHIPPED_LICENSE = {
+    "mingw64-gnutls": "LGPL-2.1-or-later",
+    "mingw64-gettext": "LGPL-2.1-or-later",
+    "mingw64-libgcc": "GPL-3.0-or-later WITH GCC-exception-3.1",
+    "mingw64-libstdc++": "GPL-3.0-or-later WITH GCC-exception-3.1",
+    "mingw64-bzip2": "bzip2-1.0.6",
+}
+# Fedora's build system keeps every build's source package here
+KOJI = "https://kojipkgs.fedoraproject.org/packages/%s/%s/%s/src/%s"
+# The installers' setup and uninstall programs
+INNO_DOCKERFILE = "contrib/heraldvnc/inno/Dockerfile"
 RPM_FORMAT = "%{NAME}\t%{VERSION}-%{RELEASE}\t%{ARCH}\t%{LICENSE}\t%{URL}\t%{SOURCERPM}\n"
 
 
@@ -49,6 +63,25 @@ def digests(path):
             sha256.update(block)
     return [{"algorithm": "SHA1", "checksumValue": sha1.hexdigest()},
             {"algorithm": "SHA256", "checksumValue": sha256.hexdigest()}]
+
+
+def koji_url(srpm):
+    """Where Fedora keeps the source package NAME-VERSION-RELEASE.src.rpm."""
+    nvr = srpm[:-len(".src.rpm")] if srpm.endswith(".src.rpm") else ""
+    parts = nvr.rsplit("-", 2)
+    if len(parts) != 3:
+        return "NOASSERTION"
+    return KOJI % (parts[0], parts[1], parts[2], srpm)
+
+
+def inno_version():
+    src = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..",
+                       "..", INNO_DOCKERFILE)
+    with open(src) as f:
+        m = re.search(r"^ARG INNO_VERSION=(\S+)$", f.read(), re.M)
+    if not m:
+        sys.exit("sbom.py: no INNO_VERSION in " + INNO_DOCKERFILE)
+    return m.group(1)
 
 
 def spdx_id(text):
@@ -105,14 +138,20 @@ def main():
             "name": info["name"],
             "versionInfo": info["version"],
             "supplier": "Organization: Fedora Project",
-            "downloadLocation": "NOASSERTION",
+            "downloadLocation": koji_url(info["srpm"]),
             "homepage": info["url"] or "NOASSERTION",
-            "sourceInfo": "Fedora package %s-%s.%s, from %s" % (
+            "sourceInfo": "Fedora package %s-%s.%s, from %s; the source is "
+                          "also in the release's third-party source archive" % (
                 info["name"], info["version"], info["arch"], info["srpm"]),
             "filesAnalyzed": False,
             "licenseConcluded": "NOASSERTION",
-            "licenseDeclared": info["license"] or "NOASSERTION",
-            "licenseComments": "The Fedora package's License tag",
+            "licenseDeclared": (SHIPPED_LICENSE.get(info["name"]) or
+                                info["license"] or "NOASSERTION"),
+            "licenseComments": (
+                "The licence of the shipped library; the Fedora package's "
+                "License tag, which also covers parts not shipped, is: " +
+                info["license"]) if info["name"] in SHIPPED_LICENSE else
+                "The Fedora package's License tag",
             "copyrightText": "NOASSERTION",
             "externalRefs": [{
                 "referenceCategory": "PACKAGE-MANAGER",
@@ -126,7 +165,8 @@ def main():
             pkg["packageFileName"] = filename
             pkg["checksums"] = checksums
         packages.append(pkg)
-        refs.update(re.findall(r"LicenseRef-[A-Za-z0-9.-]+", info["license"]))
+        refs.update(re.findall(r"LicenseRef-[A-Za-z0-9.-]+",
+                               pkg["licenseDeclared"]))
         relationships.append({"spdxElementId": main_id,
                               "relationshipType": relation,
                               "relatedSpdxElement": pid})
@@ -149,6 +189,29 @@ def main():
             sys.exit("sbom.py: %s is not installed" % pkg)
         add(info, "STATIC_LINK")
 
+    # Inno Setup: its setup and uninstall programs are in the installer
+    inno = inno_version()
+    inno_id = spdx_id("InnoSetup-" + inno)
+    packages.append({
+        "SPDXID": inno_id,
+        "name": "Inno Setup",
+        "versionInfo": inno,
+        "supplier": "Person: Jordan Russell",
+        "downloadLocation":
+            "https://github.com/jrsoftware/issrc/releases/download/is-%s/"
+            "innosetup-%s.exe" % (inno.replace(".", "_"), inno),
+        "homepage": "https://jrsoftware.org/isinfo.php",
+        "filesAnalyzed": False,
+        "licenseConcluded": "NOASSERTION",
+        "licenseDeclared": "LicenseRef-InnoSetup",
+        "copyrightText": "Copyright (C) 1997-2026 Jordan Russell. Portions "
+                         "Copyright (C) 2000-2026 Martijn Laan.",
+        "comment": "Only in the installer: its setup and uninstall programs.",
+    })
+    relationships.append({"spdxElementId": main_id,
+                          "relationshipType": "CONTAINS",
+                          "relatedSpdxElement": inno_id})
+
     doc = {
         "spdxVersion": "SPDX-2.3",
         "dataLicense": "CC0-1.0",
@@ -164,14 +227,23 @@ def main():
         "packages": packages,
         "relationships": relationships,
     }
-    # Fedora's own licence names, used in its License tags
-    if refs:
-        doc["hasExtractedLicensingInfos"] = [{
-            "licenseId": ref,
-            "name": ref,
-            "extractedText": "Defined by the Fedora Project's licence list.",
-            "seeAlsos": ["https://docs.fedoraproject.org/en-US/legal/"],
-        } for ref in sorted(refs)]
+    # Fedora's own licence names, used in its License tags, and Inno Setup's
+    # licence, which has no SPDX identifier
+    extracted = [{
+        "licenseId": ref,
+        "name": ref,
+        "extractedText": "Defined by the Fedora Project's licence list.",
+        "seeAlsos": ["https://docs.fedoraproject.org/en-US/legal/"],
+    } for ref in sorted(refs)]
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                           "licenses", "InnoSetup.txt")) as f:
+        extracted.append({
+            "licenseId": "LicenseRef-InnoSetup",
+            "name": "Inno Setup License",
+            "extractedText": f.read(),
+            "seeAlsos": ["https://jrsoftware.org/isinfo.php"],
+        })
+    doc["hasExtractedLicensingInfos"] = extracted
     text = json.dumps(doc, indent=2) + "\n"
     if outfile:
         with open(outfile, "w") as f:
