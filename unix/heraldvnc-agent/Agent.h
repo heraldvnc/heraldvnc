@@ -87,6 +87,9 @@ private:
   std::vector<herald::Session> sessions;
   int toastSeconds;
   bool announcePending;
+  // Someone connected while the screen was locked: the notice waits for
+  // the unlock, where someone can see it (D86)
+  bool announceOnUnlock;
   // The last state sent, and whether anything was
   bool locked, lockKnown;
 };
