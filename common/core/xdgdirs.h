@@ -1,5 +1,6 @@
 /* Copyright (C) 2010 TightVNC Team.  All Rights Reserved.
  * Copyright 2021-2023 Pierre Ossman for Cendio AB
+ * Copyright 2026 Mike Brady
  *
  * This is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
