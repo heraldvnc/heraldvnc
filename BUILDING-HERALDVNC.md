@@ -67,3 +67,8 @@ TigerVNC base, so the server reports e.g. `1.0.0 (based on TigerVNC 1.16.80)`.
   signed as [`contrib/heraldvnc/release/README.md`](contrib/heraldvnc/release/README.md)
   describes.
 - Release notes describe what changed for users, in plain terms.
+- Copyright lines: a new HeraldVNC file starts with `/* Copyright 2026 Mike Brady`
+  (the current year) and the GPL-2.0-or-later notice. When a change is made to
+  one of TigerVNC's files, add ` * Copyright 2026 Mike Brady` under its other
+  copyright lines, once per file and year, as the GPL asks of changed files;
+  keep every existing line.

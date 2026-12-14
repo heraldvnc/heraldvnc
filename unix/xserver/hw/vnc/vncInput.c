@@ -1,6 +1,7 @@
 /* Copyright (C) 2009 TightVNC Team
  * Copyright (C) 2009, 2014 Red Hat, Inc.
  * Copyright 2013-2015 Pierre Ossman for Cendio AB
+ * Copyright 2026 Mike Brady
  *
  * This is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
