@@ -193,3 +193,7 @@ A HeraldVNC extension for Guacamole is planned. It will pair the gateway and the
 PC with mutual TLS, use one-time credentials instead of passwords, pass the
 Guacamole user's name and browser address to the notices, and show whether
 each PC is up. Until then, the setup above is the supported way.
+
+Apache, Apache Guacamole and Guacamole are trademarks of the Apache Software
+Foundation. HeraldVNC is not affiliated with or endorsed by the Apache Software
+Foundation.
