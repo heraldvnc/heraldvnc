@@ -48,10 +48,10 @@
 
 #ifdef HAVE_PAM
 #include <rfb/UnixPasswordValidator.h>
+#endif
 #include <rfb/SecurityServer.h>
 #ifdef HAVE_NETTLE
 #include <rfb/SSecurityRSAAES.h>
-#endif
 #endif
 #include <rfb/VNCServerST.h>
 
