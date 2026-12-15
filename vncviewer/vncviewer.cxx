@@ -1,6 +1,7 @@
 /* Copyright (C) 2002-2005 RealVNC Ltd.  All Rights Reserved.
  * Copyright 2011-2024 Pierre Ossman <ossman@cendio.se> for Cendio AB
  * Copyright (C) 2011 D. R. Commander.  All Rights Reserved.
+ * Copyright 2026 Mike Brady
  * 
  * This is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -94,7 +95,7 @@ static const char *about_text()
   snprintf(buffer, sizeof(buffer),
            _("HeraldVNC Viewer v%s\n"
              "Built on: %s\n"
-             "Copyright (C) %d ArmorySoft\n"
+             "Copyright (C) %d Mike Brady\n"
              "Portions copyright (C) 1999-%d the TigerVNC team and others\n"
              "This is free software under the GNU GPL, version 2 or later,\n"
              "and comes with NO WARRANTY."),

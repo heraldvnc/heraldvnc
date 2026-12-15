@@ -1,4 +1,4 @@
-/* Copyright 2026 ArmorySoft
+/* Copyright 2026 Mike Brady
  *
  * This is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -66,9 +66,10 @@ namespace herald {
       int cooldownSeconds = 10;   // after a refusal, 3 s - 10 min
       bool requireUserName = false;
       // Whether somebody can answer on the lock screen (Windows: the
-      // server asks there itself). If not, a prompt waits for the screen
-      // to be unlocked and its timer stands still, so nobody is let in
-      // by a question nobody saw (Linux).
+      // server asks there itself). If not (Linux), a locked screen means
+      // nobody is using the computer (D86): Allow Unless Refused lets the
+      // remote user in at once, with no question nobody would see, and
+      // Require asks whoever unlocks it.
       bool promptOnLockScreen = true;
     };
 

@@ -4,6 +4,7 @@
  * Copyright (C) 2010 TigerVNC Team
  * Copyright (C) 2010 m-privacy GmbH
  * Copyright 2012-2025 Pierre Ossman for Cendio AB
+ * Copyright 2026 Mike Brady
  *    
  * This is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by

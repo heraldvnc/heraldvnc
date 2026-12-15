@@ -30,6 +30,11 @@ sed -e "s|@HERALDVNC_VERSION@|$VERSION|g" -e "s|@BUILD@|$LABEL|g" \
     -e "s|@CMAKE_SOURCE_DIR@|$SRC|g" \
     $SRC/release/$ISS > $WORK/heraldvnc.iss
 
+# Inno Setup's license goes with what it made (THIRD-PARTY-NOTICES.txt
+# points to it)
+mkdir -p "$STAGE/licenses/inno-setup"
+cp "$WINEPREFIX/drive_c/InnoSetup/license.txt" "$STAGE/licenses/inno-setup/"
+
 win() { winepath -w "$1" 2>/dev/null; }
 mkdir -p "$OUT"
 xvfb-run -a wine "C:\\InnoSetup\\ISCC.exe" \

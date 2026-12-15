@@ -46,6 +46,12 @@ addDlls $VSTAGE
 mkdir -p $VSTAGE/locale && cp -r $BUILD/po/*.mo $VSTAGE/locale/ 2>/dev/null || true
 [ "$TYPE" = Release ] && x86_64-w64-mingw32-strip --strip-unneeded $VSTAGE/*.exe $VSTAGE/*.dll
 
+# The third-party notices and license texts, in both bundles (and so in the
+# installers and the viewer zip)
+VERSION=$(sed -n 's/^set(HERALDVNC_VERSION \(.*\))$/\1/p' $SRC/CMakeLists.txt)
+python3 $SRC/contrib/heraldvnc/release/notices.py $STAGE server "$VERSION" $SRC
+python3 $SRC/contrib/heraldvnc/release/notices.py $VSTAGE viewer "$VERSION" $SRC
+
 # Unit tests + their DLLs, runnable on the host with wine
 mkdir -p $BUILD/test-bin
 cp $BUILD/tests/unit/*.exe $BUILD/test-bin/ 2>/dev/null || true

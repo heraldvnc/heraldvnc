@@ -27,6 +27,7 @@ AppVerName=HeraldVNC Viewer v@HERALDVNC_VERSION@ (@BUILD@)
 AppVersion=@HERALDVNC_VERSION@
 AppPublisher=HeraldVNC
 AppPublisherURL=https://heraldvnc.com
+AppCopyright=Copyright (C) 2026 Mike Brady. Portions copyright (C) 1999-2026 the TigerVNC team and others
 DefaultDirName={autopf}\HeraldVNC Viewer
 DefaultGroupName=HeraldVNC Viewer
 DisableProgramGroupPage=yes

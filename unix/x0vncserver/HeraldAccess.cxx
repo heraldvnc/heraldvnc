@@ -1,4 +1,4 @@
-/* Copyright 2026 ArmorySoft
+/* Copyright 2026 Mike Brady
  *
  * This is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -156,7 +156,9 @@ access::Config HeraldAccess::config()
   c.cooldownSeconds = cooldownSecondsParam;
   c.requireUserName = requireUserNameParam;
   // The lock screen can't show our prompt (there is no server-side asking
-  // there as on Windows), so a prompt waits for the unlock
+  // there as on Windows): a locked screen means nobody is using the
+  // computer, so Allow Unless Refused lets people in at once and Require
+  // asks on unlock (D86)
   c.promptOnLockScreen = false;
   return c;
 }

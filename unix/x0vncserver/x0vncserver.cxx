@@ -1,5 +1,6 @@
 /* Copyright (C) 2002-2005 RealVNC Ltd.  All Rights Reserved.
  * Copyright (C) 2004-2008 Constantin Kaplinsky.  All Rights Reserved.
+ * Copyright 2026 Mike Brady
  *    
  * This is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -48,10 +49,10 @@
 
 #ifdef HAVE_PAM
 #include <rfb/UnixPasswordValidator.h>
+#endif
 #include <rfb/SecurityServer.h>
 #ifdef HAVE_NETTLE
 #include <rfb/SSecurityRSAAES.h>
-#endif
 #endif
 #include <rfb/VNCServerST.h>
 

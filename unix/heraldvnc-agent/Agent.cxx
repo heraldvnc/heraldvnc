@@ -1,4 +1,4 @@
-/* Copyright 2026 ArmorySoft
+/* Copyright 2026 Mike Brady
  *
  * This is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -49,7 +49,7 @@ static const size_t MaxQueued = 256 * 1024;
 Agent::Agent(int fd_)
   : fd(fd_), readNotifier(nullptr), writeNotifier(nullptr), beat(nullptr),
     lockPoll(nullptr), prompt(nullptr), banners(nullptr),
-    tray(nullptr), toastSeconds(5), announcePending(false), locked(false),
+    tray(nullptr), toastSeconds(5), announcePending(false), announceOnUnlock(false), locked(false),
     lockKnown(false)
 {
   fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
@@ -106,6 +106,10 @@ Agent::~Agent()
 void Agent::announce()
 {
   announcePending = false;
+  if (locked) {
+    announceOnUnlock = true;
+    return;
+  }
   prompt->announce(sessions, toastSeconds);
 }
 
@@ -221,6 +225,16 @@ void Agent::setLocked(bool value)
   agent::writeLocal(msg, locked ? access::Local::Locked :
                                   access::Local::Active);
   send(msg);
+
+  // Whoever got in while it was locked is announced now (D86); a question
+  // the server asks on unlock comes a moment later and says it instead
+  if (!locked && announceOnUnlock) {
+    announceOnUnlock = false;
+    if (!sessions.empty() && !announcePending) {
+      announcePending = true;
+      QTimer::singleShot(300, this, SLOT(announce()));
+    }
+  }
 }
 
 void Agent::heartbeat()
@@ -373,6 +387,13 @@ void Agent::handle(agent::MessageReader& msg)
       bool announce = hasNewSession(sessions, now_) && toastSeconds > 0;
       sessions = now_;
       showSessions();
+      if (sessions.empty())
+        announceOnUnlock = false;
+      // Nobody would see it behind the lock screen: on unlock, then
+      if (announce && locked) {
+        announceOnUnlock = true;
+        return;
+      }
       // Someone waiting for an answer is announced by the prompt itself: the
       // toast is only for the rest. The prompt arrives a moment after the
       // session does, so the decision waits for it.

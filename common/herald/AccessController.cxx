@@ -1,4 +1,4 @@
-/* Copyright 2026 ArmorySoft
+/* Copyright 2026 Mike Brady
  *
  * This is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -484,6 +484,18 @@ std::vector<Action> Controller::connected(uint64_t id, const Identity& who,
     return actions;
   }
 
+  // Allow Unless Refused where nothing can ask on the lock screen (Linux,
+  // D86): the screen is locked, so nobody is using the computer to
+  // refuse. In at once; the notice shows when someone unlocks it.
+  if ((local == Local::Locked) && !config.promptOnLockScreen &&
+      (mode == Mode::AllowUnlessRefused)) {
+    audit(describe(who) + " connected with control: the screen is locked, "
+          "nobody is using the computer to refuse");
+    c.state = State::Control;
+    actions.push_back({Action::Accept, id, ""});
+    return actions;
+  }
+
   bool require = mode >= Mode::RequireViewOnly;
 
   // The same user already waiting: one answer covers both
@@ -771,6 +783,25 @@ std::vector<Action> Controller::setLocal(Local newLocal, uint64_t now)
         it->second.waiting = true;
         it->second.askOnUnlock = true;
       }
+    }
+  }
+
+  // Locked where nothing can ask (Linux, D86): nobody is left to refuse
+  // the Allow Unless Refused questions, so they are let in, as the timer
+  // would have done
+  if ((newLocal == Local::Locked) && !config.promptOnLockScreen) {
+    std::vector<uint64_t> due;
+    for (const auto& p : promptStates) {
+      if (!p.second.require && !p.second.expiring)
+        due.push_back(p.first);
+    }
+    for (uint64_t pid : due) {
+      PromptState p = promptStates[pid];
+      endPrompt(pid);
+      audit(describe(p.who) + " got control: the screen was locked, nobody "
+            "is using the computer to refuse");
+      for (uint64_t id : p.conns)
+        grant(id, 0, now, &actions);
     }
   }
 
