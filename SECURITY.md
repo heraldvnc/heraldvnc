@@ -13,7 +13,7 @@ through this repository's **Security** tab
 with the HeraldVNC version, what you found, and how to reproduce it if you
 can. Leave out passwords, keys and other people's personal data.
 
-We'll answer within 7 days, keep you informed, and credit you in the fix
+We'll answer within 14 days, keep you informed, and credit you in the fix
 unless you'd rather not be named. There is no bug bounty.
 
 ## Good-faith research
