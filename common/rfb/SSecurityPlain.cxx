@@ -1,5 +1,6 @@
 /* Copyright (C) 2005 Martin Koegler
  * Copyright (C) 2006 OCCAM Financial Technology
+ * Copyright 2026 Mike Brady
  * 
  * This is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
