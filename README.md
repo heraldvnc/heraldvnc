@@ -1,7 +1,7 @@
 # HeraldVNC
 
 **HeraldVNC** is a hardened, cross-platform fork of [TigerVNC](https://tigervnc.org),
-built to be the most secure and reliable VNC server to pair with
+built to be a secure and reliable VNC server to pair with
 [Apache Guacamole](https://guacamole.apache.org).
 
 > **HeraldVNC 1.0** is the first release: the Windows server with its
@@ -12,7 +12,7 @@ built to be the most secure and reliable VNC server to pair with
 > aren't code-signed yet, so Windows SmartScreen warns about them. The
 > [install guide](doc/INSTALL-WINDOWS.md) covers installing, and the
 > [Guacamole guide](doc/GUACAMOLE.md) setting a PC up behind Apache Guacamole.
-> The Linux servers aren't released yet.
+> The Linux servers are planned for HeraldVNC 1.1.
 
 ## Why HeraldVNC
 
@@ -27,16 +27,16 @@ goals:
   (framebuffer stalls, UAC disconnects, startup races, display scaling).
 - **Transparent** — HeraldVNC *heralds* remote access: on the machine being
   accessed it shows a notice, a banner across the top of every monitor and a
-  blinking tray icon whenever a remote user is connected, so local users always
-  know when someone is watching. This is a cross-platform goal, on both Windows
+  blinking tray icon whenever a remote user is connected, so the people at the
+  PC can see when someone is watching. This is a cross-platform goal, on both Windows
   and Linux.
 
 ## What the Windows server does
 
-- **Everyone at the PC knows when someone is connected:** a notice when someone
-  connects, a banner across the top of every monitor for as long as anyone is
-  connected, and a tray icon that blinks red. Nobody can switch the indicator
-  off.
+- **The person at the PC sees when someone is connected:** a notice when
+  someone connects, a banner across the top of every monitor for as long as
+  anyone is connected, and a tray icon that blinks red. No setting switches the
+  indicator off.
 - **The person at the PC decides who gets control.** Four access modes, from no
   questions (for PCs nobody sits at) to approving every connection. The
   default lets the remote user watch at once and gives control after 10
@@ -102,7 +102,8 @@ read or change TigerVNC's settings, and it can be installed next to TigerVNC
   Guacamole, with each user's own Windows login, and the Guacamole settings
   that help speed.
 - [`doc/SERVER-WINDOWS.md`](doc/SERVER-WINDOWS.md): the Windows server in
-  detail, with every setting.
+  detail, with every setting, and what it records
+  ([privacy](doc/SERVER-WINDOWS.md#privacy)).
 - [`BUILDING-HERALDVNC.md`](BUILDING-HERALDVNC.md): building it, and how
   versions, branches and releases work.
 
@@ -142,14 +143,21 @@ This is **not** an official TigerVNC product, and it is not affiliated with or
 endorsed by the TigerVNC project, the Apache Software Foundation, or RealVNC Ltd.
 "VNC" is a trademark of RealVNC Ltd.; "Apache" and "Guacamole" are trademarks of
 the Apache Software Foundation. HeraldVNC merely interoperates with Guacamole.
+Windows is a trademark of the Microsoft group of companies.
 
 ## License
 
 HeraldVNC is free software, released under the **GNU General Public License,
 version 2 or (at your option) any later version**, like its TigerVNC upstream. See
-[`LICENCE.TXT`](LICENCE.TXT) for the full text and the upstream copyright
-history. The original TigerVNC documentation is preserved in
-[`README.rst`](README.rst).
+[`LICENCE.TXT`](LICENCE.TXT) for the full text, and [`README.rst`](README.rst),
+TigerVNC's original documentation, for its copyright list. HeraldVNC comes with
+no warranty, to the extent the law allows; see sections 11 and 12 of the
+license.
+
+The source of each release is its tag (`heraldvnc-x.y.z`) in this repository.
+The downloads also contain third-party libraries: their licenses are in
+`THIRD-PARTY-NOTICES.txt` inside each download, and their complete source code
+is in `heraldvnc-x.y.z-third-party-source.tar` on the release's page.
 
 ## Credits
 
