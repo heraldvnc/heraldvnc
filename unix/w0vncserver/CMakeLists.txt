@@ -36,6 +36,7 @@ add_executable(w0vncserver
   parameters.cxx
   GSocketSource.cxx
   RFBTimerSource.cxx
+  AgentSource.cxx
 )
 
 add_executable(w0vncserver-forget
@@ -86,7 +87,7 @@ target_include_directories(w0vncserver SYSTEM PUBLIC ${UUID_INCLUDE_DIRS})
 target_include_directories(w0vncserver SYSTEM PUBLIC ${WAYLANDCLIENT_INCLUDE_DIRS})
 target_include_directories(w0vncserver SYSTEM PUBLIC ${XKBCOMMON_INCLUDE_DIRS})
 
-target_link_libraries(w0vncserver PRIVATE rfbserver rfb network rdr core)
+target_link_libraries(w0vncserver PRIVATE heraldaccess rfbserver rfb network rdr core)
 target_link_libraries(w0vncserver PRIVATE ${GLIB_LIBRARIES})
 target_link_libraries(w0vncserver PRIVATE ${GIO_LIBRARIES})
 target_link_libraries(w0vncserver PRIVATE ${GOBJECT_LIBRARIES})

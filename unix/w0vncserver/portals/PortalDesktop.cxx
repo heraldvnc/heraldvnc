@@ -152,6 +152,12 @@ void PortalDesktop::stop()
 
 void PortalDesktop::queryConnection(rfb::SConnection* conn)
 {
+  // The access modes decide, and the agent asks
+  if (herald) {
+    herald->queryConnection(conn);
+    return;
+  }
+
   // FIXME: Implement this.
   server->approveConnection(conn, false,
                             _("Unable to query the local user to "

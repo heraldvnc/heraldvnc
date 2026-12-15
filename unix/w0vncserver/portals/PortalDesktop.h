@@ -23,7 +23,7 @@
 
 #include <string>
 
-#include <rfb/SDesktop.h>
+#include "../AccessDesktop.h"
 
 class PipeWirePixelBuffer;
 class Clipboard;
@@ -32,7 +32,7 @@ namespace rfb { class VNCServer; }
 
 class RemoteDesktop;
 
-class PortalDesktop : public rfb::SDesktop
+class PortalDesktop : public AccessDesktop
 {
 public:
   PortalDesktop();
