@@ -80,10 +80,11 @@ public:
   void setReserveSpace(bool reserve);
 
 signals:
-  void clicked(const QPoint& globalPos);
+  void clicked(const QPoint& globalPos, QWidget* banner);
 
 private slots:
   void sync();
+  void barClicked(const QPoint& globalPos);
 
 private:
   void clear();

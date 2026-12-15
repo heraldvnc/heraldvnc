@@ -32,6 +32,7 @@
 #include <QVBoxLayout>
 
 #include "PromptWindow.h"
+#include "Layer.h"
 #include "Style.h"
 
 using namespace herald;
@@ -246,6 +247,8 @@ PromptWindow::PromptWindow()
 #endif
   setAttribute(Qt::WA_ShowWithoutActivating);
   setFocusPolicy(Qt::NoFocus);
+  // Wayland: the compositor keeps it in the corner (place() can't)
+  layer::corner(this, 16);
 
   QVBoxLayout* outer = new QVBoxLayout(this);
   outer->setContentsMargins(14, 12, 14, 14);

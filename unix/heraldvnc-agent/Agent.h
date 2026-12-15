@@ -33,6 +33,7 @@
 #include <QObject>
 #include <QPoint>
 #include <QRect>
+#include <QWidget>
 
 #include <herald/AgentProtocol.h>
 #include <herald/Notification.h>
@@ -65,7 +66,7 @@ private slots:
   void setClient(quint64 id, int status);
   void giveControl(quint64 id);
   void raiseMode(int mode);
-  void bannerClicked(const QPoint& pos);
+  void bannerClicked(const QPoint& pos, QWidget* banner);
   void announce();
 
 private:
