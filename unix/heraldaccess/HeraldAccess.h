@@ -18,17 +18,17 @@
 
 // -=- HeraldAccess.h
 //
-// The access modes for x0vncserver (HV-APP-2...5): the shared
-// herald::access::Controller decides, and a separate process, the agent
-// (heraldvnc-agent), asks the local user and says whether the screen is
-// locked. The agent is our child, on one end of a socketpair: no name
+// The access modes for heraldvnc-x0 and heraldvnc-w0 (HV-APP-2...5): the
+// shared herald::access::Controller decides, and a separate process, the
+// agent (heraldvnc-agent), asks the local user and says whether the screen
+// is locked. The agent is our child, on one end of a socketpair: no name
 // for anyone to squat, and it can only be the same user.
 //
 // No agent, or one that stops talking, means the notifications are
 // down, so remote users wait or are view-only (D46) until it's back.
 
-#ifndef __X0_HERALD_ACCESS_H__
-#define __X0_HERALD_ACCESS_H__
+#ifndef __UNIX_HERALD_ACCESS_H__
+#define __UNIX_HERALD_ACCESS_H__
 
 #include <stdint.h>
 #include <sys/types.h>
