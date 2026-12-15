@@ -56,6 +56,25 @@ jobs:
           name: heraldvnc-sbom
           path: sbom
           retention-days: 7
+      # The source of every third-party library the downloads ship, which the
+      # (L)GPL asks to offer next to them; only for releases and ci-* test
+      # branches (a few hundred MB)
+      - name: Third-party source
+        if: startsWith(github.ref, 'refs/tags/') || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/heads/ci-')
+        run: |
+          VERSION=$(sed -n 's/^set(HERALDVNC_VERSION \(.*\))$/\1/p' src/CMakeLists.txt)
+          SOURCE_DATE_EPOCH=$(git -C src log -1 --format=%ct) || SOURCE_DATE_EPOCH=
+          export SOURCE_DATE_EPOCH
+          mkdir -p third-party
+          sh src/contrib/heraldvnc/release/third-party-source.sh \
+            third-party/heraldvnc-$VERSION-third-party-source.tar "$VERSION" \
+            build/stage build/viewer-stage
+      - uses: forgejo/upload-artifact@v4
+        if: startsWith(github.ref, 'refs/tags/') || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/heads/ci-')
+        with:
+          name: heraldvnc-third-party-source
+          path: third-party
+          retention-days: 7
       - uses: forgejo/upload-artifact@v4
         with:
           name: heraldvnc-server-windows-x64
@@ -120,7 +139,8 @@ jobs:
           retention-days: 7
 
   # Every file a release publishes in one artifact, with SHA256SUMS over
-  # them (contrib/heraldvnc/release/README.md)
+  # them (contrib/heraldvnc/release/README.md); the third-party source only
+  # for tags, release branches and ci-* branches
   release-files:
     name: Release files (checksums, bills of materials)
     needs: [build-windows, build-installer]
@@ -140,6 +160,11 @@ jobs:
       - uses: forgejo/download-artifact@v4
         with:
           name: heraldvnc-sbom
+          path: release
+      - uses: forgejo/download-artifact@v4
+        if: startsWith(github.ref, 'refs/tags/') || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/heads/ci-')
+        with:
+          name: heraldvnc-third-party-source
           path: release
       - name: SHA256SUMS
         working-directory: release

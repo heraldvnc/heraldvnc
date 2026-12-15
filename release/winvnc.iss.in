@@ -28,6 +28,7 @@ AppVerName=HeraldVNC Server v@HERALDVNC_VERSION@ (@BUILD@)
 AppVersion=@HERALDVNC_VERSION@
 AppPublisher=HeraldVNC
 AppPublisherURL=https://heraldvnc.com
+AppCopyright=Copyright (C) 2026 Mike Brady. Portions copyright (C) 1999-2026 the TigerVNC team and others
 DefaultDirName={autopf}\HeraldVNC Server
 DefaultGroupName=HeraldVNC Server
 DisableProgramGroupPage=yes
@@ -56,7 +57,9 @@ RestartIfNeededByRun=no
 [Files]
 ; Everything the build staged: the programs, their DLLs, the translations
 Source: "{#StageDir}\*"; DestDir: "{app}"; Flags: ignoreversion restartreplace recursesubdirs createallsubdirs
+; TigerVNC's read-me, for its copyright list; HeraldVNC's own is README.txt
 Source: "{#SrcDir}\README.rst"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SrcDir}\contrib\heraldvnc\release\README-server.txt"; DestDir: "{app}"; DestName: "README.txt"; Flags: ignoreversion
 Source: "{#SrcDir}\release\heraldvnc-wizard-small-2x.bmp"; DestDir: "{app}"; DestName: "heraldvnc-logo.bmp"; Flags: ignoreversion
 Source: "{#SrcDir}\LICENCE.TXT"; DestDir: "{app}"; Flags: ignoreversion
 ; For IT: puts the per-PC password records of a fleet into one table
@@ -68,7 +71,8 @@ Source: "{#StageDir}\*.dll"; DestDir: "{tmp}"; Flags: dontcopy
 [Icons]
 Name: "{autoprograms}\HeraldVNC Server\HeraldVNC settings"; Filename: "{app}\heraldvnc-config.exe"; Parameters: "-noconsole -service"
 Name: "{autoprograms}\HeraldVNC Server\License"; Filename: "write.exe"; Parameters: "LICENCE.TXT"; WorkingDir: "{app}"; Flags: useapppaths
-Name: "{autoprograms}\HeraldVNC Server\Read me"; Filename: "write.exe"; Parameters: "README.rst"; WorkingDir: "{app}"; Flags: useapppaths
+Name: "{autoprograms}\HeraldVNC Server\Read me"; Filename: "write.exe"; Parameters: "README.txt"; WorkingDir: "{app}"; Flags: useapppaths
+Name: "{autoprograms}\HeraldVNC Server\Third-party notices"; Filename: "write.exe"; Parameters: "THIRD-PARTY-NOTICES.txt"; WorkingDir: "{app}"; Flags: useapppaths
 Name: "{autoprograms}\HeraldVNC Server\Uninstall HeraldVNC Server"; Filename: "{uninstallexe}"
 
 [Messages]

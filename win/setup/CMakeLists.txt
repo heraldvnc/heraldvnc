@@ -16,5 +16,7 @@ target_link_libraries(hvsetup PUBLIC herald rfbserver rfb rdr core
                       ws2_32 iphlpapi advapi32 shell32 ole32)
 
 # The same commands as a console program, for IT and scripts
-add_executable(heraldvnc-setup heraldvnc-setup.cxx)
+add_executable(heraldvnc-setup heraldvnc-setup.cxx heraldvnc-setup.rc)
 target_link_libraries(heraldvnc-setup PRIVATE hvsetup)
+# Version information (heraldvnc-setup.rc includes resdefs.h)
+target_include_directories(heraldvnc-setup PRIVATE ${CMAKE_BINARY_DIR}/win)
