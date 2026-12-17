@@ -81,13 +81,23 @@ Run the installer and answer the questions.
      asked, and no notice pops up. The tray icon and the logs still record
      every connection.
    - *Both*.
-2. **Who connects?**
+2. **Who connects, and how should it run?**
    - *The local network*.
    - *A Guacamole gateway*: enter its address.
    - *Both* (the default).
 
    The firewall rule follows this answer. It covers the Domain and Private
-   network profiles. Public networks stay closed unless you tick them.
+   network profiles. Public networks stay closed unless you tick them. The same
+   page sets the port (5900 unless you change it).
+
+   **How it runs** is asked on this page too:
+   - *Always, as a service* (the default): HeraldVNC starts with Windows and
+     works before anyone signs in, at the sign-in screen too. Its settings are
+     the PC's, and only administrators can change them.
+   - *Only when I am signed in* (user mode): HeraldVNC runs in your own session,
+     with your own settings, and only while you are signed in. Nobody can
+     connect at the sign-in screen or after you sign out. *Start automatically
+     with Windows* (ticked) starts it each time you sign in.
 3. **How secure?** Pick one of three profiles:
 
    | | Locked down | **Standard** (default) | Legacy |
