@@ -1,0 +1,28 @@
+.TH heraldvnc-passwd 1 "" "HeraldVNC" "Virtual Network Computing"
+.SH NAME
+heraldvnc-passwd \- make the hash of a HeraldVNC password
+.SH SYNOPSIS
+.B heraldvnc-passwd
+.SH DESCRIPTION
+.B heraldvnc-passwd
+asks for a password twice, without showing it, and prints its hash: a salted
+PBKDF2-HMAC-SHA256 value that starts with \fBpbkdf2-sha256$\fP. Put it in the
+\fBPasswordHash\fP setting of \fBheraldvnc-x0\fP(1) or \fBheraldvnc-w0\fP(1), or in
+\fBReadOnlyPasswordHash\fP for a password that only lets the user watch. The
+server keeps only the hash, never the password.
+.PP
+The password is 8 to 255 characters long. It is used by the RSA-AES and
+TLSPlain logins, which carry it inside the encrypted channel; the classic VNC
+login, limited to 8 characters, does not use it.
+.PP
+Without a terminal, the password is read from the first line of standard
+input and asked for once. It is never taken from the command line, where
+other users could see it.
+.SH EXIT STATUS
+0 when the hash was printed; 1 when the password was missing, too short, too
+long, or the two entries differed; 2 for a wrong command line.
+.SH SEE ALSO
+.BR heraldvnc-x0 (1),
+.BR heraldvnc-w0 (1)
+.SH AUTHOR
+This manual is part of HeraldVNC.

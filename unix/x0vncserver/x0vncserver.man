@@ -218,8 +218,23 @@ parameter instead.
 .B \-PasswordFile \fIpasswd-file\fP, \-rfbauth \fIpasswd-file\fP
 Password file for VNC authentication.  There is no default, you should
 specify the password file explicitly.  Password file should be created with
-the \fBvncpasswd\fP(1) utility.  The file is accessed each time a connection
-comes in, so it can be changed on the fly.
+TigerVNC's \fBvncpasswd\fP(1) utility.  The file is accessed each time a
+connection comes in, so it can be changed on the fly.  It holds the classic
+password, at most 8 characters and reversibly obfuscated; prefer
+\fBPasswordHash\fP.
+.
+.TP
+.B \-PasswordHash \fIhash\fP
+The HeraldVNC password for the RSA-AES and TLSPlain logins (8 to 255
+characters), as the hash that \fBheraldvnc-passwd\fP(1) prints.  The server
+keeps only the hash.  When it is set, the RSA-AES login checks it instead of
+the classic password; the classic VNC login (\fBVncAuth\fP) still uses
+\fBPasswordFile\fP.
+.
+.TP
+.B \-ReadOnlyPasswordHash \fIhash\fP
+A HeraldVNC password that only lets the user watch (RSA-AES login), as the
+hash that \fBheraldvnc-passwd\fP(1) prints.
 .
 .TP
 .B \-PlainUsers \fIuser-list\fP
@@ -364,7 +379,7 @@ also be in PEM format.
 
 .SH SEE ALSO
 .BR heraldvnc-w0 (1),
-.BR vncpasswd (1)
+.BR heraldvnc-passwd (1)
 
 .SH AUTHOR
 Constantin Kaplinsky and others.
