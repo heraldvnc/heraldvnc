@@ -73,7 +73,7 @@ core::EnumParameter
                           _("Remember display choice when user "
                             "connects"),
                           "Always, Never, Session").c_str(),
-                        {"Always", "Never", "Session"}, "Session");
+                        {"Always", "Never", "Session"}, "Always");
 
 // Sync with w0vncserver-forget
 static const char* RESTORE_TOKEN_FILENAME =  "restoretoken";

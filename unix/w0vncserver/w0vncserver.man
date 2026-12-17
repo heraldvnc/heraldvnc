@@ -260,7 +260,7 @@ a prompt dialog will be be shown every time a user connects to the
 server. \fBSession\fP means a prompt will be shown only once during the
 program's lifetime. When choosing \fBAlways\fP, the choice you make will
 be remembered and persist. To reset your choice, see
-\fBheraldvnc-w0-forget\fP(1). Default is \fBSession\fP.
+\fBheraldvnc-w0-forget\fP(1). Default is \fBAlways\fP, so that the server works again after a login or a restart without someone at the screen; the choice is kept in \fI~/.local/state/heraldvnc/restoretoken\fP.
 .
 .TP
 .B \-RequireUsername
