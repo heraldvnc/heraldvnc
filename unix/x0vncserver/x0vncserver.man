@@ -206,7 +206,7 @@ setting. Default is off.
 .TP
 .B \-pam_service \fIname\fP, \-PAMService \fIname\fP
 PAM service name to use when authentication users using any of the "Plain"
-security types. Default is \fBvnc\fP.
+security types. Default is \fBheraldvnc\fP, which reads \fI/etc/pam.d/heraldvnc\fP.
 .
 .TP
 .B \-Password \fIpassword\fP

@@ -45,7 +45,7 @@ static core::LogWriter vlog("UnixPasswordValidator");
 static core::StringParameter
   pamService("PAMService",
              _("Service name for PAM password validation"),
-             "vnc");
+             "heraldvnc");
 core::AliasParameter
   pam_service("pam_service", &pamService);
 
