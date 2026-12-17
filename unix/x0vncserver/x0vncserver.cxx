@@ -70,6 +70,7 @@
 
 #include "XDesktop.h"
 #include <HeraldAccess.h>
+#include <HeraldSettings.h>
 #include "Geometry.h"
 #include "Image.h"
 #include "PollingScheduler.h"
@@ -348,9 +349,14 @@ int main(int argc, char** argv)
   if (hasSystemdListeners())
     rfbport.setParam(-1);
 
+  // The settings files first: the administrator's values can't be
+  // changed after, by the user's file or the command line (D119)
+  bool settingsOk = herald::settings::load();
+
   for (int i = 1; i < argc;) {
     int ret;
 
+    herald::settings::checkArg(argv[i]);
     ret = core::Configuration::handleParamArg(argc, argv, i);
     if (ret > 0) {
       i += ret;
@@ -382,6 +388,16 @@ int main(int argc, char** argv)
     fprintf(stderr, _("See '%s --help' for more information.\n"),
             programName);
     exit(1);
+  }
+
+  if (!settingsOk)
+    return 1;
+
+  // Nothing to log in with: say what to set and open no port (D118). A
+  // clean exit, so that systemd doesn't restart it; the next login does.
+  if (!herald::settings::configured()) {
+    herald::settings::logNotConfigured("heraldvnc-x0");
+    return 0;
   }
 
   const char *displayName = XDisplayName(displayname);

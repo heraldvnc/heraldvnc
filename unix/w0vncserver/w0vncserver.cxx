@@ -40,6 +40,7 @@
 #include "GSocketSource.h"
 #include "RFBTimerSource.h"
 #include "AgentSource.h"
+#include <HeraldSettings.h>
 #include "portals/PortalDesktop.h"
 #include "wayland/WaylandDesktop.h"
 
@@ -130,9 +131,14 @@ int main(int argc, char** argv)
 
   core::Configuration::removeParam("AcceptSetDesktopSize");
 
+  // The settings files first: the administrator's values can't be
+  // changed after, by the user's file or the command line (D119)
+  bool settingsOk = herald::settings::load();
+
   for (int i = 1; i < argc;) {
     int ret;
 
+    herald::settings::checkArg(argv[i]);
     ret = core::Configuration::handleParamArg(argc, argv, i);
     if (ret > 0) {
       i += ret;
@@ -164,6 +170,16 @@ int main(int argc, char** argv)
     fprintf(stderr, _("See '%s --help' for more information.\n"),
             programName);
     exit(1);
+  }
+
+  if (!settingsOk)
+    return 1;
+
+  // Nothing to log in with: say what to set and open no port (D118). A
+  // clean exit, so that systemd doesn't restart it; the next login does.
+  if (!herald::settings::configured()) {
+    herald::settings::logNotConfigured("heraldvnc-w0");
+    return 0;
   }
 
   try {

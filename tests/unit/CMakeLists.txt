@@ -98,6 +98,11 @@ if(UNIX)
                              HERALD_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
   target_link_libraries(setupkeys PRIVATE herald GTest::gtest_main)
   gtest_discover_tests(setupkeys)
+
+  add_executable(linuxsettings linuxsettings.cxx)
+  target_link_libraries(linuxsettings PRIVATE heraldsettings rfbserver rfb
+                        core GTest::gtest_main)
+  gtest_discover_tests(linuxsettings)
 endif()
 
 add_executable(agentprotocol agentprotocol.cxx)

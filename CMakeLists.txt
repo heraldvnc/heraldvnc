@@ -40,6 +40,15 @@ else()
 endif()
 
 option(INSTALL_SYSTEMD_UNITS "Install TigerVNC systemd units" ON)
+set(CMAKE_INSTALL_USERUNITDIR "lib/systemd/user" CACHE PATH "systemd user unit files (lib/systemd/user)")
+if(IS_ABSOLUTE "${CMAKE_INSTALL_USERUNITDIR}")
+  set(CMAKE_INSTALL_FULL_USERUNITDIR "${CMAKE_INSTALL_USERUNITDIR}")
+else()
+  set(CMAKE_INSTALL_FULL_USERUNITDIR "${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_USERUNITDIR}")
+endif()
+# Where systemd can't start user units with the session (CentOS 7): an XDG
+# autostart entry for heraldvnc-x0 instead of the units (D84)
+option(HERALDVNC_XDG_AUTOSTART "Start heraldvnc-x0 by XDG autostart instead of systemd user units" OFF)
 
 if(MSVC)
   include_directories(BEFORE SYSTEM ${CMAKE_SOURCE_DIR}/contrib/msvc/include)

@@ -11,6 +11,7 @@ add_subdirectory(vncpasswd)
 if(NETTLE_FOUND)
   add_subdirectory(heraldvnc-passwd)
 endif()
+add_subdirectory(heraldsettings)
 add_subdirectory(x0vncserver)
 add_subdirectory(heraldvnc-agent)
 

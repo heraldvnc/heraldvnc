@@ -377,6 +377,45 @@ security types (X509None, X509Vnc, etc.).
 Private key counter part to the certificate given in \fBX509Cert\fP. Must
 also be in PEM format.
 
+.SH SETTINGS FILES
+Parameters can also be set in two files, one \fIName\fP\fB=\fP\fIvalue\fP per
+line with the names above; a line that starts with \fB#\fP is a comment:
+.TP
+.I ~/.config/heraldvnc/server
+The user's settings (\fB$XDG_CONFIG_HOME/heraldvnc/server\fP when that is
+set). The command line wins over this file.
+.TP
+.I /etc/heraldvnc/server
+The administrator's settings. They win over the user's file and the command
+line: their values are set first and can't be changed after. The log names
+each enforced setting (not its value), and says when a user's value is
+ignored.
+.PP
+A file that someone other than its owner could change (its folder included)
+is refused, and so is one not owned by root (the administrator's) or by the
+user or root (the user's); the server then exits with status 1. So does a
+line that isn't \fIName\fP\fB=\fP\fIvalue\fP or a value the setting refuses.
+An unknown name is logged and ignored. Changes take effect when the server
+starts again.
+.PP
+When no way to log in is set up (no \fBPasswordHash\fP,
+\fBReadOnlyPasswordHash\fP, \fBPassword\fP, readable \fBPasswordFile\fP or
+\fBPlainUsers\fP, and no \fBSecurityTypes\fP without a password, such as
+\fBNone\fP), heraldvnc-x0 logs what to set and exits with status 0, without
+opening a port.
+.
+.SH STARTING WITH THE DESKTOP
+The systemd user unit \fBheraldvnc-x0.service\fP starts heraldvnc-x0 when the graphical
+session starts, in an X11 session (\fBDISPLAY\fP set, \fBWAYLAND_DISPLAY\fP not), and restarts it if it fails (at most five times
+in two minutes). The packages enable it for every user; a user can turn it
+off with \fBsystemctl --user disable heraldvnc-x0.service\fP, and the administrator for
+everyone with \fBsystemctl --global disable heraldvnc-x0.service\fP. Its messages are in
+\fBjournalctl --user -u heraldvnc-x0.service\fP.
+.PP
+Where systemd can't start user units with the session (CentOS 7), the
+package installs \fI/etc/xdg/autostart/heraldvnc.desktop\fP instead, which
+the desktop runs at login, and no unit.
+.
 .SH SEE ALSO
 .BR heraldvnc-w0 (1),
 .BR heraldvnc-passwd (1)

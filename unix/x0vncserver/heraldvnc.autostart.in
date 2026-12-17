@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=HeraldVNC server
+Comment=Shares this desktop over VNC and shows who is connected
+Exec=@CMAKE_INSTALL_FULL_BINDIR@/heraldvnc-x0
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
+X-KDE-autostart-phase=2
