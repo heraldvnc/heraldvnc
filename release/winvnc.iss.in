@@ -54,6 +54,10 @@ WizardSmallImageFileDynamicDark={#SrcDir}\release\heraldvnc-wizard-small.bmp,{#S
 CloseApplications=no
 RestartIfNeededByRun=no
 
+[InstallDelete]
+; 1.0.0 put the translations directly in locale\, where they were never found
+Type: files; Name: "{app}\locale\*.mo"
+
 [Files]
 ; Everything the build staged: the programs, their DLLs, the translations
 Source: "{#StageDir}\*"; DestDir: "{app}"; Flags: ignoreversion restartreplace recursesubdirs createallsubdirs
