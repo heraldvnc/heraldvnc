@@ -32,7 +32,7 @@
 #endif
 
 #include "../vncconfig/QueryConnectDialog.h"
-#include "HeraldAccess.h"
+#include <HeraldAccess.h>
 
 #include "XSelection.h"
 

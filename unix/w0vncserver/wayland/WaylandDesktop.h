@@ -22,7 +22,7 @@
 #include <glib.h>
 #include <stdint.h>
 
-#include <rfb/SDesktop.h>
+#include "../AccessDesktop.h"
 
 namespace rfb { class VNCServer; }
 
@@ -38,7 +38,7 @@ namespace wayland {
 class WaylandPixelBuffer;
 class GWaylandSource;
 
-class WaylandDesktop : public rfb::SDesktop {
+class WaylandDesktop : public AccessDesktop {
 public:
   WaylandDesktop(GMainLoop* loop);
   virtual ~WaylandDesktop();

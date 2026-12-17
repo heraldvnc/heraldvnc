@@ -30,6 +30,7 @@
 #include <X11/Xlib.h>
 
 #include "Banner.h"
+#include "Layer.h"
 #include "Style.h"
 
 using namespace herald;
@@ -82,6 +83,7 @@ BannerBar::BannerBar(const QRect& screen, int size, bool reserve)
   setGeometry(screen.x(), screen.y(), screen.width(), Heights[size_]);
   // A native window now, so its properties can be set before it shows
   winId();
+  layer::banner(this, screen_, Heights[size_], reserve_);
   reserveSpace();
 }
 
@@ -89,6 +91,7 @@ void BannerBar::setSize(int size)
 {
   size_ = size;
   setGeometry(screen_.x(), screen_.y(), screen_.width(), Heights[size_]);
+  layer::banner(this, screen_, Heights[size_], reserve_);
   reserveSpace();
   update();
 }
@@ -205,6 +208,12 @@ void BannerBar::mouseReleaseEvent(QMouseEvent* e)
 
 // -=- Banners
 
+// Which banner it was: on Wayland a menu needs a window to belong to
+void Banners::barClicked(const QPoint& globalPos)
+{
+  emit clicked(globalPos, qobject_cast<QWidget*>(sender()));
+}
+
 Banners::Banners()
   : size(1), enabled(true), reserve(false)
 {
@@ -268,7 +277,7 @@ void Banners::sync()
     clear();
     for (size_t i = 0; i < screens.size(); i++) {
       BannerBar* bar = new BannerBar(screens[i], size, reserve);
-      connect(bar, SIGNAL(clicked(QPoint)), this, SIGNAL(clicked(QPoint)));
+      connect(bar, SIGNAL(clicked(QPoint)), this, SLOT(barClicked(QPoint)));
       bars.push_back(bar);
     }
   }

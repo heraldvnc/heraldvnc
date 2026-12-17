@@ -70,8 +70,8 @@ Agent::Agent(int fd_)
   connect(prompt, SIGNAL(disconnectAll()), this, SLOT(disconnectAll()));
   connect(prompt, SIGNAL(busy()), this, SLOT(sendBusy()));
   banners = new Banners();
-  connect(banners, SIGNAL(clicked(QPoint)),
-          this, SLOT(bannerClicked(QPoint)));
+  connect(banners, SIGNAL(clicked(QPoint, QWidget*)),
+          this, SLOT(bannerClicked(QPoint, QWidget*)));
 
   beat = new QTimer(this);
   connect(beat, SIGNAL(timeout()), this, SLOT(heartbeat()));
@@ -149,7 +149,7 @@ void Agent::raiseMode(int mode)
 }
 
 // A click on the banner: who to disconnect
-void Agent::bannerClicked(const QPoint& pos)
+void Agent::bannerClicked(const QPoint& pos, QWidget* banner)
 {
   if (sessions.empty())
     return;
@@ -157,7 +157,7 @@ void Agent::bannerClicked(const QPoint& pos)
     disconnectSession(sessions[0].id);
     return;
   }
-  QMenu menu;
+  QMenu menu(banner);
   for (size_t i = 0; i < sessions.size(); i++) {
     QAction* a = menu.addAction(tr("Disconnect %1 at %2")
       .arg(QString::fromUtf8(access::label(

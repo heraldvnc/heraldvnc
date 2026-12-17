@@ -182,6 +182,12 @@ void WaylandDesktop::keyEvent(uint32_t keysym, uint32_t keycode, bool down)
 
 void WaylandDesktop::queryConnection(rfb::SConnection* conn)
 {
+  // The access modes decide, and the agent asks
+  if (herald) {
+    herald->queryConnection(conn);
+    return;
+  }
+
   // FIXME: Implement this.
   server->approveConnection(conn, false,
                             _("Unable to query the local user to "

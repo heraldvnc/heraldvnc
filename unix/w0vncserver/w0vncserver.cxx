@@ -39,6 +39,7 @@
 #include "parameters.h"
 #include "GSocketSource.h"
 #include "RFBTimerSource.h"
+#include "AgentSource.h"
 #include "portals/PortalDesktop.h"
 #include "wayland/WaylandDesktop.h"
 
@@ -110,7 +111,9 @@ int main(int argc, char** argv)
   int32_t sighupTag;
   RFBTimerSource* timerSource;
   GSocketSource* monitor;
-  rfb::SDesktop* desktop;
+  HeraldAccess* access;
+  AgentSource* agentSource;
+  AccessDesktop* desktop;
   rfb::VNCServerST* server;
 
   setlocale(LC_ALL, "");
@@ -246,10 +249,26 @@ int main(int argc, char** argv)
     return 1;
   }
 
+  // The access modes, and the agent that asks the local user
+  access = nullptr;
+  agentSource = nullptr;
+  if (HeraldAccess::enabled()) {
+    access = new HeraldAccess(server);
+    desktop->setAccess(access);
+    agentSource = new AgentSource(access);
+    agentSource->attach(g_main_loop_get_context(loop));
+  }
+
   monitor->attach(g_main_loop_get_context(loop));
   timerSource->attach(g_main_loop_get_context(loop));
   monitor->listen();
   g_main_loop_run(loop);
+
+  // The desktop outlives it: the server may still report connections
+  // closing while it goes
+  desktop->setAccess(nullptr);
+  delete agentSource;
+  delete access;
 
   g_source_remove(sigintTag);
   g_source_remove(sigtermTag);

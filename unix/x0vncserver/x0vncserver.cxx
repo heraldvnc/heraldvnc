@@ -69,7 +69,7 @@
 #include <X11/Xutil.h>
 
 #include "XDesktop.h"
-#include "HeraldAccess.h"
+#include <HeraldAccess.h>
 #include "Geometry.h"
 #include "Image.h"
 #include "PollingScheduler.h"
