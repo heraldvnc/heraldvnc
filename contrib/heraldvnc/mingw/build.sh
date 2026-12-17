@@ -12,6 +12,23 @@ SRC=/work/src BUILD=/work/build STAGE=/work/build/stage
   -DCMAKE_GTEST_DISCOVER_TESTS_DISCOVERY_MODE=PRE_TEST $EXTRA_CMAKE_ARGS
 ninja -C $BUILD
 
+# addLocale DIR: the translations, where gettext looks for them:
+# DIR/locale/<lang>/LC_MESSAGES/<domain>.mo, with the domain the programs bind
+# (DEFAULT_TEXT_DOMAIN in common/core/i18n.h)
+DOMAIN=$(sed -n 's/^#define DEFAULT_TEXT_DOMAIN "\(.*\)"$/\1/p' $SRC/common/core/i18n.h)
+[ -n "$DOMAIN" ] || { echo "no DEFAULT_TEXT_DOMAIN in common/core/i18n.h" >&2; exit 1; }
+addLocale() {
+  n=0
+  for mo in $BUILD/po/*.mo; do
+    [ -f "$mo" ] || continue
+    lang=$(basename $mo .mo)
+    mkdir -p $1/locale/$lang/LC_MESSAGES
+    cp $mo $1/locale/$lang/LC_MESSAGES/$DOMAIN.mo
+    n=$((n+1))
+  done
+  [ $n -gt 0 ] || { echo "no translations in $BUILD/po" >&2; exit 1; }
+}
+
 SYSROOT=/usr/x86_64-w64-mingw32/sys-root/mingw/bin
 # addDlls DIR: copy every non-system DLL the programs in DIR import
 # (recursively)
@@ -35,7 +52,7 @@ rm -rf $STAGE && mkdir -p $STAGE
 cp $BUILD/win/winvnc/*.exe $BUILD/win/vncconfig/*.exe $BUILD/win/setup/*.exe \
    $BUILD/win/wm_hooks/wm_hooks.dll $STAGE/
 addDlls $STAGE
-mkdir -p $STAGE/locale && cp -r $BUILD/po/*.mo $STAGE/locale/ 2>/dev/null || true
+addLocale $STAGE
 
 # Stage the viewer + its DLLs. Release strips them: Fedora's libstdc++ alone
 # carries 27 MB of debug sections
@@ -43,7 +60,7 @@ VSTAGE=$BUILD/viewer-stage
 rm -rf $VSTAGE && mkdir -p $VSTAGE
 cp $BUILD/vncviewer/heraldvnc-viewer.exe $VSTAGE/
 addDlls $VSTAGE
-mkdir -p $VSTAGE/locale && cp -r $BUILD/po/*.mo $VSTAGE/locale/ 2>/dev/null || true
+addLocale $VSTAGE
 [ "$TYPE" = Release ] && x86_64-w64-mingw32-strip --strip-unneeded $VSTAGE/*.exe $VSTAGE/*.dll
 
 # The third-party notices and license texts, in both bundles (and so in the
