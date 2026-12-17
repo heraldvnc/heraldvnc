@@ -18,6 +18,10 @@ add_executable(x0vncserver
   ../vncconfig/QueryConnectDialog.cxx
 )
 
+# HeraldVNC's name for it (D103), so it installs next to TigerVNC's own
+# x0vncserver; the target and the sources keep upstream's names
+set_target_properties(x0vncserver PROPERTIES OUTPUT_NAME heraldvnc-x0)
+
 target_include_directories(x0vncserver SYSTEM PUBLIC ${X11_INCLUDE_DIR})
 target_link_libraries(x0vncserver PRIVATE tx rfbserver rfb network rdr unixcommon core heraldaccess herald)
 
@@ -54,4 +58,4 @@ endif()
 target_link_libraries(x0vncserver PRIVATE ${X11_LIBRARIES})
 
 install(TARGETS x0vncserver DESTINATION ${CMAKE_INSTALL_FULL_BINDIR})
-install(FILES x0vncserver.man DESTINATION ${CMAKE_INSTALL_FULL_MANDIR}/man1 RENAME x0vncserver.1)
+install(FILES x0vncserver.man DESTINATION ${CMAKE_INSTALL_FULL_MANDIR}/man1 RENAME heraldvnc-x0.1)

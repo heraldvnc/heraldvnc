@@ -305,8 +305,13 @@ char* programName;
 
 static void printVersion(FILE *fp)
 {
-  fprintf(fp, _("TigerVNC server version %s, built %s\n"),
-          PACKAGE_VERSION, BUILD_TIMESTAMP);
+  fprintf(fp, _("HeraldVNC server for X11 v%s\n"
+               "Built on: %s\n"
+               "Copyright (C) %d Mike Brady\n"
+               "Portions copyright (C) 1999-%d the TigerVNC team and others\n"
+               "This is free software under the GNU GPL, version 2 or later,\n"
+               "and comes with NO WARRANTY.\n"),
+          HERALDVNC_VERSION, BUILD_TIMESTAMP, 2026, 2026);
 }
 
 static void usage()
@@ -399,7 +404,7 @@ int main(int argc, char** argv)
 
   try {
     // Only the old connection dialog needs a font
-    TXWindow::init(dpy, "x0vncserver", !HeraldAccess::enabled());
+    TXWindow::init(dpy, "heraldvnc-x0", !HeraldAccess::enabled());
     Geometry geo(DisplayWidth(dpy, DefaultScreen(dpy)),
                  DisplayHeight(dpy, DefaultScreen(dpy)));
     if (geo.getRect().is_empty()) {

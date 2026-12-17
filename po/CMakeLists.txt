@@ -30,6 +30,7 @@ if (GETTEXT_XGETTEXT_EXECUTABLE)
     ${PROJECT_SOURCE_DIR}/unix/tx/*.cxx
     ${PROJECT_SOURCE_DIR}/unix/vncconfig/*.h
     ${PROJECT_SOURCE_DIR}/unix/vncconfig/*.cxx
+    ${PROJECT_SOURCE_DIR}/unix/heraldvnc-passwd/*.cxx
     ${PROJECT_SOURCE_DIR}/unix/vncpasswd/*.h
     ${PROJECT_SOURCE_DIR}/unix/vncpasswd/*.cxx
     ${PROJECT_SOURCE_DIR}/unix/vncserver/*.h
@@ -103,7 +104,7 @@ foreach(lang ${po_FILES})
 
   install(FILES ${mo}
     DESTINATION "${CMAKE_INSTALL_FULL_LOCALEDIR}/${lang}/LC_MESSAGES"
-    RENAME tigervnc.mo
+    RENAME heraldvnc.mo
   )
 
   set(moFiles ${moFiles} ${mo})

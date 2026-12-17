@@ -29,7 +29,7 @@ the Windows server and the Viewer, both installers, and the release files with
 their checksums and bills of materials (the `heraldvnc-release-windows-x64`
 artifact, see [`contrib/heraldvnc/release/README.md`](contrib/heraldvnc/release/README.md)).
 It runs the Windows unit tests under Wine, builds the Linux servers
-(x0vncserver, w0vncserver) and the viewer and runs their unit tests, because
+(`heraldvnc-x0`, `heraldvnc-w0`) and the viewer and runs their unit tests, because
 HeraldVNC changes the code they share with the Windows server, and runs the
 fuzz targets (`tests/fuzz`) for a few minutes each; `fuzz-nightly.yml` runs
 them for longer every night.

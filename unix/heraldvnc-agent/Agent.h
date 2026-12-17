@@ -18,9 +18,9 @@
 
 // -=- Agent.h
 //
-// The agent's end of the channel to x0vncserver: reads the questions,
+// The agent's end of the channel to the server: reads the questions,
 // shows them, sends the answers, and every second says it's alive. It
-// also watches whether the screen is locked, because x0vncserver can't
+// also watches whether the screen is locked, because the server can't
 // see that (an unseen prompt would just time out).
 
 #ifndef __HERALD_AGENT_H__

@@ -7,6 +7,10 @@ add_subdirectory(common)
 add_subdirectory(heraldaccess)
 add_subdirectory(vncconfig)
 add_subdirectory(vncpasswd)
+# Only with Nettle: the hash and the logins that use it need it
+if(NETTLE_FOUND)
+  add_subdirectory(heraldvnc-passwd)
+endif()
 add_subdirectory(x0vncserver)
 add_subdirectory(heraldvnc-agent)
 
