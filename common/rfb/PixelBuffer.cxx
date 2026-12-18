@@ -168,7 +168,10 @@ void ModifiablePixelBuffer::fillRect(const core::Rect& r,
   h = r.height();
   b = format.bpp/8;
 
-  if (h == 0)
+  // Nothing to draw. An empty rect fits even an empty framebuffer, whose
+  // buffer may be null, and the copies below mustn't get a null pointer
+  // even for no bytes
+  if (r.is_empty())
     return;
 
   buf = getBufferRW(r, &stride);
@@ -214,6 +217,12 @@ void ModifiablePixelBuffer::imageRect(const core::Rect& r,
     throw std::out_of_range(core::format(
       "Destination rect %dx%d at %d,%d exceeds framebuffer %dx%d",
       r.width(), r.height(), r.tl.x, r.tl.y, width(), height()));
+
+  // Nothing to draw. An empty rect fits even an empty framebuffer, whose
+  // buffer may be null, and the copies below mustn't get a null pointer
+  // even for no bytes
+  if (r.is_empty())
+    return;
 
   bytesPerPixel = getPF().bpp/8;
 
@@ -261,6 +270,12 @@ void ModifiablePixelBuffer::copyRect(const core::Rect& rect,
       "Source rect %dx%d at %d,%d exceeds framebuffer %dx%d",
       srect.width(), srect.height(), srect.tl.x, srect.tl.y,
       width(), height()));
+
+  // Nothing to draw. An empty rect fits even an empty framebuffer, whose
+  // buffer may be null, and the copies below mustn't get a null pointer
+  // even for no bytes
+  if (drect.is_empty())
+    return;
 
   bytesPerPixel = format.bpp/8;
 
@@ -319,6 +334,12 @@ void ModifiablePixelBuffer::imageRect(const PixelFormat& pf,
       "Destination rect %dx%d at %d,%d exceeds framebuffer %dx%d",
       dest.width(), dest.height(), dest.tl.x, dest.tl.y,
       width(), height()));
+
+  // Nothing to draw. An empty rect fits even an empty framebuffer, whose
+  // buffer may be null, and the copies below mustn't get a null pointer
+  // even for no bytes
+  if (dest.is_empty())
+    return;
 
   if (stride == 0)
     stride = dest.width();
