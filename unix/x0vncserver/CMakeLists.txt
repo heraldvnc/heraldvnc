@@ -23,7 +23,7 @@ add_executable(x0vncserver
 set_target_properties(x0vncserver PROPERTIES OUTPUT_NAME heraldvnc-x0)
 
 target_include_directories(x0vncserver SYSTEM PUBLIC ${X11_INCLUDE_DIR})
-target_link_libraries(x0vncserver PRIVATE tx rfbserver rfb network rdr unixcommon core heraldaccess herald)
+target_link_libraries(x0vncserver PRIVATE tx rfbserver rfb network rdr unixcommon core heraldaccess heraldsettings herald)
 
 # systemd support (socket activation)
 if (SYSTEMD_FOUND)
@@ -59,3 +59,14 @@ target_link_libraries(x0vncserver PRIVATE ${X11_LIBRARIES})
 
 install(TARGETS x0vncserver DESTINATION ${CMAKE_INSTALL_FULL_BINDIR})
 install(FILES x0vncserver.man DESTINATION ${CMAKE_INSTALL_FULL_MANDIR}/man1 RENAME heraldvnc-x0.1)
+
+# Started with the graphical session (D84)
+if(HERALDVNC_XDG_AUTOSTART)
+  configure_file(heraldvnc.autostart.in heraldvnc.desktop @ONLY)
+  install(FILES ${CMAKE_CURRENT_BINARY_DIR}/heraldvnc.desktop
+          DESTINATION ${CMAKE_INSTALL_FULL_SYSCONFDIR}/xdg/autostart)
+elseif(INSTALL_SYSTEMD_UNITS)
+  configure_file(heraldvnc-x0.service.in heraldvnc-x0.service @ONLY)
+  install(FILES ${CMAKE_CURRENT_BINARY_DIR}/heraldvnc-x0.service
+          DESTINATION ${CMAKE_INSTALL_FULL_USERUNITDIR})
+endif()

@@ -1,0 +1,5 @@
+# HeraldVNC checks system passwords for the users in PlainUsers (the
+# TLSPlain, X509Plain and RSA-AES logins with a user name). Authentication
+# and account checks only: it opens no session.
+@include common-auth
+@include common-account

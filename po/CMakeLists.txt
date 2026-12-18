@@ -37,6 +37,7 @@ if (GETTEXT_XGETTEXT_EXECUTABLE)
     ${PROJECT_SOURCE_DIR}/unix/vncserver/*.c
     ${PROJECT_SOURCE_DIR}/unix/heraldaccess/*.h
     ${PROJECT_SOURCE_DIR}/unix/heraldaccess/*.cxx
+    ${PROJECT_SOURCE_DIR}/unix/heraldsettings/*.cxx
     ${PROJECT_SOURCE_DIR}/unix/w0vncserver/*.h
     ${PROJECT_SOURCE_DIR}/unix/w0vncserver/*.cxx
     ${PROJECT_SOURCE_DIR}/unix/w0vncserver/pipewire/*.h

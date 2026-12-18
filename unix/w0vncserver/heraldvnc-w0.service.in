@@ -1,0 +1,18 @@
+# HeraldVNC: shares this Wayland desktop while the graphical session runs.
+# heraldvnc-x0.service serves X11 sessions instead.
+[Unit]
+Description=HeraldVNC server for this Wayland desktop
+Documentation=man:heraldvnc-w0(1)
+PartOf=graphical-session.target
+After=graphical-session.target
+ConditionEnvironment=WAYLAND_DISPLAY
+StartLimitIntervalSec=120
+StartLimitBurst=5
+
+[Service]
+ExecStart=@CMAKE_INSTALL_FULL_BINDIR@/heraldvnc-w0
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target
