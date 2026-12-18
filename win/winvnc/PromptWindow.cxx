@@ -453,6 +453,18 @@ static void relayout(Impl* im)
   bool asking = !im->rows.empty();
   bool notice = !asking && im->announcing && !im->sessions.empty();
 
+  // An open approval list closes when its combo box is moved, and raising
+  // the prompt would cover it. Opening it asks the server to pause the
+  // countdown, so an update arrives at once: only repaint until the list
+  // closes (CBN_CLOSEUP lays everything out again)
+  for (const Row& r : im->rows) {
+    if (r.dropOpen) {
+      InvalidateRect(im->hwnd, nullptr, FALSE);
+      InvalidateRect(im->host, nullptr, FALSE);
+      return;
+    }
+  }
+
   if (!asking && !notice) {
     ShowWindow(im->hwnd, SW_HIDE);
     KillTimer(im->hwnd, TIMER_BUSY);
@@ -963,6 +975,7 @@ static bool rowCommand(Impl* im, WPARAM wParam)
       tellBusy(im);
     } else if (code == CBN_CLOSEUP) {
       r.dropOpen = false;
+      relayout(im);
     } else if (code == CBN_SELCHANGE) {
       r.touched = GetTickCount64();
       relayout(im);
