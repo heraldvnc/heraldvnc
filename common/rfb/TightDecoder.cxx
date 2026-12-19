@@ -315,6 +315,10 @@ void TightDecoder::decodeRect(const core::Rect& r, const uint8_t* buffer,
     bufptr += 4;
     buflen -= 4;
 
+    // Nothing to draw, and an empty framebuffer may have no buffer
+    if (r.is_empty())
+      return;
+
     // We always use direct decoding with JPEG images
     buf = pb->getBufferRW(r, &stride);
     jd.decompress(bufptr, len, buf, stride, r, pb->getPF());
@@ -429,6 +433,12 @@ void TightDecoder::decodeRect(const core::Rect& r, const uint8_t* buffer,
     bufptr = netbuf.data();
     buflen = dataSize;
   }
+
+  // Nothing to draw. This comes after the zlib stream has been read
+  // from (an empty rect has no data, so it never is), and an empty
+  // framebuffer may have no buffer for the copies below
+  if (r.is_empty())
+    return;
 
   // Time to decode the actual data
   bool directDecode;
