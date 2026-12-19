@@ -685,7 +685,6 @@ bool CMsgReader::readSetCursorWithAlpha(int width, int height,
     throw protocol_error(_("Received cursor is too large"));
 
   const PixelFormat rgbaPF(32, 32, false, true, 255, 255, 255, 16, 8, 0);
-  ManagedPixelBuffer pb(rgbaPF, width, height);
 
   bool ret;
 
@@ -700,13 +699,18 @@ bool CMsgReader::readSetCursorWithAlpha(int width, int height,
       return false;
 
     cursorEncoding = is->readS32();
+    cursorBuffer.reset(new ManagedPixelBuffer(rgbaPF, width, height));
   }
 
-  ret = handler->readAndDecodeRect(pb.getRect(), cursorEncoding,
-                                   rgbaPF, &pb);
+  // The same buffer each time until the cursor is complete: the decoder
+  // keeps a pointer to it while it waits for more data
+  ret = handler->readAndDecodeRect(cursorBuffer->getRect(), cursorEncoding,
+                                   rgbaPF, cursorBuffer.get());
   if (!ret)
     return false;
 
+  std::unique_ptr<ManagedPixelBuffer> done(std::move(cursorBuffer));
+  ManagedPixelBuffer& pb = *done;
   cursorEncoding = -1;
 
   // On-wire data has pre-multiplied alpha, but we store it

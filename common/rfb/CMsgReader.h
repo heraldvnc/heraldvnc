@@ -26,6 +26,8 @@
 
 #include <stdint.h>
 
+#include <memory>
+
 #include <core/Rect.h>
 
 namespace rdr { class InStream; }
@@ -33,6 +35,7 @@ namespace rdr { class InStream; }
 namespace rfb {
 
   class CMsgHandler;
+  class ManagedPixelBuffer;
 
   class CMsgReader {
   public:
@@ -90,6 +93,9 @@ namespace rfb {
     int rectEncoding;
 
     int cursorEncoding;
+    // The cursor being decoded: kept until its data has all arrived, as
+    // the decoder holds on to it in between
+    std::unique_ptr<ManagedPixelBuffer> cursorBuffer;
 
     static const int maxCursorSize = 256;
   };
