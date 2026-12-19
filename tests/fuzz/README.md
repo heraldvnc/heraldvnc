@@ -33,6 +33,12 @@ the key, makes UBSan reports fail the run, and goes on to the next target
 after a crash; crash inputs land in `$BUILD/crashes/` and the script exits
 non-zero at the end.
 
+Inputs that once found a bug are kept in `seeds/<target>/`, named after what
+they reproduce (`seeds/cconnection/empty-rect-0x0-fb`); `run.sh` copies them
+into the target's corpus before each run, so CI and the nightly run replay
+them first. To add one, copy the crash file there under such a name with the
+fix that it checks.
+
 - `rfbserver_fuzz`: the server as a remote client sees it, through the real
   `VNCServerST` over a socketpair: version and security handshakes, the
   security types (the first input byte picks a set), ClientInit and the

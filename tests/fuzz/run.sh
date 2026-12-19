@@ -8,6 +8,8 @@
 # target doesn't stop the others: the input that did it is kept in crashes/
 # and the script exits non-zero at the end.
 set -u
+# Inputs that once found a bug, replayed first by every run (seeds/<target>/)
+SEEDS=$(cd "$(dirname "$0")" && pwd)/seeds
 DIR=${FUZZ_DIR:-/work/build}
 cd "$DIR" || exit 1
 mkdir -p corpus crashes
@@ -31,6 +33,9 @@ for arg in "$@"; do
     continue
   fi
   mkdir -p "corpus/$t"
+  if [ -d "$SEEDS/$t" ]; then
+    cp "$SEEDS/$t"/* "corpus/$t/" 2>/dev/null
+  fi
   echo "== $t for $secs s"
   # shellcheck disable=SC2086
   if ! "./${t}_fuzz" -max_total_time="$secs" -timeout=30 -rss_limit_mb=2048 \
