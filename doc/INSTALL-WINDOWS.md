@@ -82,8 +82,8 @@ Run the installer and answer the questions.
      every connection.
    - *Both*.
 2. **Who connects, and how should it run?**
-   - *The local network*.
-   - *A Guacamole gateway*: enter its address.
+   - *Computers on my local network*.
+   - *An Apache Guacamole gateway*: enter its address.
    - *Both* (the default).
 
    The firewall rule follows this answer. It covers the Domain and Private
