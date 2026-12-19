@@ -43,7 +43,7 @@ directly with a VNC viewer.
 Or without the wizard:
 
 ```bat
-heraldvnc-server-1.0.0.exe /VERYSILENT /Profile=Standard /Who=Guacamole ^
+heraldvnc-server-1.0.1.exe /VERYSILENT /Profile=Standard /Who=Guacamole ^
   /Gateway=10.0.5.20 /AccountsOnly
 ```
 

@@ -15,13 +15,13 @@ What went wrong, and what you expected instead.
 2. ...
 
 **The server**
- - HeraldVNC version: [e.g. 1.0.0; Settings → Apps → Installed apps shows it]
+ - HeraldVNC version: [e.g. 1.0.1; Settings → Apps → Installed apps shows it]
  - Windows version: [e.g. Windows 11 24H2; run `winver`]
  - Runs as: [the service, or in user mode]
  - Access mode and installer profile: [e.g. Allow unless the local user refuses, Standard]
 
 **How you connect**
- - Viewer and its version: [e.g. HeraldVNC Viewer 1.0.0, or Apache Guacamole 1.6.0]
+ - Viewer and its version: [e.g. HeraldVNC Viewer 1.0.1, or Apache Guacamole 1.6.0]
  - Through: [e.g. the local network, a VPN, Apache Guacamole]
 
 **Logs**

@@ -166,7 +166,7 @@ Example: Standard, a service that a Guacamole gateway and the local network can
 reach, with one random password per PC:
 
 ```bat
-heraldvnc-server-1.0.0.exe /VERYSILENT /LOG=C:\Windows\Temp\heraldvnc-install.log ^
+heraldvnc-server-1.0.1.exe /VERYSILENT /LOG=C:\Windows\Temp\heraldvnc-install.log ^
   /Profile=Standard /Who=Both /Gateway=10.0.5.20 ^
   /RandomPassword /PasswordDir=\\fileserver\it$\heraldvnc-passwords
 ```
@@ -259,7 +259,7 @@ included: choose **Locked down** (Windows accounts only, no shared password)
 and name that one account as the only one allowed:
 
 ```bat
-heraldvnc-server-1.0.0.exe /Profile=Locked /S:PlainUsers=jane
+heraldvnc-server-1.0.1.exe /Profile=Locked /S:PlainUsers=jane
 ```
 
 or in the ini file, under `[Settings]`, `PlainUsers=jane`. The name is the
