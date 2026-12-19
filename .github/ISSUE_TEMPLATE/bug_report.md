@@ -18,7 +18,7 @@ What went wrong, and what you expected instead.
  - HeraldVNC version: [e.g. 1.0.0; Settings → Apps → Installed apps shows it]
  - Windows version: [e.g. Windows 11 24H2; run `winver`]
  - Runs as: [the service, or in user mode]
- - Access mode and installer profile: [e.g. Allow unless refused, Standard]
+ - Access mode and installer profile: [e.g. Allow unless the local user refuses, Standard]
 
 **How you connect**
  - Viewer and its version: [e.g. HeraldVNC Viewer 1.0.0, or Apache Guacamole 1.6.0]
