@@ -36,8 +36,8 @@ The classic VNC password (`TLSVnc`) also works with guacd, but it is at most
 
 ## 1. Install with the gateway's address
 
-In the wizard, under **Who connects?**, choose *A Guacamole gateway* and enter
-guacd's address. Choose *Both* if people on the local network also connect
+In the wizard, under **Who connects**, choose *An Apache Guacamole gateway* and
+enter guacd's address. Choose *Both* if people on the local network also connect
 directly with a VNC viewer.
 
 Or without the wizard:
